@@ -7,7 +7,8 @@ const CORE_ASSETS = [
   "./script.js",
   "./manifest.json",
   "./icon-192.png",
-  "./icon-512.png"
+  "./icon-512.png",
+  "./img/crest-gcobafc.png"
 ];
 
 self.addEventListener("install", (event) => {
