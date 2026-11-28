@@ -960,6 +960,7 @@ function renderMatchDetailScreen() {
 
 function renderView() {
   form.style.display = "none";
+  setAppHeaderHidden(false); // the team view hides it while open
 
   if (currentMode === "insights") {
     renderInsights();
