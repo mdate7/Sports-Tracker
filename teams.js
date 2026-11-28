@@ -632,9 +632,11 @@ async function renderTeamSheetScreen(fixture, team) {
 
   const selectionByUser = new Map();
   const selectionByPlayer = new Map();
+  const slotByUser = new Map();
+  const slotByPlayer = new Map();
   (selections || []).forEach(s => {
-    if (s.user_id) selectionByUser.set(s.user_id, s.is_in);
-    if (s.player_id) selectionByPlayer.set(s.player_id, s.is_in);
+    if (s.user_id) { selectionByUser.set(s.user_id, s.is_in); slotByUser.set(s.user_id, s.position_slot); }
+    if (s.player_id) { selectionByPlayer.set(s.player_id, s.is_in); slotByPlayer.set(s.player_id, s.position_slot); }
   });
 
   const squad = players.map(p => ({
@@ -644,6 +646,17 @@ async function renderTeamSheetScreen(fixture, team) {
     isIn: p.user_id ? !!selectionByUser.get(p.user_id) : !!selectionByPlayer.get(p.id)
   }));
 
+  // The line-up: 11 slots of player ids (or null), in the formation's order.
+  const lineup = {
+    formation: FORMATIONS[sheet.formation] ? sheet.formation : DEFAULT_FORMATION,
+    slots: Array(11).fill(null),
+    sel: null
+  };
+  squad.forEach(p => {
+    const slot = p.userId ? slotByUser.get(p.userId) : slotByPlayer.get(p.playerId);
+    if (p.isIn && slot >= 1 && slot <= 11 && !lineup.slots[slot - 1]) lineup.slots[slot - 1] = p.playerId;
+  });
+
   matchList.innerHTML = `
     <div class="card" data-sport="${team.sport}">
       <p class="stat-value">${escapeHtml(fixture.opponent)} (${fixture.is_home ? "H" : "A"})</p>
@@ -652,6 +665,9 @@ async function renderTeamSheetScreen(fixture, team) {
 
     <p class="label" style="margin-top:16px;">Squad</p>
     <div class="card squad-picker" id="sheet-squad-picker"></div>
+
+    <p class="label" style="margin-top:16px;">Formation</p>
+    <div id="sheet-formation" data-sport="${team.sport}" style="${tvClubStyle(team)}"></div>
 
     <button type="button" id="sheet-save-draft-btn" class="btn btn--ghost" style="margin-top:16px;">Save draft</button>
     <button type="button" id="sheet-publish-btn" class="btn" style="margin-top:10px;">Publish</button>
@@ -663,8 +679,14 @@ async function renderTeamSheetScreen(fixture, team) {
     el: document.getElementById("sheet-squad-picker"),
     team, squad, usage,
     pickedKey: "isIn",
-    makeEntry: (row) => ({ playerId: row.id, userId: null, name: row.display_name, isIn: true })
+    makeEntry: (row) => ({ playerId: row.id, userId: null, name: row.display_name, isIn: true }),
+    // Someone unticked from the squad comes off the pitch too.
+    onChange: () => {
+      lineup.slots = lineup.slots.map(id => (id && squad.find(p => p.playerId === id)?.isIn ? id : null));
+      paintFormation(document.getElementById("sheet-formation"), lineup, squad);
+    }
   });
+  wireFormation(document.getElementById("sheet-formation"), lineup, squad);
 
   document.getElementById("sheet-back-btn").addEventListener("click", () => renderTeamDetail());
 
@@ -675,10 +697,12 @@ async function renderTeamSheetScreen(fixture, team) {
     const adHocRows = [];
     squad.forEach(p => {
       const isIn = !!p.isIn;
+      const slot = lineup.slots.indexOf(p.playerId);
+      const position_slot = isIn && slot !== -1 ? slot + 1 : null;
       if (p.userId) {
-        memberRows.push({ team_sheet_id: sheet.id, user_id: p.userId, is_in: isIn });
+        memberRows.push({ team_sheet_id: sheet.id, user_id: p.userId, is_in: isIn, position_slot });
       } else {
-        adHocRows.push({ team_sheet_id: sheet.id, player_id: p.playerId, is_in: isIn });
+        adHocRows.push({ team_sheet_id: sheet.id, player_id: p.playerId, is_in: isIn, position_slot });
       }
     });
 
@@ -697,15 +721,116 @@ async function renderTeamSheetScreen(fixture, team) {
 
     const { error: statusError } = await supabaseClient
       .from("team_sheets")
-      .update({ status: newStatus })
+      .update({ status: newStatus, formation: lineup.formation })
       .eq("id", sheet.id);
-    if (statusError) console.error("Failed to update sheet status:", statusError);
+    if (statusError) {
+      console.error("Failed to update sheet:", statusError);
+      statusEl.textContent = "The squad saved, but the formation didn't. Try again.";
+      return;
+    }
 
     statusEl.textContent = newStatus === "published" ? "Published." : "Draft saved.";
   }
 
   document.getElementById("sheet-save-draft-btn").addEventListener("click", () => saveSelections("draft"));
   document.getElementById("sheet-publish-btn").addEventListener("click", () => saveSelections("published"));
+}
+
+// ── Formations (11-a-side) ───────────────────────────────────────────────
+// Each formation is 11 [label, x%, y%] positions, keeper first, then
+// defenders, midfielders, forwards. Keeping that order across every shape is
+// what lets a switch from 4-4-2 to 4-3-3 keep most players where they were:
+// slot N is always "the Nth player back to front".
+const FORMATIONS = {
+  "4-4-2":   [["GK", 50, 89], ["LB", 14, 71], ["CB", 38, 74], ["CB", 62, 74], ["RB", 86, 71], ["LM", 14, 46], ["CM", 38, 49], ["CM", 62, 49], ["RM", 86, 46], ["ST", 36, 20], ["ST", 64, 20]],
+  "4-3-3":   [["GK", 50, 89], ["LB", 14, 71], ["CB", 38, 74], ["CB", 62, 74], ["RB", 86, 71], ["CM", 26, 49], ["CM", 50, 52], ["CM", 74, 49], ["LW", 16, 22], ["ST", 50, 17], ["RW", 84, 22]],
+  "4-2-3-1": [["GK", 50, 89], ["LB", 14, 72], ["CB", 38, 75], ["CB", 62, 75], ["RB", 86, 72], ["DM", 36, 57], ["DM", 64, 57], ["LW", 16, 36], ["AM", 50, 38], ["RW", 84, 36], ["ST", 50, 15]],
+  "3-5-2":   [["GK", 50, 89], ["CB", 26, 73], ["CB", 50, 75], ["CB", 74, 73], ["LWB", 11, 48], ["CM", 30, 51], ["CM", 50, 46], ["CM", 70, 51], ["RWB", 89, 48], ["ST", 36, 20], ["ST", 64, 20]],
+  "5-3-2":   [["GK", 50, 89], ["LWB", 10, 66], ["CB", 30, 74], ["CB", 50, 76], ["CB", 70, 74], ["RWB", 90, 66], ["CM", 26, 47], ["CM", 50, 49], ["CM", 74, 47], ["ST", 36, 20], ["ST", 64, 20]]
+};
+const DEFAULT_FORMATION = "4-4-2";
+
+function formationInitials(name) {
+  const words = String(name || "?").split(/[\s-]+/).filter(Boolean);
+  return (words.length === 1 ? words[0].slice(0, 2) : words.map(w => w[0]).join("").slice(0, 2)).toUpperCase();
+}
+
+// Draws the formation chips, the pitch and the "pick for…" list from
+// `lineup` (no listeners here: wireFormation adds one, once).
+function paintFormation(el, lineup, squad) {
+  if (!el) return;
+  const positions = FORMATIONS[lineup.formation];
+  const nameOf = (id) => squad.find(p => p.playerId === id)?.name || "";
+  const placed = new Set(lineup.slots.filter(Boolean));
+  const available = squad.filter(p => p.isIn && !placed.has(p.playerId)).sort((a, b) => a.name.localeCompare(b.name));
+  const filled = placed.size;
+  const sel = lineup.sel;
+
+  el.innerHTML = `
+    <div class="chips formation-chips" role="group" aria-label="Formation">
+      ${Object.keys(FORMATIONS).map(f => `<button type="button" class="chip" data-formation="${f}" aria-pressed="${f === lineup.formation}">${f}</button>`).join("")}
+    </div>
+    <div class="pitch" role="group" aria-label="${lineup.formation} line-up, ${filled} of 11 placed">
+      <span class="pitch__line pitch__line--box-top" aria-hidden="true"></span>
+      <span class="pitch__line pitch__line--half" aria-hidden="true"></span>
+      <span class="pitch__line pitch__line--circle" aria-hidden="true"></span>
+      <span class="pitch__line pitch__line--box-bottom" aria-hidden="true"></span>
+      ${positions.map(([label, x, y], i) => {
+        const id = lineup.slots[i];
+        const name = id ? nameOf(id) : "";
+        return `
+          <button type="button" class="pitch__slot" data-slot="${i}" style="left:${x}%;top:${y}%;"
+            aria-pressed="${sel === i}" aria-label="${label}${name ? `, ${escapeHtml(name)}` : ", empty"}">
+            <span class="pitch__disc ${id ? "pitch__disc--filled" : ""}">${id ? escapeHtml(formationInitials(name)) : "+"}</span>
+            <span class="pitch__name">${id ? escapeHtml(name.split(" ").slice(-1)[0]) : label}</span>
+          </button>`;
+      }).join("")}
+    </div>
+    <div class="card formation-bench">
+      <div class="card-head">
+        <p class="label">${sel === null ? `Placed ${filled} of 11 · tap a position, then a player` : `Pick for ${positions[sel][0]}`}</p>
+        ${sel !== null && lineup.slots[sel] ? `<button type="button" class="team-link team-link--small" data-slot-clear>Leave empty</button>` : ""}
+      </div>
+      <div class="chips" style="flex-wrap:wrap;margin-top:8px;">
+        ${available.map(p => `<button type="button" class="chip" data-bench="${p.playerId}">${escapeHtml(p.name)}</button>`).join("")
+          || `<p class="tiny" style="color:var(--muted);margin:0;">${squad.some(p => p.isIn) ? "Everyone picked is on the pitch." : "Pick the squad above first."}</p>`}
+      </div>
+    </div>`;
+}
+
+function wireFormation(el, lineup, squad) {
+  el.addEventListener("click", (event) => {
+    const f = event.target.closest("[data-formation]");
+    if (f) {
+      lineup.formation = f.dataset.formation;
+      lineup.sel = null;
+      return paintFormation(el, lineup, squad);
+    }
+    const slot = event.target.closest("[data-slot]");
+    if (slot) {
+      const i = Number(slot.dataset.slot);
+      if (lineup.sel === null || lineup.sel === i) {
+        lineup.sel = lineup.sel === i ? null : i;
+      } else {
+        // A second position while one is selected swaps the two.
+        [lineup.slots[lineup.sel], lineup.slots[i]] = [lineup.slots[i], lineup.slots[lineup.sel]];
+        lineup.sel = null;
+      }
+      return paintFormation(el, lineup, squad);
+    }
+    const bench = event.target.closest("[data-bench]");
+    if (bench) {
+      const target = lineup.sel !== null ? lineup.sel : lineup.slots.indexOf(null);
+      if (target !== -1) lineup.slots[target] = bench.dataset.bench;
+      lineup.sel = null;
+      return paintFormation(el, lineup, squad);
+    }
+    if (event.target.closest("[data-slot-clear]")) {
+      lineup.slots[lineup.sel] = null;
+      lineup.sel = null;
+      paintFormation(el, lineup, squad);
+    }
+  });
 }
 
 // ── Result entry: score → goals/cards → MOTM/DOTD votes → publish ──────
