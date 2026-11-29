@@ -478,6 +478,14 @@ div.team-leader { cursor: default; }
 .pitch__slot[aria-pressed="true"] .pitch__disc { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
 .pitch__name { font: 600 .6875rem var(--font-ui); max-width: 68px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px var(--bg); }
 .formation-bench { margin-top: var(--s-3); }
+/* Players picked but not on the pitch: tap the name to place them, or give
+   them a sub's position (GK/DEF/MID/FWD) so they count in the stats. */
+.bench-list { list-style: none; margin: var(--s-2) 0 0; padding: 0; }
+.bench-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--line); }
+.bench-row:first-child { border-top: 0; }
+.bench-row__roles { flex-wrap: nowrap; gap: 4px; }
+.bench-row__roles .chip { min-width: 2.75rem; justify-content: center; font-family: var(--font-data); }
+.pitch-subs { margin-top: var(--s-2); }
 /* Team search on the Join screen */
 .team-search-results { list-style: none; margin: var(--s-2) 0 0; padding: 0; }
 .team-search-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 10px 0; border-top: 1px solid var(--line); }

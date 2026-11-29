@@ -256,7 +256,7 @@ function teamDraftData() {
     return {
       kind: "sheet",
       fixtureId: activeTeamSheet.fixtureId,
-      data: { inIds: squad.filter(p => p.isIn).map(p => p.playerId), formation: lineup.formation, slots: lineup.slots }
+      data: { inIds: squad.filter(p => p.isIn).map(p => p.playerId), formation: lineup.formation, slots: lineup.slots, subRoles: lineup.subRoles }
     };
   }
   return null;
