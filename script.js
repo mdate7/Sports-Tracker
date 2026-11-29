@@ -204,8 +204,6 @@ let matches = [];
 let currentDetailMatchId = null;
 let editingId = null;
 let userProfile = null;
-let pendingSelections = [];
-let activeSelectionId = null;
 
 let wakeLock = null;
 
@@ -266,7 +264,6 @@ function closeEntryScreen() {
   golfRound = null;
   golfPractice = null;
   gymSession = null;
-  activeSelectionId = null;
   closeScreen();
 }
 
@@ -790,32 +787,13 @@ function renderInProgressCards() {
   return html;
 }
 
-function renderPendingSelectionCards() {
-  if (!pendingSelections.length) return "";
-  return pendingSelections.map(sel => {
-    const fixture = sel.team_sheets.fixtures;
-    return `
-      <div class="card" data-sport="football" data-log-selection="${sel.id}" style="cursor:pointer;">
-        <div class="card-head">
-          <div>
-            <p class="eyebrow">Football · ${escapeHtml(fixture.opponent)} (${fixture.is_home ? "H" : "A"})</p>
-            <p class="card-meta">${fixture.date}</p>
-          </div>
-          <span class="chip" aria-pressed="true">Log match</span>
-        </div>
-      </div>
-    `;
-  }).join("");
-}
-
 function renderList(list) {
   const sorted = [...list].sort((a, b) => new Date(b.date) - new Date(a.date));
   const inProgressHtml = renderInProgressCards();
-  const pendingHtml = (currentView === "all" || currentView === "football") ? renderPendingSelectionCards() : "";
-  matchList.innerHTML = inProgressHtml + pendingHtml;
+  matchList.innerHTML = inProgressHtml;
 
   if (list.length === 0) {
-    if (!inProgressHtml && !pendingHtml) {
+    if (!inProgressHtml) {
       matchList.innerHTML = `<p class="empty-state">No activities yet.</p>`;
     }
     return;
@@ -1045,21 +1023,6 @@ matchList.addEventListener("click", (event) => {
   resumeInProgress(resumeCard.dataset.resume);
 });
 
-function logPendingSelection(id) {
-  const selection = pendingSelections.find(s => s.id === id);
-  if (!selection) return;
-  activeSelectionId = selection.id;
-  if (currentMode !== "feed") setMode("feed");
-  setView("football");
-  buildFootballForm(null, selection.team_sheets.fixtures);
-  form.style.display = "flex";
-}
-
-matchList.addEventListener("click", (event) => {
-  const logCard = event.target.closest("[data-log-selection]");
-  if (logCard) logPendingSelection(logCard.dataset.logSelection);
-});
-
 // --- Log panel -------------------------------------------------------------
 // "+" used to drop a sport picker underneath the whole feed, so on a long feed
 // you had to scroll to the bottom to find it. It now slides up over the feed.
@@ -1075,20 +1038,8 @@ function openLogSheet() {
     { id: "cricket", icon: "🏏", name: "Cricket" }
   ].sort((a, b) => (tracked.includes(b.id) ? 1 : 0) - (tracked.includes(a.id) ? 1 : 0));
 
-  const pending = pendingSelections.map(sel => {
-    const f = sel.team_sheets.fixtures;
-    return `
-      <button type="button" class="sheet-row" data-sheet-selection="${sel.id}">
-        <span class="sheet-row__icon" aria-hidden="true">⚽</span>
-        <span class="sheet-row__main"><span class="sheet-row__title">vs ${escapeHtml(f.opponent || "Unknown")} (${f.is_home ? "H" : "A"})</span>
-        <span class="label">${f.date ? formatFixtureDate(f.date) : ""}</span></span>
-        <span class="chip" aria-hidden="true">Log</span>
-      </button>`;
-  }).join("");
-
   logSheet.querySelector(".sheet__body").innerHTML = `
-    ${pending ? `<p class="label">Waiting to be logged</p><div class="sheet-list">${pending}</div>` : ""}
-    <p class="label" ${pending ? 'style="margin-top:18px;"' : ""}>What did you play?</p>
+    <p class="label">What did you play?</p>
     <div class="sheet-sports">
       ${sports.map(s => `<button type="button" class="sheet-sport" data-sheet-sport="${s.id}" data-sport="${s.id}">
         <span aria-hidden="true">${s.icon}</span>${s.name}</button>`).join("")}
@@ -1129,11 +1080,6 @@ logSheet.addEventListener("click", (event) => {
     setView("golf");
     openGolfPractice();
     return;
-  }
-  const sel = event.target.closest("[data-sheet-selection]");
-  if (sel) {
-    closeLogSheet();
-    logPendingSelection(sel.dataset.sheetSelection);
   }
 });
 document.addEventListener("keydown", (event) => {
@@ -1289,34 +1235,12 @@ form.addEventListener("submit", async function (event) {
   form.style.display = "none";
 });
 
-async function loadPendingSelectionsToLog() {
-  const userId = await ensureSignedIn();
-  if (!userId) return [];
-  const today = todayISODate();
-
-  const { data, error } = await supabaseClient
-    .from("team_sheet_selections")
-    .select("id, team_sheets(status, fixtures(id, opponent, date, is_home, teams(sport)))")
-    .eq("user_id", userId)
-    .eq("is_in", true)
-    .is("match_id", null);
-
-  if (error) { console.error("Failed to load pending selections:", error); return []; }
-
-  return (data || []).filter(s =>
-    s.team_sheets?.status === "published" &&
-    s.team_sheets?.fixtures?.date <= today &&
-    s.team_sheets?.fixtures?.teams?.sport === "football"
-  );
-}
-
 async function showApp() {
   document.getElementById("auth-screen").style.display = "none";
   document.getElementById("onboarding-screen").style.display = "none";
   document.querySelector(".app").style.display = "block";
   matches = await loadMatchesFromSupabase();
   userTeams = await loadUserTeams();
-  pendingSelections = await loadPendingSelectionsToLog();
   await loadFollows();
   setMode("feed");
 }
