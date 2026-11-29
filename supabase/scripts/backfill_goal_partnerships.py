@@ -222,7 +222,10 @@ def check(fixture, extracted, apps, players, name_map):
     everyone = list(players.values())
     rows, unknown = [], []
     for i, ev in enumerate(events, start=1):
-        own = bool(ev.get("ownGoal")) or ev.get("scorer") is None and str(ev.get("assist") or "").strip() == ""
+        # The extraction sometimes writes an own goal as a scorer called
+        # "Own goal"/"OG"/"O.G." rather than setting ownGoal.
+        own_name = bool(re.fullmatch(r"(own\s*goal|o\.?\s*g\.?)", str(ev.get("scorer") or "").strip(), re.I))
+        own = own_name or bool(ev.get("ownGoal")) or ev.get("scorer") is None and str(ev.get("assist") or "").strip() == ""
         scorer = None if own else resolve(ev.get("scorer"), candidates, everyone, name_map)
         assist = None
         if not own and ev.get("assist"):
