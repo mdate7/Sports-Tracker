@@ -2,9 +2,14 @@
 -- Run in the Supabase Dashboard SQL Editor, after the Bullman merge.
 --
 -- Deliberately careful: it only deletes a player with NOTHING recorded
--- against them (no appearances, goals, assists, or account link). If either
--- has played games, it stops, changes nothing, and says what they have, so
--- you can decide whether they're really someone else to merge into.
+-- against them (no appearances, goals or assists). If either has played
+-- games, it stops, changes nothing, and says what they have.
+--
+-- "Thomas" is linked to an old test account of Mihir's. A player linked to
+-- an account is recreated whenever the team sheet loads (every team member
+-- gets one), so for him the account is also taken out of the team's members.
+-- The account itself is left alone (delete it in Authentication → Users if
+-- wanted). It refuses to remove the team's owner.
 -- Unused team sheet picks for them are removed with them.
 
 begin;
@@ -30,7 +35,14 @@ begin
       raise exception '"%" has % appearance(s) and % goal/assist record(s), so they were NOT removed (nothing changed). Check who they are before deleting.', r.display_name, v_apps, v_goal_rows;
     end if;
     if r.user_id is not null then
-      raise exception '"%" is linked to an app account, so they were NOT removed (nothing changed).', r.display_name;
+      if exists (select 1 from team_members where team_id = v_team and user_id = r.user_id and role = 'owner') then
+        raise exception '"%" is the team owner''s account, so they were NOT removed (nothing changed).', r.display_name;
+      end if;
+      -- Members are picked by user_id on team sheets, not player_id.
+      delete from team_sheet_selections
+      where user_id = r.user_id
+        and team_sheet_id in (select ts.id from team_sheets ts join fixtures f on f.id = ts.fixture_id where f.team_id = v_team);
+      delete from team_members where team_id = v_team and user_id = r.user_id;
     end if;
     delete from team_sheet_selections where player_id = r.id;
     delete from players where id = r.id;
