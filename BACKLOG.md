@@ -17,7 +17,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 - [x] Team view v2: club header with badge and season dropdown, Overview / Results / Squad / Stats tabs, read-only match reports (goals in order, MOTM/DOTD, cards, squad) and player pages (last five, partnerships, by season). Club colour and crest are read from `teams.colour` / `teams.badge_url` once those columns exist.
 - [x] Club colour and crest on teams (`teams.colour`, `teams.badge_url`), set for GCOBAFC by the migration. Still to do: a way to set them in the app for other teams.
-- [ ] League table from FA Full-Time (Edge Function, cached daily).
+- [x] League table from FA Full-Time: `league-table` Edge Function reads the division page (cached in `league_tables`, refreshed every 6 hours or on demand), shown at the top of Stats, with our position in the team header and the next opponent's position on Overview.
 - [ ] Formations on the team sheet (11-a-side: formation per fixture, position per player). *DB step.*
 - [x] Persist an "Abandoned" result tag. Saved in `fixtures.result_tag`; abandoned games show on the results list but are left out of the record, form, runs and player stats, and aren't added to personal records. Needs a `result_tag` column; Won/Drawn/Lost only survive because they're re-derived from the score.
 - [ ] An Edge Function so "add to everyone's personal record" works for the whole squad. RLS on `matches` only lets a client write its own row.

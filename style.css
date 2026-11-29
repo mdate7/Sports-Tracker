@@ -436,6 +436,17 @@ div.team-leader { cursor: default; }
 .player-id { display: flex; gap: var(--s-4); align-items: center; }
 .player-id__name { margin: 0; font: var(--t-title); letter-spacing: var(--track-tight); }
 .partner-list li > span:first-child { min-width: 0; }
+.team-hero__pos { color: var(--text); font-weight: 700; }
+.team-link--small { font: 600 .8125rem var(--font-ui); min-height: var(--tap-min); }
+.league-table td:nth-child(2) { text-align: left; font-weight: 500; width: auto; }
+.league-table th:nth-child(2) { text-align: left; width: auto; }
+.league-table th:first-child, .league-table td:first-child { width: 2rem; color: var(--muted); }
+.league-table__us td { background: color-mix(in oklab, var(--sport) 18%, transparent); font-weight: 800 !important; color: var(--text) !important; }
+.league-table__us td:first-child { border-radius: 8px 0 0 8px; padding-left: 6px; }
+.league-table__us td:last-child { border-radius: 0 8px 8px 0; padding-right: 6px; }
+.league-source { margin-top: var(--s-2); }
+.league-source a { color: var(--text); }
+
 
 .team-members summary { cursor: pointer; list-style: none; }
 .team-members summary::-webkit-details-marker { display: none; }
