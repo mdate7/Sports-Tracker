@@ -258,6 +258,7 @@ function renderAddFixtureForm(team) {
 
 function renderTeamsScreen() {
   setAppHeaderHidden(false); // the team view hides it for its own header
+  currentTeamScreen = null;
   if (teamsSubView === "create") return renderCreateTeamForm();
   if (teamsSubView === "join") return renderJoinTeamForm();
 
@@ -290,6 +291,7 @@ matchList.innerHTML = `
     teamsSubView = "join";
     renderTeamsScreen();
   });
+  recordNav();
 }
 
 function renderCreateTeamForm() {
@@ -667,6 +669,18 @@ async function renderTeamSheetScreen(fixture, team) {
     if (p.isIn && slot >= 1 && slot <= 11 && !lineup.slots[slot - 1]) lineup.slots[slot - 1] = p.playerId;
   });
 
+  // Unsaved picks from before the app was closed win over the saved sheet.
+  const restored = restoreTeamDraft("sheet", fixture.id);
+  if (restored) {
+    const inIds = new Set(restored.data.inIds || []);
+    squad.forEach(p => { p.isIn = inIds.has(p.playerId); });
+    if (FORMATIONS[restored.data.formation]) lineup.formation = restored.data.formation;
+    lineup.slots = (restored.data.slots || []).slice(0, 11).map(id => (id && inIds.has(id) ? id : null));
+    while (lineup.slots.length < 11) lineup.slots.push(null);
+  }
+  activeTeamSheet = { fixtureId: fixture.id, squad, lineup };
+  currentTeamScreen = { kind: "sheet", fixtureId: fixture.id };
+
   matchList.innerHTML = `
     <div class="card" data-sport="${team.sport}">
       <p class="stat-value">${escapeHtml(fixture.opponent)} (${fixture.is_home ? "H" : "A"})</p>
@@ -699,7 +713,14 @@ async function renderTeamSheetScreen(fixture, team) {
   });
   wireFormation(document.getElementById("sheet-formation"), lineup, squad);
 
-  document.getElementById("sheet-back-btn").addEventListener("click", () => renderTeamDetail());
+  document.getElementById("sheet-back-btn").addEventListener("click", () => navBack(() => renderTeamDetail()));
+  if (restored) {
+    showRestoredNote(() => {
+      discardTeamDraft("sheet", fixture.id);
+      renderTeamSheetScreen(fixture, team);
+    });
+  }
+  recordNav();
 
   async function saveSelections(newStatus) {
     const statusEl = document.getElementById("sheet-status");
@@ -740,6 +761,7 @@ async function renderTeamSheetScreen(fixture, team) {
       return;
     }
 
+    markTeamDraftSaved("sheet", fixture.id);
     statusEl.textContent = isPast ? "Line-up saved." : newStatus === "published" ? "Published." : "Draft saved.";
   }
 
@@ -977,7 +999,30 @@ async function renderAddResultScreen(fixture, team) {
     goalsEdited: false
   };
 
-  renderResultScoreStep();
+  // Unsaved entries from before the app was closed: restore them, at the
+  // step they were on.
+  const restored = restoreTeamDraft("result", fixture.id);
+  if (restored) {
+    Object.assign(resultDraft, restored.data);
+    if (resultDraft.goalList === null) resultDraft.goalList = undefined;
+  }
+  ({ events: renderResultEventsStep, publish: renderResultPublishStep }[restored?.step] || renderResultScoreStep)();
+  if (restored) {
+    showRestoredNote(() => {
+      discardTeamDraft("result", fixture.id);
+      resultDraft = null;
+      renderAddResultScreen(fixture, team);
+    });
+  }
+}
+
+// Each result step marks where we are, so the back history and the saved
+// draft know which step to come back to.
+function noteResultStep(step) {
+  // Where we came from, so publishing can step back past the wizard.
+  if (resultDraft.navStartDepth === undefined) resultDraft.navStartDepth = history.state?.depth || 0;
+  currentTeamScreen = { kind: "result", fixtureId: resultDraft.fixture.id, step };
+  recordNav();
 }
 
 function tagForScore(goalsFor, goalsAgainst) {
@@ -1042,7 +1087,9 @@ function renderResultScoreStep() {
     <button type="button" id="result-save-score-btn" class="btn btn--ghost" style="margin-top:10px;">Save just the score</button>
   `;
 
-  document.getElementById("result-back-btn").addEventListener("click", () => { resultDraft = null; renderTeamDetail(); });
+  // Leaving keeps the draft, so coming back to this result picks up again.
+  document.getElementById("result-back-btn").addEventListener("click", () => navBack(() => renderTeamDetail()));
+  noteResultStep("score");
 
   // Lives on the draft (not a local) so a hand-picked tag survives going
   // forward to goals and back again.
@@ -1197,8 +1244,9 @@ function renderResultEventsStep() {
 
   document.getElementById("events-back-btn").addEventListener("click", () => {
     applyGoalListToSquad();
-    renderResultScoreStep();
+    navBack(renderResultScoreStep);
   });
+  noteResultStep("events");
 
   matchList.querySelectorAll("[data-goal-scorer]").forEach(select => {
     select.addEventListener("change", () => {
@@ -1283,7 +1331,8 @@ function renderResultPublishStep() {
     <p id="publish-status" class="tiny" style="color:var(--muted);margin-top:10px;"></p>
   `;
 
-  document.getElementById("publish-back-btn").addEventListener("click", renderResultEventsStep);
+  document.getElementById("publish-back-btn").addEventListener("click", () => navBack(renderResultEventsStep));
+  noteResultStep("publish");
 
   document.getElementById("motm-vote-chips").addEventListener("click", (e) => {
     const chip = e.target.closest("[data-vote-player]");
@@ -1448,7 +1497,16 @@ async function publishResult() {
     }
   }
 
+  markTeamDraftSaved("result", fixture.id);
+  navPublishedResults.add(fixture.id);
+  const stepsIn = (history.state?.depth || 0) - (resultDraft.navStartDepth ?? Infinity);
   resultDraft = null;
   matches = await loadMatchesFromSupabase();
+  // Back to where the result was opened from (report or overview), dropping
+  // the wizard's steps from the back history; it redraws with the new result.
+  if (stepsIn > 0) {
+    history.go(-stepsIn);
+    return;
+  }
   await renderTeamDetail();
 }

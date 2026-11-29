@@ -213,12 +213,45 @@ function tvPartnershipsFor(fixtures, playerId = null) {
 
 // --- The page -----------------------------------------------------------------------
 
+// The last loaded copy of each team, so opening it again (the Teams tab, Back
+// from a team sheet) draws instantly instead of waiting on two round trips.
+const teamViewCache = new Map();
+
 async function renderTeamDetail() {
   const token = ++teamRenderToken;
-  const team = await loadTeamDetail(currentTeamId);
+  currentTeamScreen = null;
+  const teamId = currentTeamId;
+
+  const cached = teamViewCache.get(teamId);
+  if (cached) {
+    tvUseTeam(cached.team);
+    teamEvents = cached.events;
+    paintTeamView();
+  }
+
+  // Then load fresh (results may have just been edited) and redraw quietly.
+  const team = await loadTeamDetail(teamId);
   if (!team || token !== teamRenderToken) return;
-  // `team` is re-fetched on every render, so the delegated listeners read it
-  // from here rather than from a stale closure.
+  tvUseTeam(team);
+  const events = await loadTeamEvents(team);
+  if (token !== teamRenderToken) return;
+  teamEvents = events;
+  if (events) teamViewCache.set(team.id, { team, events });
+
+  // Only redraw if they're still looking at this team's view, and not
+  // mid-search in the squad (a redraw would close the keyboard).
+  const stillHere = currentMode === "teams" && currentTeamId === team.id && !currentTeamScreen;
+  const typing = document.activeElement?.id === "team-squad-search";
+  if (stillHere && !(cached && typing)) {
+    const y = window.scrollY;
+    paintTeamView();
+    if (cached) window.scrollTo(0, y);
+  }
+}
+
+// Make `team` the open team. `team` is re-fetched on every render, so the
+// delegated listeners read it from currentTeamDetail, never a stale closure.
+function tvUseTeam(team) {
   currentTeamDetail = team;
   wireTeamFixtureClicks();
   wireTeamViewEvents();
@@ -234,12 +267,6 @@ async function renderTeamDetail() {
     teamViewSeason = seasons[0] ?? null;
     teamViewSeasonTeamId = team.id;
   }
-
-  // Results may have just been edited, so every visit loads fresh events.
-  const events = await loadTeamEvents(team);
-  if (token !== teamRenderToken) return;
-  teamEvents = events;
-  paintTeamView();
 }
 
 function teamSeasons(team) {
@@ -252,6 +279,7 @@ function teamSeasons(team) {
 function paintTeamView() {
   const team = currentTeamDetail;
   if (!team) return;
+  currentTeamScreen = null;
   // The team has its own header; the app's "Teams / Your teams" one would
   // just repeat it. renderTeamsScreen and renderView put it back.
   setAppHeaderHidden(true);
@@ -308,6 +336,7 @@ function paintTeamView() {
       <div class="team-body">${body}</div>
     </div>
   `;
+  recordNav();
 }
 
 // Under the team name: the season's record, or the squad size before any results.
@@ -456,7 +485,7 @@ function tvResultsHtml(team, fixtures) {
 
 function tvMatchReportHtml(team, fixtureId) {
   const f = team.fixtures.find(x => x.id === fixtureId);
-  if (!f) return `<button type="button" class="team-link" data-team-nav="back">← Results</button><p class="empty-state">That game couldn't be found.</p>`;
+  if (!f) return `<button type="button" class="team-link" data-team-nav="back">← Back</button><p class="empty-state">That game couldn't be found.</p>`;
   const outcome = fixtureOutcome(f);
   const apps = (teamEvents.appsByFixture.get(f.id) || []).slice().sort((x, y) => tvPlayerName(x.player_id).localeCompare(tvPlayerName(y.player_id)));
   const goals = teamEvents.goalsByFixture.get(f.id) || [];
@@ -491,7 +520,7 @@ function tvMatchReportHtml(team, fixtureId) {
   const extras = [f.venue ? `Venue: ${escapeHtml(f.venue)}` : "", f.kit ? `Kit: ${escapeHtml(f.kit)}` : ""].filter(Boolean).join(" · ");
 
   return `
-    <button type="button" class="team-link" data-team-nav="back">← Results</button>
+    <button type="button" class="team-link" data-team-nav="back">← Back</button>
     <div class="card report-head">
       <p class="label">${formatFixtureDate(f.date, true)} · ${f.is_home ? "Home" : "Away"}</p>
       <div class="report-score">
@@ -631,7 +660,7 @@ function tvPlayerPageHtml(team, playerId) {
   const firstSeason = seasons.size ? seasonLabel(Math.min(...seasons.keys())) : null;
 
   return `
-    <button type="button" class="team-link" data-team-nav="back">← Squad</button>
+    <button type="button" class="team-link" data-team-nav="back">← Back</button>
     <div class="player-id">
       <span class="team-avatar team-avatar--lg" aria-hidden="true">${escapeHtml(tvInitialsOf(name))}</span>
       <div style="min-width:0;">
@@ -802,9 +831,11 @@ function wireTeamViewEvents() {
     }
     const nav = event.target.closest("[data-team-nav]");
     if (nav?.dataset.teamNav === "back") {
-      teamTab = teamPage?.kind === "player" ? "squad" : "results";
-      teamPage = null;
-      paintTeamView();
+      navBack(() => {
+        teamTab = teamPage?.kind === "player" ? "squad" : "results";
+        teamPage = null;
+        paintTeamView();
+      });
       return;
     }
     if (nav?.dataset.teamNav === "list") {

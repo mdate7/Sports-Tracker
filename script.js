@@ -240,6 +240,7 @@ function openScreen(title) {
   document.getElementById("screen-title").textContent = title;
   form.style.display = "flex";
   requestWakeLock();
+  if (typeof recordNav === "function") recordNav();
 }
 
 function closeScreen() {
@@ -265,11 +266,17 @@ function closeEntryScreen() {
   golfPractice = null;
   gymSession = null;
   closeScreen();
+  if (typeof navAfterEntryClose === "function") navAfterEntryClose();
 }
 
 // Re-render on the way out so a draft left half-done (a round, a session, a
 // practice) shows its Resume card straight away, not only after a reload.
 document.getElementById("screen-back-btn").addEventListener("click", () => {
+  // Opened from somewhere in the back history: step back to it.
+  if (history.state?.screen?.kind === "entry" && (history.state.depth || 0) > 0) {
+    history.back();
+    return;
+  }
   closeEntryScreen();
   currentDetailMatchId = null;
   renderView();
@@ -585,8 +592,24 @@ function renderProfileScreen() {
       </div>
       ${sizePref === "auto" ? `<p style="font:var(--t-body);color:var(--muted);margin:8px 0 0;">${isClearMode() ? "On, because your phone's text size is set large." : "Off, because your phone's text size is normal."}</p>` : ""}
     </div>
+    <div class="card">
+      <p class="label">Open the app on</p>
+      <div class="rail" id="me-start" style="flex-wrap:wrap;margin-top:10px;">
+        <button type="button" class="chip" data-start-option="last" aria-pressed="${getStartPlace() === "last"}">Where I left off</button>
+        <button type="button" class="chip" data-start-option="feed" aria-pressed="${getStartPlace() === "feed"}">My feed</button>
+        ${userTeams.length ? `<button type="button" class="chip" data-start-option="team" aria-pressed="${getStartPlace() === "team"}">${userTeams.length === 1 ? escapeHtml(userTeams[0].name) : "My team"}</button>` : ""}
+      </div>
+    </div>
     ${peopleSummaryCardHtml()}
   `;
+
+  // Saved per device, like the appearance settings.
+  document.getElementById("me-start").addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-start-option]");
+    if (!chip) return;
+    setStartPlace(chip.dataset.startOption);
+    document.querySelectorAll("#me-start .chip").forEach(c => c.setAttribute("aria-pressed", String(c === chip)));
+  });
 
   // Takes effect immediately and is saved per device, so it sits outside the
   // profile Save button (which writes to Supabase).
@@ -900,9 +923,12 @@ function renderMatchDetailScreen() {
 
 
   document.getElementById("detail-back-btn").addEventListener("click", () => {
-    currentDetailMatchId = null;
-    renderView();
+    navBack(() => {
+      currentDetailMatchId = null;
+      renderView();
+    });
   });
+  recordNav();
 
   // editButton is "" for football/cricket, so this element often doesn't
   // exist — calling .addEventListener on the null threw a TypeError and
@@ -936,7 +962,15 @@ function renderMatchDetailScreen() {
   });
 }
 
+// Draws the current tab, then records it in the back history (nav.js). The
+// team view records itself, since it draws asynchronously.
 function renderView() {
+  const result = renderViewInner();
+  if (currentMode !== "teams" && typeof recordNav === "function") recordNav();
+  return result;
+}
+
+function renderViewInner() {
   form.style.display = "none";
   setAppHeaderHidden(false); // the team view hides it while open
 
@@ -947,6 +981,7 @@ function renderView() {
   if (currentMode === "teams") {
     viewLabel.textContent = "Teams";
     viewTitle.textContent = "Your teams";
+    if (currentTeamId && userTeams.some(t => t.id === currentTeamId)) return renderTeamDetail();
     renderTeamsScreen();
     return;
   }
@@ -978,6 +1013,12 @@ function renderView() {
 }
 
 function setMode(mode) {
+  setModeChrome(mode);
+  return renderView();
+}
+
+// The tab bar and feed controls for a tab, without drawing it.
+function setModeChrome(mode) {
   currentMode = mode;
   document.querySelectorAll(".tabs a").forEach(link => {
     if (link.dataset.mode === mode) link.setAttribute("aria-current", "page");
@@ -985,7 +1026,6 @@ function setMode(mode) {
   });
   sportRail.style.display = mode === "feed" ? "flex" : "none";
   feedScopeEl.style.display = mode === "feed" ? "" : "none";
-  renderView();
 }
 
 function setView(view) {
@@ -1140,6 +1180,17 @@ tabBar.addEventListener("click", (event) => {
   // A tab tap always lands on that tab's main screen; "Find people" buttons
   // set meSubView themselves before switching.
   meSubView = null;
+  currentDetailMatchId = null;
+  if (link.dataset.mode === "teams") {
+    if (currentMode === "teams" && currentTeamId) {
+      // Tapping Teams while in a team goes back to its Overview.
+      teamTab = "overview";
+      teamPage = null;
+    } else if (!currentTeamId) {
+      // Straight into the team you used last (or your only team), not the list.
+      currentTeamId = navPreferredTeamId();
+    }
+  }
   setMode(link.dataset.mode);
 });
 
@@ -1242,7 +1293,7 @@ async function showApp() {
   matches = await loadMatchesFromSupabase();
   userTeams = await loadUserTeams();
   await loadFollows();
-  setMode("feed");
+  await navStart(); // opens on the place chosen under Me → "Open the app on"
 }
 
 async function handleSignedIn(userId) {
