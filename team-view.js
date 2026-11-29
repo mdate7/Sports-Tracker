@@ -16,7 +16,6 @@ let teamPage = null;           // null, { kind: "match", id } or { kind: "player
 let teamSquadQuery = "";
 let teamEvents = null;         // appearances, goals and names for the open team
 let teamRenderToken = 0;
-let teamLeague = null;         // { teamId, status: "loading" | "ok" | "error", data?, error? }
 
 const TEAM_TABS = [
   { id: "overview", label: "Overview" },
@@ -76,44 +75,6 @@ async function loadTeamEvents(team) {
     goals,
     goalsByFixture: group(goals, "fixture_id")
   };
-}
-
-// The league table comes from the league-table Edge Function (which reads FA
-// Full-Time and caches it). It loads after the page is drawn, so a slow or
-// unavailable Full-Time never holds up the team view.
-async function tvLoadLeague(team, refresh = false) {
-  if (!team.league_table_url) { teamLeague = null; return; }
-  teamLeague = { teamId: team.id, status: "loading", data: teamLeague?.teamId === team.id ? teamLeague.data : null };
-  const { data, error } = await supabaseClient.functions.invoke("league-table", { body: { teamId: team.id, refresh } });
-  if (currentTeamDetail?.id !== team.id) return; // they've moved on
-  teamLeague = error || !data?.rows
-    ? { teamId: team.id, status: "error", data: teamLeague.data, error: data?.error || error?.message || "Unavailable" }
-    : { teamId: team.id, status: "ok", data };
-  if (error) console.error("League table:", error);
-  // Don't redraw under someone typing in the squad search.
-  if (!(teamTab === "squad" && !teamPage)) paintTeamView();
-}
-
-function tvNormName(name) {
-  return String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-// The table row for a team name: exact first, then one name containing the
-// other ("GCOBAFC" ↔ "GCOBAFC First").
-function tvLeagueRowFor(name, exact = null) {
-  const rows = teamLeague?.data?.rows || [];
-  if (exact) return rows.find(r => tvNormName(r.team) === tvNormName(exact)) || null;
-  const n = tvNormName(name);
-  if (!n) return null;
-  return rows.find(r => tvNormName(r.team) === n)
-    || rows.find(r => tvNormName(r.team).includes(n) || n.includes(tvNormName(r.team)))
-    || null;
-}
-function tvOurLeagueRow(team) {
-  return tvLeagueRowFor(team.name, teamLeague?.data?.leagueTeamName || null);
-}
-function tvOrdinal(n) {
-  const s = ["th", "st", "nd", "rd"], v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
 // --- Small helpers -----------------------------------------------------------------
@@ -257,9 +218,7 @@ async function renderTeamDetail() {
   const events = await loadTeamEvents(team);
   if (token !== teamRenderToken) return;
   teamEvents = events;
-  if (teamLeague?.teamId !== team.id) teamLeague = null;
   paintTeamView();
-  tvLoadLeague(team);
 }
 
 function teamSeasons(team) {
@@ -330,14 +289,8 @@ function paintTeamView() {
   `;
 }
 
-// Under the team name: league position when the table has loaded, else the
-// season's record.
+// Under the team name: the season's record, or the squad size before any results.
 function tvHeroSub(team, rec) {
-  const ours = tvOurLeagueRow(team);
-  if (ours) {
-    const division = teamLeague.data.division ? escapeHtml(teamLeague.data.division) : "the league";
-    return `<span class="team-hero__pos">${tvOrdinal(ours.pos)}</span> in ${division} · <span class="num">${ours.pts}</span> pts`;
-  }
   if (rec.p) return `${tvPeriodLabel()} · <span class="num">${recordText(rec)}</span> W–D–L`;
   return `${team.members.length} member${team.members.length === 1 ? "" : "s"}`;
 }
@@ -366,14 +319,6 @@ function tvOverviewHtml(team, fixtures) {
         <span class="team-tag">${next.is_home ? "Home" : "Away"}</span>
       </div>
       <p class="team-next__opp">${opponentName(next)}</p>
-      ${(() => {
-        const them = tvLeagueRowFor(next.opponent);
-        const us = tvOurLeagueRow(team);
-        if (!them || them === us) return "";
-        const gap = us ? us.pts - them.pts : null;
-        const rel = gap === null ? "" : gap === 0 ? ", level on points" : gap > 0 ? `, ${gap} pt${gap === 1 ? "" : "s"} behind us` : `, ${-gap} pt${gap === -1 ? "" : "s"} ahead of us`;
-        return `<p class="team-muted">They're ${tvOrdinal(them.pos)}${rel}</p>`;
-      })()}
       ${next.venue || next.kit ? `<p class="team-muted">${[next.venue ? escapeHtml(next.venue) : "", next.kit ? `${escapeHtml(next.kit)} kit` : ""].filter(Boolean).join(" · ")}</p>` : ""}
       <div class="team-actions">
         <button type="button" class="btn btn--sm team-btn" data-team-sheet-fixture="${next.id}">Team sheet</button>
@@ -670,41 +615,21 @@ function tvPlayerPageHtml(team, playerId) {
 
 // --- Stats -------------------------------------------------------------------------------
 
+// Full-Time refuses requests from servers (403), so rather than copying the
+// table into the app, link to it. Opens Full-Time in the browser, where it
+// works as normal.
 function tvLeagueHtml(team) {
-  if (!team.league_table_url || !teamLeague) return "";
-  const { status, data, error } = teamLeague;
-  if (!data) {
-    return status === "loading"
-      ? `<p class="label section-label">League table</p><div class="card"><p class="label">Loading…</p></div>`
-      : `<p class="label section-label">League table</p><div class="card"><p class="empty-state" style="padding:8px;">Couldn't load the league table (${escapeHtml(error || "unavailable")}).</p><button type="button" class="btn btn--ghost btn--sm" data-team-action="league-refresh">Try again</button></div>`;
-  }
-  const ours = tvOurLeagueRow(team);
-  const updated = new Date(data.fetchedAt);
-  const when = isNaN(updated) ? "" : updated.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
-  const gd = (r) => (r.gd === null ? "" : `${r.gd > 0 ? "+" : ""}${r.gd}`);
+  let url;
+  try { url = new URL(team.league_table_url); } catch (_) { return ""; }
+  if (url.protocol !== "https:" || url.hostname !== "fulltime.thefa.com") return "";
   return `
-    <div class="card-head squad-head">
-      <p class="label">${data.division ? escapeHtml(data.division) : "League table"}</p>
-      <button type="button" class="team-link team-link--small" data-team-action="league-refresh" ${status === "loading" ? "disabled" : ""}>${status === "loading" ? "Updating…" : "Refresh"}</button>
-    </div>
-    <div class="card league-card">
-      <table class="season-table league-table">
-        <thead><tr><th>#</th><th>Team</th><th>P</th><th>GD</th><th>Pts</th></tr></thead>
-        <tbody>
-          ${data.rows.map(r => `
-            <tr ${r === ours ? `class="league-table__us" aria-current="true"` : ""}>
-              <td class="num">${r.pos}</td>
-              <td>${escapeHtml(r.team)}</td>
-              <td class="num">${r.p ?? ""}</td>
-              <td class="num">${gd(r)}</td>
-              <td class="num">${r.pts}</td>
-            </tr>`).join("")}
-        </tbody>
-      </table>
-      <p class="insight-note league-source">
-        From <a href="${escapeHtml(data.sourceUrl)}" target="_blank" rel="noopener">FA Full-Time</a>${when ? ` · updated ${when}` : ""}${data.stale ? " · Full-Time couldn't be reached, so this is the last copy" : ""}
-      </p>
-    </div>`;
+    <a class="card league-link" href="${escapeHtml(url.toString())}" target="_blank" rel="noopener">
+      <span>
+        <span class="label">League table</span>
+        <span class="league-link__title">See the table on FA Full-Time</span>
+      </span>
+      <span class="league-link__arrow" aria-hidden="true">↗</span>
+    </a>`;
 }
 
 function tvStatsHtml(team, fixtures) {
@@ -847,11 +772,6 @@ function wireTeamViewEvents() {
     }
 
     const action = event.target.closest("[data-team-action]")?.dataset.teamAction;
-    if (action === "league-refresh") {
-      tvLoadLeague(team, true);
-      paintTeamView();
-      return;
-    }
     if (action === "add-fixture") {
       setAppHeaderHidden(false);
       renderAddFixtureForm(team);
