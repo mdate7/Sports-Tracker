@@ -179,16 +179,47 @@ function tvScorerLine(fixtureId) {
 function tvPlayerStatsFor(fixtures) {
   const ids = new Set(fixtures.filter(fixtureCounts).map(f => f.id));
   const byPlayer = new Map();
+  const rowFor = (pid) => {
+    if (!byPlayer.has(pid)) byPlayer.set(pid, { id: pid, name: tvPlayerName(pid), apps: 0, goals: 0, assists: 0, motm: 0, dotd: 0, cleanSheets: 0, cards: 0 });
+    return byPlayer.get(pid);
+  };
   (teamEvents?.apps || []).filter(a => ids.has(a.fixture_id)).forEach(a => {
-    const row = byPlayer.get(a.player_id) || { id: a.player_id, name: tvPlayerName(a.player_id), apps: 0, goals: 0, assists: 0, motm: 0, cards: 0 };
+    const row = rowFor(a.player_id);
     row.apps += 1;
     row.goals += a.goals || 0;
     row.assists += a.assists || 0;
     row.motm += a.is_motm ? 1 : 0;
+    row.dotd += a.is_dotd ? 1 : 0;
     row.cards += (a.yellow_cards || 0) + (a.red_card ? 1 : 0);
-    byPlayer.set(a.player_id, row);
   });
+  tvCleanSheetsFor(fixtures).forEach(({ playerId }) => { rowFor(playerId).cleanSheets += 1; });
   return [...byPlayer.values()];
+}
+
+// How many defenders a formation plays: the first number ("4-4-2" → 4).
+function tvDefendersIn(formation) {
+  return Number(String(formation || "").split("-")[0]) || 0;
+}
+
+// Individual clean sheets: the keeper and the back line, in games we didn't
+// concede, taken from the saved line-up. Games without a line-up can't say
+// who was in defence, so they give no one a clean sheet. Wing-backs count
+// as defenders in a back five (5-3-2) but as midfielders in 3-5-2, which is
+// what the formation's first number says.
+// Returns [{ playerId, fixture }], one per player per clean sheet.
+function tvCleanSheetsFor(fixtures) {
+  const out = [];
+  fixtures.filter(f => fixtureCounts(f) && f.goals_against === 0).forEach(f => {
+    const lineup = teamEvents?.lineups?.get(f.id);
+    if (!lineup) return;
+    // When the result lists who played, a defender on the sheet who didn't
+    // actually play doesn't get one.
+    const played = new Set((teamEvents.appsByFixture.get(f.id) || []).map(a => a.player_id));
+    lineup.slots.slice(0, 1 + tvDefendersIn(lineup.formation)).forEach(pid => {
+      if (pid && (!played.size || played.has(pid))) out.push({ playerId: pid, fixture: f });
+    });
+  });
+  return out;
 }
 
 // Assister → scorer pairs across the given games.
@@ -616,7 +647,7 @@ function tvSquadHtml(team, fixtures) {
 function tvPlayerPageHtml(team, playerId) {
   const name = tvPlayerName(playerId);
   const fixtures = tvPeriodFixtures(team);
-  const mine = tvPlayerStatsFor(fixtures).find(p => p.id === playerId) || { apps: 0, goals: 0, assists: 0, motm: 0 };
+  const mine = tvPlayerStatsFor(fixtures).find(p => p.id === playerId) || { apps: 0, goals: 0, assists: 0, motm: 0, dotd: 0, cleanSheets: 0 };
   const byId = new Map(team.fixtures.map(f => [f.id, f]));
   const myApps = (teamEvents.appsByPlayer.get(playerId) || [])
     .map(a => ({ a, f: byId.get(a.fixture_id) }))
@@ -647,16 +678,26 @@ function tvPlayerPageHtml(team, playerId) {
 
   // Season by season, newest first, plus a total.
   const seasons = new Map();
+  const blank = () => ({ apps: 0, goals: 0, assists: 0, motm: 0, dotd: 0, cs: 0 });
   myApps.forEach(({ a, f }) => {
     const y = seasonStartYear(f.date);
-    const row = seasons.get(y) || { apps: 0, goals: 0, assists: 0, motm: 0 };
-    row.apps += 1; row.goals += a.goals || 0; row.assists += a.assists || 0; row.motm += a.is_motm ? 1 : 0;
+    const row = seasons.get(y) || blank();
+    row.apps += 1; row.goals += a.goals || 0; row.assists += a.assists || 0;
+    row.motm += a.is_motm ? 1 : 0; row.dotd += a.is_dotd ? 1 : 0;
     seasons.set(y, row);
   });
-  const total = [...seasons.values()].reduce((t, r) => ({ apps: t.apps + r.apps, goals: t.goals + r.goals, assists: t.assists + r.assists, motm: t.motm + r.motm }), { apps: 0, goals: 0, assists: 0, motm: 0 });
+  tvCleanSheetsFor(team.fixtures).filter(c => c.playerId === playerId).forEach(({ fixture }) => {
+    const y = seasonStartYear(fixture.date);
+    if (!seasons.has(y)) seasons.set(y, blank());
+    seasons.get(y).cs += 1;
+  });
+  const total = [...seasons.values()].reduce((t, r) => {
+    Object.keys(t).forEach(k => { t[k] += r[k]; });
+    return t;
+  }, blank());
   const seasonRows = [...seasons.entries()].sort((x, y) => y[0] - x[0])
     .map(([y, r]) => [seasonLabel(y), r]).concat(seasons.size > 1 ? [["All time", total]] : [])
-    .map(([label, r]) => `<tr><td>${label}</td><td class="num">${r.apps}</td><td class="num">${r.goals || ""}</td><td class="num">${r.assists || ""}</td><td class="num">${r.motm || ""}</td></tr>`).join("");
+    .map(([label, r]) => `<tr><td>${label}</td><td class="num">${r.apps}</td><td class="num">${r.goals || ""}</td><td class="num">${r.assists || ""}</td><td class="num">${r.motm || ""}</td><td class="num">${r.dotd || ""}</td><td class="num">${r.cs || ""}</td></tr>`).join("");
   const firstSeason = seasons.size ? seasonLabel(Math.min(...seasons.keys())) : null;
 
   return `
@@ -669,8 +710,8 @@ function tvPlayerPageHtml(team, playerId) {
       </div>
     </div>
     <p class="label section-label">${tvPeriodLabel()}</p>
-    <div class="team-leaders team-leaders--4">
-      ${[["Apps", mine.apps], ["Goals", mine.goals], ["Assists", mine.assists], ["MOTM", mine.motm]].map(([l, n]) => `
+    <div class="team-leaders">
+      ${[["Apps", mine.apps], ["Goals", mine.goals], ["Assists", mine.assists], ["MOTM", mine.motm], ["DOTD", mine.dotd], ["Clean sheets", mine.cleanSheets]].map(([l, n]) => `
         <div class="card team-leader"><span class="label">${l}</span><span class="team-leader__n num">${n}</span></div>`).join("")}
     </div>
     ${lastFive ? `<p class="label section-label">Last five games</p><div class="card" style="padding-top:4px;padding-bottom:4px;">${lastFive}</div>` : ""}
@@ -678,10 +719,13 @@ function tvPlayerPageHtml(team, playerId) {
     ${seasonRows ? `
       <p class="label section-label">By season</p>
       <div class="card">
-        <table class="season-table">
-          <thead><tr><th>Season</th><th>Apps</th><th>G</th><th>A</th><th>MOTM</th></tr></thead>
-          <tbody>${seasonRows}</tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="season-table season-table--wide">
+            <thead><tr><th>Season</th><th>Apps</th><th>G</th><th>A</th><th>MOTM</th><th>DOTD</th><th><abbr title="Clean sheets">CS</abbr></th></tr></thead>
+            <tbody>${seasonRows}</tbody>
+          </table>
+        </div>
+        <p class="insight-note" style="margin-top:8px;">Clean sheets go to the keeper and defenders, in games with a saved line-up.</p>
       </div>` : ""}
   `;
 }
@@ -748,19 +792,24 @@ function tvStatsHtml(team, fixtures) {
     ${stats.length ? `
       <p class="label section-label">Players</p>
       <div class="card">
-        <table class="season-table">
-          <thead><tr><th>Player</th><th>Apps</th><th>G</th><th>A</th><th>MOTM</th></tr></thead>
-          <tbody>
-            ${stats.map(p => `
-              <tr>
-                <td><button type="button" class="team-link team-link--cell" data-player-page="${p.id}">${escapeHtml(p.name)}</button></td>
-                <td class="num">${p.apps}</td>
-                <td class="num">${p.goals || ""}</td>
-                <td class="num">${p.assists || ""}</td>
-                <td class="num">${p.motm || ""}</td>
-              </tr>`).join("")}
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table class="season-table season-table--wide">
+            <thead><tr><th>Player</th><th>Apps</th><th>G</th><th>A</th><th>MOTM</th><th>DOTD</th><th><abbr title="Clean sheets">CS</abbr></th></tr></thead>
+            <tbody>
+              ${stats.map(p => `
+                <tr>
+                  <td><button type="button" class="team-link team-link--cell" data-player-page="${p.id}">${escapeHtml(p.name)}</button></td>
+                  <td class="num">${p.apps}</td>
+                  <td class="num">${p.goals || ""}</td>
+                  <td class="num">${p.assists || ""}</td>
+                  <td class="num">${p.motm || ""}</td>
+                  <td class="num">${p.dotd || ""}</td>
+                  <td class="num">${p.cleanSheets || ""}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+        <p class="insight-note" style="margin-top:8px;">CS: clean sheets, for the keeper and defenders in games with a saved line-up.</p>
       </div>` : ""}
 
     <p class="label section-label">Partnerships</p>
