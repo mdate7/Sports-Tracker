@@ -38,6 +38,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Gym
 
+- [x] Smarter new sets: typing an exercise fills in its usual muscle group and the weight from your most recent set of it (this session first, else your last session), shows "Last: 60kg × 8 · 12 Nov" under the name, and puts last time's numbers in empty boxes as placeholders.
 - [x] **Intervals as one block, not loose sets:** a workout-timer run (Intervals or AMRAP) saves as one block (`gym_sets.block_id` + kind, work, rest, rounds) and shows as one card on the timer's result, the review step and the session page. Rounds can be reps-based: type the list as "Burpees 10, Squats 15". AMRAPs can list the exercises in a round too. Sessions saved before this keep their separate time sets.
 
 ## New sports
