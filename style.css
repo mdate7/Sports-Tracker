@@ -448,6 +448,34 @@ div.team-leader { cursor: default; }
 .league-source a { color: var(--text); }
 
 
+/* ===== Team sheet formation: chips, a pitch, then who's left to place ===== */
+.formation-chips { flex-wrap: wrap; margin-bottom: var(--s-3); }
+.formation-chips .chip { font-family: var(--font-data); }
+.pitch {
+  position: relative; height: 470px; border-radius: var(--r-card); overflow: hidden;
+  background: color-mix(in oklab, var(--chart-football) 18%, var(--surface));
+  border: 1px solid var(--line);
+}
+.pitch__line { position: absolute; border: 1.5px solid color-mix(in oklab, var(--text) 22%, transparent); pointer-events: none; }
+.pitch__line--half { left: 14px; right: 14px; top: 50%; border-width: 1.5px 0 0; }
+.pitch__line--circle { left: 50%; top: 50%; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; }
+.pitch__line--box-top { left: 25%; right: 25%; top: 14px; height: 62px; border-top: 0; }
+.pitch__line--box-bottom { left: 25%; right: 25%; bottom: 14px; height: 62px; border-bottom: 0; }
+.pitch__slot {
+  position: absolute; transform: translate(-50%, -50%); width: 68px; min-height: var(--tap-min);
+  border: 0; background: none; padding: 0; color: var(--text); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.pitch__disc {
+  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  font: 800 .875rem var(--font-ui);
+  background: color-mix(in oklab, var(--bg) 55%, transparent); border: 1.5px dashed color-mix(in oklab, var(--text) 45%, transparent);
+}
+.pitch__disc--filled { background: var(--sport); color: var(--on-accent); border: 0; }
+.pitch__slot[aria-pressed="true"] .pitch__disc { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
+.pitch__name { font: 600 .6875rem var(--font-ui); max-width: 68px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 2px var(--bg); }
+.formation-bench { margin-top: var(--s-3); }
+
 .team-members summary { cursor: pointer; list-style: none; }
 .team-members summary::-webkit-details-marker { display: none; }
 .team-members summary::after { content: " ▾"; }
@@ -1010,3 +1038,6 @@ body.gym-timer-on { overflow: hidden; }
 [data-size="clear"] .team-tab { font-size: 1rem; }
 [data-size="clear"] .team-awards { grid-template-columns: 1fr; }
 [data-size="clear"] .squad-row__nums { grid-template-columns: repeat(3, 2.75rem); }
+
+[data-size="clear"] .pitch { height: 520px; }
+[data-size="clear"] .pitch__name { font-size: .8125rem; }

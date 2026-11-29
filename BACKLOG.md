@@ -18,13 +18,12 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [x] Team view v2: club header with badge and season dropdown, Overview / Results / Squad / Stats tabs, read-only match reports (goals in order, MOTM/DOTD, cards, squad) and player pages (last five, partnerships, by season). Club colour and crest are read from `teams.colour` / `teams.badge_url` once those columns exist.
 - [x] Club colour and crest on teams (`teams.colour`, `teams.badge_url`), set for GCOBAFC by the migration. Still to do: a way to set them in the app for other teams.
 - [x] League table from FA Full-Time: `league-table` Edge Function reads the division page (cached in `league_tables`, refreshed every 6 hours or on demand), shown at the top of Stats, with our position in the team header and the next opponent's position on Overview.
-- [ ] Formations on the team sheet (11-a-side: formation per fixture, position per player). *DB step.*
+- [x] Formations on the team sheet (11-a-side): 4-4-2, 4-3-3, 4-2-3-1, 3-5-2, 5-3-2 on a pitch; tap a position then a player, tap two positions to swap; saved as `team_sheets.formation` and `team_sheet_selections.position_slot`.
 - [x] Persist an "Abandoned" result tag. Saved in `fixtures.result_tag`; abandoned games show on the results list but are left out of the record, form, runs and player stats, and aren't added to personal records. Needs a `result_tag` column; Won/Drawn/Lost only survive because they're re-derived from the score.
 - [ ] An Edge Function so "add to everyone's personal record" works for the whole squad. RLS on `matches` only lets a client write its own row.
 - [x] Team stats: All time view (season rail), home/away records, clean sheets, biggest win and heaviest defeat, record against each opponent (all time).
 - [x] Form tracking: current run ("Won 3 in a row", "Unbeaten in 5", "2 without a win"), most wins in a row and longest unbeaten run, per season or all time.
 - [ ] League table
-- [ ] Team selection and formations
 - [x] Goal-and-assist partnerships (built: `fixture_goals` table, saved on publish, restored on Edit result; top pairs per season and all time on the team view): "who sets up whom" stats (top pairs, per player and per season) on the team view. *DB step: result entry only saves per-player goal and assist totals, so which assist went with which goal is lost. Needs a `fixture_goals` table (fixture, scorer, assister, order) with team-member RLS. Only games entered after that will have the links.*
 - [ ] Comms
 - [ ] Fill in opponents for the first-season backfilled games, if anyone remembers them.
