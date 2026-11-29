@@ -369,18 +369,74 @@ function renderJoinTeamForm() {
   matchList.innerHTML = `
     <div class="card">
       <div class="field">
-        <label class="label" for="join-code">Invite code</label>
+        <label class="label" for="team-search">Find a team</label>
+        <input type="search" id="team-search" placeholder="Team name" autocomplete="off" enterkeyhint="search">
+      </div>
+      <ul id="team-search-results" class="team-search-results" aria-live="polite"></ul>
+    </div>
+    <div class="card" style="margin-top:10px;">
+      <div class="field">
+        <label class="label" for="join-code">Or use an invite code</label>
         <input type="text" id="join-code" style="text-transform:uppercase;">
       </div>
       <button type="button" id="team-join-save-btn" class="btn" style="margin-top:12px;">Join</button>
-      <button type="button" id="team-join-cancel-btn" class="btn btn--ghost" style="margin-top:10px;">Cancel</button>
       <p id="join-status" class="tiny" style="color:var(--muted);margin-top:10px;"></p>
     </div>
+    <button type="button" id="team-join-cancel-btn" class="btn btn--ghost" style="margin-top:10px;">Cancel</button>
   `;
 
   document.getElementById("team-join-cancel-btn").addEventListener("click", () => {
     teamsSubView = "list";
     renderTeamsScreen();
+  });
+
+  const searchInput = document.getElementById("team-search");
+  const resultsEl = document.getElementById("team-search-results");
+  let searchTimer = null;
+  let searchSeq = 0; // ignore replies to older searches that arrive late
+  searchInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => runTeamSearch(searchInput.value, ++searchSeq), 250);
+  });
+  async function runTeamSearch(raw, seq) {
+    const q = raw.trim();
+    if (q.length < 2) { resultsEl.innerHTML = ""; return; }
+    // % and _ are wildcards in ilike, so escape them in what was typed.
+    const pattern = `%${q.replace(/[\\%_]/g, c => "\\" + c)}%`;
+    // Only name and sport: never pull other teams' invite codes into the page.
+    const { data, error } = await supabaseClient
+      .from("teams")
+      .select("id, name, sport")
+      .ilike("name", pattern)
+      .order("name")
+      .limit(20);
+    if (seq !== searchSeq) return;
+    if (error) {
+      console.error("Team search failed:", error);
+      resultsEl.innerHTML = `<li class="tiny" style="color:var(--muted);">Couldn't search right now. Try again, or use an invite code.</li>`;
+      return;
+    }
+    const mine = new Set(userTeams.map(t => t.id));
+    resultsEl.innerHTML = (data || []).map(t => `
+      <li class="team-search-row" data-sport="${t.sport}">
+        <div>
+          <p class="team-search-row__name">${escapeHtml(t.name)}</p>
+          <p class="label">${sportNames[t.sport] || ""}</p>
+        </div>
+        ${mine.has(t.id)
+          ? `<span class="label">You're in</span>`
+          : `<button type="button" class="btn btn--sm" data-join-team="${t.id}" aria-label="Join ${escapeHtml(t.name)}">Join</button>`}
+      </li>`).join("")
+      || `<li class="tiny" style="color:var(--muted);">No teams called that. Check the spelling, or ask for an invite code.</li>`;
+  }
+  // One listener on the list (the rows are redrawn on every search).
+  resultsEl.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-join-team]");
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = "Joining…";
+    const message = await joinTeam(btn.dataset.joinTeam);
+    if (message) { btn.disabled = false; btn.textContent = "Join"; document.getElementById("join-status").textContent = message; }
   });
 
   document.getElementById("team-join-save-btn").addEventListener("click", async () => {
@@ -404,21 +460,26 @@ function renderJoinTeamForm() {
       statusEl.textContent = "Couldn't find a team with that code.";
       return;
     }
-
-    const { error: joinError } = await supabaseClient
-      .from("team_members")
-      .insert({ team_id: team.id, user_id: userId, role: "member" });
-
-    if (joinError) {
-      console.error("Failed to join team:", joinError);
-      statusEl.textContent = joinError.code === "23505" ? "You're already in this team." : "Something went wrong — try again.";
-      return;
-    }
-
-    userTeams = await loadUserTeams();
-    teamsSubView = "list";
-    renderTeamsScreen();
+    const message = await joinTeam(team.id);
+    if (message) statusEl.textContent = message;
   });
+}
+
+// Adds the signed-in user to a team and goes back to the teams list.
+// Returns an error message to show, or nothing on success.
+async function joinTeam(teamId) {
+  const userId = await ensureSignedIn();
+  if (!userId) return "Sign in first.";
+  const { error: joinError } = await supabaseClient
+    .from("team_members")
+    .insert({ team_id: teamId, user_id: userId, role: "member" });
+  if (joinError) {
+    console.error("Failed to join team:", joinError);
+    return joinError.code === "23505" ? "You're already in this team." : "Something went wrong — try again.";
+  }
+  userTeams = await loadUserTeams();
+  teamsSubView = "list";
+  renderTeamsScreen();
 }
 
 // ── Squad picker (team sheet and "who played?") ─────────────────────────

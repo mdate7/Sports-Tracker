@@ -486,6 +486,12 @@ div.team-leader { cursor: default; }
 .bench-row__roles { flex-wrap: nowrap; gap: 4px; }
 .bench-row__roles .chip { min-width: 2.75rem; justify-content: center; font-family: var(--font-data); }
 .pitch-subs { margin-top: var(--s-2); }
+/* Team search on the Join screen */
+.team-search-results { list-style: none; margin: var(--s-2) 0 0; padding: 0; }
+.team-search-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 10px 0; border-top: 1px solid var(--line); }
+.team-search-row:first-child { border-top: 0; }
+.team-search-row__name { margin: 0 0 2px; font-weight: 600; color: var(--text); }
+.team-search-row .btn { width: auto; flex: none; padding-inline: var(--s-4); }
 .pitch--static { height: 420px; }
 .pitch--static .pitch__slot { cursor: default; }
 
