@@ -48,10 +48,11 @@ async function selectWhereIn(table, columns, key, ids) {
 // played, loaded once per visit. Season switching then needs no new requests.
 async function loadTeamEvents(team) {
   const ids = team.fixtures.filter(fixtureIsPlayed).map(f => f.id);
-  const [playersRes, appsRes, goalsRes] = await Promise.all([
-    supabaseClient.from("players").select("id, display_name").eq("team_id", team.id),
+  const [playersRes, appsRes, goalsRes, sheetsRes] = await Promise.all([
+    supabaseClient.from("players").select("id, display_name, user_id").eq("team_id", team.id),
     selectWhereIn("fixture_appearances", "fixture_id, player_id, goals, assists, is_motm, is_dotd, motm_votes, dotd_votes, yellow_cards, red_card", "fixture_id", ids),
-    selectWhereIn("fixture_goals", "fixture_id, position, scorer_player_id, assist_player_id, own_goal", "fixture_id", ids)
+    selectWhereIn("fixture_goals", "fixture_id, position, scorer_player_id, assist_player_id, own_goal", "fixture_id", ids),
+    selectWhereIn("team_sheets", "id, fixture_id, formation", "fixture_id", ids)
   ]);
   if (playersRes.error || appsRes.error) {
     console.error("Failed to load team events:", playersRes.error || appsRes.error);
@@ -67,7 +68,27 @@ async function loadTeamEvents(team) {
     return map;
   };
   const goals = (goalsRes.data || []).slice().sort((x, y) => x.position - y.position);
+
+  // Line-ups: each played game's sheet with a formation, and who was placed
+  // where. Selections are keyed by user_id for members, player_id otherwise.
+  if (sheetsRes.error) console.error("Failed to load line-ups:", sheetsRes.error);
+  const sheets = (sheetsRes.data || []).filter(s => s.formation);
+  const lineups = new Map();
+  if (sheets.length) {
+    const sels = await selectWhereIn("team_sheet_selections", "team_sheet_id, user_id, player_id, position_slot", "team_sheet_id", sheets.map(s => s.id));
+    if (sels.error) console.error("Failed to load line-up positions:", sels.error);
+    const playerByUser = new Map((playersRes.data || []).filter(p => p.user_id).map(p => [p.user_id, p.id]));
+    const bySheet = new Map(sheets.map(s => [s.id, { formation: s.formation, slots: Array(11).fill(null) }]));
+    (sels.data || []).forEach(sel => {
+      const lineup = bySheet.get(sel.team_sheet_id);
+      const pid = sel.player_id || playerByUser.get(sel.user_id);
+      if (lineup && pid && sel.position_slot >= 1 && sel.position_slot <= 11) lineup.slots[sel.position_slot - 1] = pid;
+    });
+    sheets.forEach(s => lineups.set(s.fixture_id, bySheet.get(s.id)));
+  }
+
   return {
+    lineups,
     names,
     apps: appsRes.data || [],
     appsByFixture: group(appsRes.data || [], "fixture_id"),
@@ -492,9 +513,32 @@ function tvMatchReportHtml(team, fixtureId) {
       <div class="chips team-squad-chips">
         ${apps.map(a => `<button type="button" class="chip" data-player-page="${a.player_id}">${escapeHtml(tvPlayerName(a.player_id))}</button>`).join("")}
       </div>` : ""}
+    ${tvLineupHtml(f)}
     ${extras ? `<p class="team-muted">${extras}</p>` : ""}
     <button type="button" class="btn btn--ghost" data-add-result-fixture="${f.id}">Edit result</button>
   `;
+}
+
+// The line-up on a match report: the formation on a pitch if one was saved,
+// otherwise a way to add one after the fact (the team sheet screen, which for
+// a past game starts from who played).
+function tvLineupHtml(f) {
+  const lineup = teamEvents.lineups?.get(f.id);
+  if (!lineup) {
+    return `
+      <p class="label section-label">Line-up</p>
+      <div class="card team-card">
+        <p class="team-muted">No formation recorded for this game.</p>
+        <button type="button" class="btn btn--ghost btn--sm" data-team-sheet-fixture="${f.id}">+ Add line-up</button>
+      </div>`;
+  }
+  const names = lineup.slots.map(id => (id ? tvPlayerName(id) : null));
+  return `
+    <div class="card-head squad-head">
+      <p class="label">Line-up · <span class="num">${lineup.formation}</span></p>
+      <button type="button" class="team-link team-link--small" data-team-sheet-fixture="${f.id}">Edit</button>
+    </div>
+    ${formationPitchHtml(lineup.formation, names)}`;
 }
 
 // --- Squad ----------------------------------------------------------------------------

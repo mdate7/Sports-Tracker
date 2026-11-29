@@ -624,11 +624,19 @@ async function renderTeamSheetScreen(fixture, team) {
   const sheet = await loadOrCreateTeamSheet(fixture.id);
   if (!sheet) return;
 
-  const [players, { data: selections }, usage] = await Promise.all([
+  // A past game gets the same screen, for recording the line-up after the
+  // fact. With nothing picked yet, start from who actually played.
+  const isPast = fixture.date < todayISODate();
+  const [players, { data: selections }, usage, { data: played }] = await Promise.all([
     ensurePlayersForTeam(team.id, team.members),
     supabaseClient.from("team_sheet_selections").select("*").eq("team_sheet_id", sheet.id),
-    loadSquadUsage(team.id)
+    loadSquadUsage(team.id),
+    isPast
+      ? supabaseClient.from("fixture_appearances").select("player_id").eq("fixture_id", fixture.id)
+      : Promise.resolve({ data: [] })
   ]);
+  const playedIds = new Set((played || []).map(a => a.player_id));
+  const startFromPlayed = isPast && !(selections || []).some(s => s.is_in) && playedIds.size > 0;
 
   const selectionByUser = new Map();
   const selectionByPlayer = new Map();
@@ -643,7 +651,9 @@ async function renderTeamSheetScreen(fixture, team) {
     playerId: p.id,
     userId: p.user_id,
     name: p.display_name,
-    isIn: p.user_id ? !!selectionByUser.get(p.user_id) : !!selectionByPlayer.get(p.id)
+    isIn: startFromPlayed
+      ? playedIds.has(p.id)
+      : p.user_id ? !!selectionByUser.get(p.user_id) : !!selectionByPlayer.get(p.id)
   }));
 
   // The line-up: 11 slots of player ids (or null), in the formation's order.
@@ -660,7 +670,8 @@ async function renderTeamSheetScreen(fixture, team) {
   matchList.innerHTML = `
     <div class="card" data-sport="${team.sport}">
       <p class="stat-value">${escapeHtml(fixture.opponent)} (${fixture.is_home ? "H" : "A"})</p>
-      <p class="label" style="margin-top:4px;">${fixture.date} · ${sheet.status === "published" ? "Published" : "Draft"}</p>
+      <p class="label" style="margin-top:4px;">${fixture.date} · ${isPast ? "Line-up" : sheet.status === "published" ? "Published" : "Draft"}</p>
+      ${startFromPlayed ? `<p class="tiny" style="color:var(--muted);margin-top:8px;">Squad filled in from who played. Place them on the pitch below.</p>` : ""}
     </div>
 
     <p class="label" style="margin-top:16px;">Squad</p>
@@ -669,8 +680,8 @@ async function renderTeamSheetScreen(fixture, team) {
     <p class="label" style="margin-top:16px;">Formation</p>
     <div id="sheet-formation" data-sport="${team.sport}" style="${tvClubStyle(team)}"></div>
 
-    <button type="button" id="sheet-save-draft-btn" class="btn btn--ghost" style="margin-top:16px;">Save draft</button>
-    <button type="button" id="sheet-publish-btn" class="btn" style="margin-top:10px;">Publish</button>
+    ${isPast ? "" : `<button type="button" id="sheet-save-draft-btn" class="btn btn--ghost" style="margin-top:16px;">Save draft</button>`}
+    <button type="button" id="sheet-publish-btn" class="btn" style="margin-top:${isPast ? 16 : 10}px;">${isPast ? "Save line-up" : "Publish"}</button>
     <button type="button" id="sheet-back-btn" class="btn btn--ghost" style="margin-top:10px;">Back</button>
     <p id="sheet-status" class="tiny" style="color:var(--muted);margin-top:10px;"></p>
   `;
@@ -729,10 +740,10 @@ async function renderTeamSheetScreen(fixture, team) {
       return;
     }
 
-    statusEl.textContent = newStatus === "published" ? "Published." : "Draft saved.";
+    statusEl.textContent = isPast ? "Line-up saved." : newStatus === "published" ? "Published." : "Draft saved.";
   }
 
-  document.getElementById("sheet-save-draft-btn").addEventListener("click", () => saveSelections("draft"));
+  document.getElementById("sheet-save-draft-btn")?.addEventListener("click", () => saveSelections("draft"));
   document.getElementById("sheet-publish-btn").addEventListener("click", () => saveSelections("published"));
 }
 
@@ -753,6 +764,26 @@ const DEFAULT_FORMATION = "4-4-2";
 function formationInitials(name) {
   const words = String(name || "?").split(/[\s-]+/).filter(Boolean);
   return (words.length === 1 ? words[0].slice(0, 2) : words.map(w => w[0]).join("").slice(0, 2)).toUpperCase();
+}
+
+// A read-only pitch for the match report: no chips, no picking.
+// `slots` is 11 player names (or null), in the formation's order.
+function formationPitchHtml(formation, slots) {
+  const positions = FORMATIONS[formation];
+  if (!positions) return "";
+  const placed = slots.filter(Boolean).length;
+  return `
+    <div class="pitch pitch--static" role="img" aria-label="${formation}, ${placed} of 11 placed: ${positions.map(([label], i) => `${label} ${slots[i] ? escapeHtml(slots[i]) : "empty"}`).join(", ")}">
+      <span class="pitch__line pitch__line--box-top" aria-hidden="true"></span>
+      <span class="pitch__line pitch__line--half" aria-hidden="true"></span>
+      <span class="pitch__line pitch__line--circle" aria-hidden="true"></span>
+      <span class="pitch__line pitch__line--box-bottom" aria-hidden="true"></span>
+      ${positions.map(([label, x, y], i) => `
+        <span class="pitch__slot" style="left:${x}%;top:${y}%;" aria-hidden="true">
+          <span class="pitch__disc ${slots[i] ? "pitch__disc--filled" : ""}">${slots[i] ? escapeHtml(formationInitials(slots[i])) : ""}</span>
+          <span class="pitch__name">${slots[i] ? escapeHtml(slots[i].split(" ").slice(-1)[0]) : label}</span>
+        </span>`).join("")}
+    </div>`;
 }
 
 // Draws the formation chips, the pitch and the "pick for…" list from
