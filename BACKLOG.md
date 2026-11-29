@@ -57,7 +57,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 ## Profile
 
 - [ ] Sport-specific user attributes
-- [ ] Delete or cancel matches waiting to be logged on your profile.
+- [x] ~~Delete or cancel matches waiting to be logged on your profile~~: the "waiting to be logged" prompts are gone. Team games reach personal records only from the team side (result entry → "Add this to my personal record").
 
 ## Integrations
 

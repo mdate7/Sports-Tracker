@@ -193,16 +193,6 @@ async function buildFootballForm(existingMatch = null, prefillFixture = null) {
       return;
     }
     clearFootballDraft();
-
-    if (activeSelectionId) {
-    const { error: linkError } = await supabaseClient
-    .from("team_sheet_selections")
-    .update({ match_id: matchRow.id })
-    .eq("id", activeSelectionId);
-  if (linkError) console.error("Failed to link selection:", linkError);
-  activeSelectionId = null;
-  pendingSelections = await loadPendingSelectionsToLog();
-}
   }
 
   matches = await loadMatchesFromSupabase();
@@ -320,7 +310,6 @@ function closeEntryScreen() {
   editingId = null;
   golfRound = null;
   gymSession = null;
-  activeSelectionId = null;
   clearFootballDraft();
   closeScreen();
 }
