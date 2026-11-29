@@ -1,0 +1,3 @@
+# Output of one-off scripts (chat extracts, generated SQL): reviewed locally, not committed
+supabase/scripts/out/
+__pycache__/
