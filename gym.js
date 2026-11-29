@@ -1,6 +1,9 @@
 let gymSession = null; // { type, name, sets: [set, ...], editingMatchId?, repeatedFrom? }
 // set = { exercise, muscleGroup, measure: "reps" | "time", weight, reps, rounds,
-//         duration (seconds), distance (km) }. Unused fields stay "".
+//         duration (seconds), distance (km), block }. Unused fields stay "".
+// block = null, or { id, kind: "intervals" | "amrap", work, rest, rounds } when
+// the set came from the workout timer: every set of one run shares the same
+// block, so the run shows (and saves) as one Intervals/AMRAP card.
 
 const GYM_TYPES = [
   { id: "strength", label: "Strength" },
@@ -11,7 +14,56 @@ const GYM_TYPES = [
 const gymTypeLabel = (id) => GYM_TYPES.find(t => t.id === id)?.label || id || "Session";
 
 function blankGymSet(measure = "reps") {
-  return { exercise: "", muscleGroup: "", measure, weight: "", reps: "", rounds: "", duration: "", distance: "" };
+  return { exercise: "", muscleGroup: "", measure, weight: "", reps: "", rounds: "", duration: "", distance: "", block: null };
+}
+
+function newBlockId() {
+  return (crypto.randomUUID && crypto.randomUUID()) || `b-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+// Sets in display order, as groups: one per timer block (all its sets
+// together), and runs of ordinary sets in between.
+function gymSetGroups(sets) {
+  const groups = [];
+  (sets || []).forEach(s => {
+    const id = s.block?.id || null;
+    const last = groups[groups.length - 1];
+    if (last && (last.block?.id || null) === id) last.sets.push(s);
+    else groups.push({ block: id ? s.block : null, sets: [s] });
+  });
+  return groups;
+}
+
+// "Intervals · 45s on / 15s off · 4 rounds", "AMRAP 12 min · 5 rounds"
+function gymBlockTitle(block) {
+  const r = Number(block.rounds) || 0;
+  const rounds = r ? ` · ${r} round${r === 1 ? "" : "s"}` : "";
+  if (block.kind === "amrap") return `AMRAP ${Math.round((Number(block.work) || 0) / 60)} min${rounds}`;
+  return `Intervals · ${block.work}s on / ${block.rest}s off${rounds}`;
+}
+
+// One exercise inside a block: "10 reps × 4", or "3:00 (4 × 45s)".
+function gymBlockLine(s, block) {
+  const n = Number(s.rounds) || 0;
+  if (s.measure === "time") {
+    const each = block.kind === "intervals" && n > 1 ? ` (${n} × ${block.work}s)` : "";
+    return `${formatDuration(s.duration)}${each}`;
+  }
+  const load = Number(s.weight) ? `${s.weight}kg × ` : "";
+  if (!s.reps) return n ? `${n} round${n === 1 ? "" : "s"}` : "";
+  return `${load}${s.reps} reps${n > 1 ? ` × ${n}` : ""}`;
+}
+
+function gymBlockCardHtml(block, sets) {
+  return `
+    <div class="gym-block">
+      <p class="gym-block__title">${escapeHtml(gymBlockTitle(block))}</p>
+      ${sets.map(s => `
+        <div class="gym-block__row">
+          <span class="gym-block__ex">${escapeHtml(s.exercise || "Unnamed")}</span>
+          <span class="num gym-block__val">${escapeHtml(gymBlockLine(s, block))}</span>
+        </div>`).join("")}
+    </div>`;
 }
 
 // "25" → 25 min, "25:30" → 25m30s, "1:05:00" → 1h5m. Returns seconds, or "" if unreadable.
@@ -89,7 +141,16 @@ function lastMeasureFor(exercise) {
 }
 
 function copySetsForRepeat(sets) {
-  return (sets || []).map(s => ({ ...blankGymSet(s.measure || "reps"), ...s, measure: s.measure || "reps" }));
+  // Blocks keep their shape when repeated, but get a fresh id each copy.
+  const fresh = new Map();
+  return (sets || []).map(s => {
+    const copy = { ...blankGymSet(s.measure || "reps"), ...s, measure: s.measure || "reps" };
+    if (s.block?.id) {
+      if (!fresh.has(s.block.id)) fresh.set(s.block.id, { ...s.block, id: newBlockId() });
+      copy.block = fresh.get(s.block.id);
+    }
+    return copy;
+  });
 }
 
 function buildGymSetup() {
@@ -221,7 +282,8 @@ function renderGymSets() {
       </div>`;
 
   const setsHtml = gymSession.sets.map((set, index) => `
-    <div class="card gym-set" style="margin-bottom:10px;">
+    <div class="card gym-set ${set.block ? "gym-set--block" : ""}" style="margin-bottom:10px;">
+      ${set.block ? `<p class="gym-set__block label">Part of ${escapeHtml(gymBlockTitle(set.block))}</p>` : ""}
       <div class="card-head" style="align-items:center;">
         <p class="label">Set ${index + 1}</p>
         <div class="chips" role="group" aria-label="Measured by">
@@ -280,7 +342,8 @@ function renderGymSets() {
   document.getElementById("gym-add-set-btn").addEventListener("click", () => {
     saveGymSetInputs();
     const last = gymSession.sets[gymSession.sets.length - 1];
-    gymSession.sets.push(last ? { ...last } : blankGymSet(gymSession.type === "cardio" ? "time" : "reps"));
+    // A new set never joins a timer block, even when copied from one.
+    gymSession.sets.push(last ? { ...last, block: null } : blankGymSet(gymSession.type === "cardio" ? "time" : "reps"));
     persist();
     renderGymSets();
   });
@@ -565,11 +628,12 @@ function paintGymTimerSheet(cfg) {
         ${field("gt-rest", "Rest (sec)", cfg.rest, 'type="number" inputmode="numeric" min="0"')}
         ${field("gt-rounds", "Rounds", cfg.rounds, 'type="number" inputmode="numeric" min="1"')}
       </div>
-      ${field("gt-exercises", "Exercises (optional, in order)", cfg.exercises, 'type="text" placeholder="e.g. Plank, Crunches, Mountain climbers"')}
-      <p class="gt-hint">A round is once through the list. Leave it blank for plain on/off intervals.</p>`,
+      ${field("gt-exercises", "Exercises (optional, in order)", cfg.exercises, 'type="text" placeholder="e.g. Burpees 10, Plank, Squats 15"')}
+      <p class="gt-hint">A round is once through the list. Add a number to count reps instead of time (Burpees 10). Leave it blank for plain on/off intervals.</p>`,
     amrap: `
       ${field("gt-minutes", "Minutes", cfg.minutes, 'type="number" inputmode="numeric" min="1"')}
       ${field("gt-name", "Name (optional)", cfg.name, 'type="text" placeholder="AMRAP"')}
+      ${field("gt-amrap-exercises", "Exercises in a round (optional)", cfg.amrapExercises || "", 'type="text" placeholder="e.g. Pull-ups 5, Push-ups 10, Squats 15"')}
       <p class="gt-hint">Tap the big button each time you finish a round.</p>`,
     stopwatch: `
       ${field("gt-name", "Exercise", cfg.name, 'type="text" placeholder="e.g. Plank" list="exercise-options"')}
@@ -606,6 +670,7 @@ function readGymTimerSheet() {
   if (v("gt-work") !== undefined) { cfg.work = int("gt-work"); cfg.rest = int("gt-rest"); cfg.rounds = int("gt-rounds"); cfg.exercises = v("gt-exercises").trim(); }
   if (v("gt-minutes") !== undefined) cfg.minutes = Number(v("gt-minutes"));
   if (v("gt-name") !== undefined) cfg.name = v("gt-name").trim();
+  if (v("gt-amrap-exercises") !== undefined) cfg.amrapExercises = v("gt-amrap-exercises").trim();
   cfg.muscle = (v("gt-muscle") || "").trim();
   return cfg;
 }
@@ -636,8 +701,18 @@ function onGymTimerSheetClick(event) {
   }
 }
 
+// "Burpees 10, Plank, Squats x15" → [{ name: "Burpees", reps: 10 }, { name: "Plank", reps: null }, …].
+// A trailing number means reps per round; without one, the exercise is timed.
+function gymTimerItems(text) {
+  return String(text || "").split(/[,\n]/).map(s => s.trim()).filter(Boolean).map(part => {
+    const m = part.match(/^(.*?\S)\s*(?:[x×*]\s*)?(\d{1,3})\s*(?:reps?)?$/i);
+    return m && m[1].trim() ? { name: m[1].trim(), reps: Number(m[2]) } : { name: part, reps: null };
+  });
+}
+
+// What the timer shows for each interval: "Burpees × 10", "Plank".
 function gymTimerExercises(cfg) {
-  return String(cfg.exercises || "").split(/[,\n]/).map(s => s.trim()).filter(Boolean);
+  return gymTimerItems(cfg.exercises).map(it => (it.reps ? `${it.name} × ${it.reps}` : it.name));
 }
 
 // A round is once through the exercise list, so 3 exercises x 4 rounds is
@@ -798,29 +873,41 @@ function paintGymTimer(st) {
 function gymTimerSets(cfg, elapsed, count) {
   const muscleGroup = cfg.muscle || "";
   const set = (exercise, duration, rounds) => ({ ...blankGymSet("time"), exercise, muscleGroup, duration: Math.round(duration), rounds: rounds > 1 ? rounds : "" });
+  const repsSet = (exercise, reps, rounds) => ({ ...blankGymSet("reps"), exercise, muscleGroup, reps: reps ?? "", rounds: rounds || "" });
   if (cfg.mode === "stopwatch") {
     return elapsed >= 1 ? [set(cfg.name || "Hold", elapsed, 1)] : [];
   }
   if (cfg.mode === "amrap") {
     const worked = Math.min(cfg.minutes * 60, Math.max(0, elapsed - GYM_TIMER_LEAD));
     if (worked < 1) return [];
+    const block = { id: newBlockId(), kind: "amrap", work: Math.round(cfg.minutes * 60), rest: 0, rounds: count || 0 };
+    const items = gymTimerItems(cfg.amrapExercises);
+    if (items.length) {
+      // Each exercise in the round, done once per completed round.
+      return items.map(it => ({ ...repsSet(it.name, it.reps, count), block }));
+    }
     const s = set(cfg.name || "AMRAP", worked, count);
     s.rounds = count || ""; // even 1 round is worth saying for an AMRAP
-    return [s];
+    return [{ ...s, block }];
   }
   const done = gymIntervalsDone(cfg, elapsed);
   if (!done) return [];
-  const exercises = gymTimerExercises(cfg);
-  if (!exercises.length) return [set(`Intervals ${cfg.work}s on / ${cfg.rest}s off`, done * cfg.work, done)];
+  const items = gymTimerItems(cfg.exercises);
+  const per = Math.max(1, items.length);
+  // Rounds of the whole list finished; a part-done last round still counts
+  // on each exercise's own line below.
+  const block = { id: newBlockId(), kind: "intervals", work: cfg.work, rest: cfg.rest, rounds: Math.floor(done / per) || (done ? 1 : 0) };
+  if (!items.length) return [{ ...set("Intervals", done * cfg.work, done), block }];
   // Same exercise typed twice is one set; order is the order they were done.
   const tally = new Map();
   for (let i = 0; i < done; i++) {
-    const name = exercises[i % exercises.length];
-    const k = name.toLowerCase();
-    if (!tally.has(k)) tally.set(k, { name, n: 0 });
+    const it = items[i % items.length];
+    const k = it.name.toLowerCase();
+    if (!tally.has(k)) tally.set(k, { it, n: 0 });
     tally.get(k).n++;
   }
-  return [...tally.values()].map(({ name, n }) => set(name, n * cfg.work, n));
+  return [...tally.values()].map(({ it, n }) =>
+    ({ ...(it.reps ? repsSet(it.name, it.reps, n) : set(it.name, n * cfg.work, n)), block }));
 }
 
 function finishGymTimer(early) {
@@ -843,21 +930,21 @@ function finishGymTimer(early) {
       ${sets.length ? `
         <p class="gt__next">Add this to your session?</p>
         <div class="card gt__result">
-          ${sets.map(s => `
+          ${gymSetGroups(sets).map(g => g.block ? gymBlockCardHtml(g.block, g.sets) : g.sets.map(s => `
             <div class="review-ex">
               <div class="review-ex__head">
                 <span class="review-ex__name">${escapeHtml(s.exercise)}</span>
                 ${s.muscleGroup ? `<span class="label">${escapeHtml(s.muscleGroup)}</span>` : ""}
               </div>
               <div class="review-ex__sets"><span class="set-pill num">${escapeHtml(describeGymSet(s))}</span></div>
-            </div>`).join("")}
+            </div>`).join("")).join("")}
         </div>
         <p class="gt-hint">You can change anything on the sets screen before saving.</p>`
       : `<p class="gt__next">Nothing to log: no rounds were finished.</p>`}
     </div>
     <div class="gt__controls">
       <button type="button" class="btn btn--ghost" data-gt-discard>${sets.length ? "Don't add" : "Close"}</button>
-      ${sets.length ? `<button type="button" class="btn" data-gt-add>Add ${sets.length === 1 ? "set" : `${sets.length} sets`}</button>` : ""}
+      ${sets.length ? `<button type="button" class="btn" data-gt-add>${sets[0].block ? "Add to session" : "Add set"}</button>` : ""}
     </div>`;
 }
 
@@ -922,17 +1009,21 @@ function summariseGymSession(sets) {
   sets.forEach((s, i) => {
     const name = String(s.exercise || "").trim();
     if (!name) problems.push({ i, text: `Set ${i + 1} has no exercise name` });
-    const empty = s.measure === "time" ? !s.duration && !s.distance : !s.reps;
+    // A timer block's sets are complete by definition (an AMRAP exercise
+    // can be logged as rounds only), so they're never flagged as empty.
+    const empty = !s.block && (s.measure === "time" ? !s.duration && !s.distance : !s.reps);
     if (empty) problems.push({ i, text: `Set ${i + 1}${name ? ` (${name})` : ""} has no ${s.measure === "time" ? "time or distance" : "reps"}` });
+    if (s.block) return; // shown as its own block card
     const key = name.toLowerCase() || `__unnamed${i}`;
     let group = byExercise.find(g => g.key === key);
     if (!group) { group = { key, name: name || "Unnamed", muscle: s.muscleGroup, sets: [] }; byExercise.push(group); }
     group.sets.push(s);
   });
+  const blocks = gymSetGroups(sets).filter(g => g.block);
   const volume = sets.reduce((sum, s) => sum + (s.measure !== "time" ? (Number(s.weight) || 0) * (Number(s.reps) || 0) * (Number(s.rounds) || 1) : 0), 0);
   const seconds = sets.reduce((sum, s) => sum + (s.measure === "time" ? Number(s.duration) || 0 : 0), 0);
   const km = sets.reduce((sum, s) => sum + (s.measure === "time" ? Number(s.distance) || 0 : 0), 0);
-  return { byExercise, problems, volume, seconds, km };
+  return { byExercise, blocks, problems, volume, seconds, km };
 }
 
 function shortSetLabel(s) {
@@ -961,6 +1052,7 @@ function gymReviewHtml() {
         ${sum.problems.map(p => `<p>${escapeHtml(p.text)}</p>`).join("")}
       </div>` : ""}
     <div class="card review-list">
+      ${sum.blocks.map(b => gymBlockCardHtml(b.block, b.sets)).join("")}
       ${sum.byExercise.map(g => `
         <div class="review-ex">
           <div class="review-ex__head">
@@ -988,7 +1080,13 @@ function gymSetRow(set, index, matchId) {
     reps: isTime ? null : num(set.reps),
     rounds: num(set.rounds), // time sets use it too: interval blocks and AMRAPs
     duration_seconds: isTime ? num(set.duration) : null,
-    distance_m: isTime && set.distance !== "" ? Math.round(Number(set.distance) * 1000) : null
+    distance_m: isTime && set.distance !== "" ? Math.round(Number(set.distance) * 1000) : null,
+    // Timer blocks: every set of one run carries the same block fields.
+    block_id: set.block?.id || null,
+    block_kind: set.block?.kind || null,
+    block_work_seconds: set.block ? num(set.block.work) : null,
+    block_rest_seconds: set.block ? num(set.block.rest) : null,
+    block_rounds: set.block ? num(set.block.rounds) : null
   };
 }
 
