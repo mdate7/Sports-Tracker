@@ -503,9 +503,11 @@ async function loadSquadUsage(teamId) {
     if (error) throw error;
     const dateById = new Map((fixtures || []).map(f => [f.id, f.date]));
     if (!dateById.size) return usage;
-    const { data: apps, error: appsError } = await supabaseClient
-      .from("fixture_appearances").select("player_id, fixture_id").in("fixture_id", [...dateById.keys()]);
+    let { data: apps, error: appsError } = await supabaseClient
+      .from("fixture_appearances").select("*").in("fixture_id", [...dateById.keys()]);
     if (appsError) throw appsError;
+    // Rows for DOTD votes from outside the squad aren't games played.
+    apps = (apps || []).filter(a => a.played !== false);
     const cutoff = new Date(Date.now() - SQUAD_RECENT_DAYS * 86400000).toISOString().slice(0, 10);
     (apps || []).forEach(a => {
       const u = usage.get(a.player_id) || { recent: 0, total: 0 };
@@ -695,10 +697,10 @@ async function renderTeamSheetScreen(fixture, team) {
     supabaseClient.from("team_sheet_selections").select("*").eq("team_sheet_id", sheet.id),
     loadSquadUsage(team.id),
     isPast
-      ? supabaseClient.from("fixture_appearances").select("player_id").eq("fixture_id", fixture.id)
+      ? supabaseClient.from("fixture_appearances").select("*").eq("fixture_id", fixture.id)
       : Promise.resolve({ data: [] })
   ]);
-  const playedIds = new Set((played || []).map(a => a.player_id));
+  const playedIds = new Set((played || []).filter(a => a.played !== false).map(a => a.player_id));
   const startFromPlayed = isPast && !(selections || []).some(s => s.is_in) && playedIds.size > 0;
 
   const selectionByUser = new Map();
@@ -1057,7 +1059,8 @@ async function renderAddResultScreen(fixture, team) {
       playerId: p.id,
       userId: p.user_id,
       name: p.display_name,
-      inSquad: existing ? true : !!selectionMap[p.id],
+      // A saved row with played === false is only DOTD votes from outside the squad.
+      inSquad: existing ? existing.played !== false : !!selectionMap[p.id],
       goals: existing?.goals ?? 0,
       assists: existing?.assists ?? 0,
       yellowCards: existing?.yellow_cards ?? 0,
@@ -1389,30 +1392,28 @@ function renderResultEventsStep() {
 }
 
 function renderResultPublishStep() {
-  const squadIn = resultDraft.squad.filter(p => p.inSquad);
-
-  const voteRow = (category) => squadIn.map(p => `
-    <button type="button" class="chip" data-vote-player="${p.playerId}">${escapeHtml(p.name)}${p[category] ? ` (${p[category]})` : ""}</button>
-  `).join("");
-
-  const winnerChips = (winnerField) => squadIn.map(p => `
-    <button type="button" class="chip" data-winner-player="${p.playerId}" aria-pressed="${resultDraft[winnerField] === p.playerId}">${escapeHtml(p.name)}</button>
-  `).join("");
-
   matchList.innerHTML = `
     <button type="button" id="publish-back-btn" class="btn btn--ghost btn--sm" style="margin-bottom:12px;">← Back</button>
 
-    <p class="label">MOTM votes — tap a name each time someone votes for them</p>
-    <div class="chips" id="motm-vote-chips" style="margin-top:8px;">${voteRow("motmVotes")}</div>
+    <p class="label">MOTM votes · tap a name for each vote, − to take one off</p>
+    <div class="chips vote-chips" id="motm-vote-chips" style="margin-top:8px;"></div>
 
-    <p class="label" style="margin-top:16px;">DOTD votes — tap a name each time someone votes for them</p>
-    <div class="chips" id="dotd-vote-chips" style="margin-top:8px;">${voteRow("dotdVotes")}</div>
+    <p class="label" style="margin-top:16px;">DOTD votes · tap a name for each vote, − to take one off</p>
+    <div class="chips vote-chips" id="dotd-vote-chips" style="margin-top:8px;"></div>
+    <details class="vote-others" id="dotd-others">
+      <summary class="team-link team-link--small">+ Vote for someone not in the squad</summary>
+      <div class="field vote-others__search">
+        <label class="label" for="dotd-others-search">Find a player</label>
+        <input type="search" id="dotd-others-search" placeholder="Name" autocomplete="off">
+      </div>
+      <div class="chips" id="dotd-others-chips" style="margin-top:8px;"></div>
+    </details>
 
     <p class="label" style="margin-top:16px;">Confirmed MOTM</p>
-    <div class="chips" id="motm-winner-chips" style="margin-top:8px;">${winnerChips("motmPlayerId")}</div>
+    <div class="chips" id="motm-winner-chips" style="margin-top:8px;"></div>
 
     <p class="label" style="margin-top:16px;">Confirmed DOTD</p>
-    <div class="chips" id="dotd-winner-chips" style="margin-top:8px;">${winnerChips("dotdPlayerId")}</div>
+    <div class="chips" id="dotd-winner-chips" style="margin-top:8px;"></div>
 
     ${resultDraft.resultTag === "abandoned" ? `
     <p class="label" style="padding:14px 0;border-top:1px solid var(--line);margin-top:16px;text-transform:none;letter-spacing:0;">Abandoned games aren't added to personal records.</p>
@@ -1429,32 +1430,75 @@ function renderResultPublishStep() {
   document.getElementById("publish-back-btn").addEventListener("click", () => navBack(renderResultEventsStep));
   noteResultStep("publish");
 
-  document.getElementById("motm-vote-chips").addEventListener("click", (e) => {
-    const chip = e.target.closest("[data-vote-player]");
-    if (!chip) return;
-    const player = squadIn.find(p => p.playerId === chip.dataset.votePlayer);
-    player.motmVotes = (player.motmVotes || 0) + 1;
-    chip.textContent = `${player.name} (${player.motmVotes})`;
-  });
+  const byId = (id) => resultDraft.squad.find(p => p.playerId === id);
+  // MOTM is for the squad. DOTD can also go to someone who wasn't playing:
+  // they join the DOTD list once they have a vote (or are the confirmed DOTD).
+  const motmPool = () => resultDraft.squad.filter(p => p.inSquad);
+  const dotdPool = () => resultDraft.squad.filter(p => p.inSquad || p.dotdVotes > 0 || resultDraft.dotdPlayerId === p.playerId);
 
-  document.getElementById("dotd-vote-chips").addEventListener("click", (e) => {
-    const chip = e.target.closest("[data-vote-player]");
-    if (!chip) return;
-    const player = squadIn.find(p => p.playerId === chip.dataset.votePlayer);
-    player.dotdVotes = (player.dotdVotes || 0) + 1;
-    chip.textContent = `${player.name} (${player.dotdVotes})`;
+  const voteChip = (p, field) => `
+    <span class="vote-chip">
+      <button type="button" class="chip" data-vote-player="${p.playerId}" aria-label="Add a vote for ${escapeHtml(p.name)}">${escapeHtml(p.name)}${p[field] ? ` <span class="num">${p[field]}</span>` : ""}${!p.inSquad ? ` <span class="vote-chip__note">not playing</span>` : ""}</button>
+      ${p[field] ? `<button type="button" class="chip vote-chip__minus" data-unvote-player="${p.playerId}" aria-label="Take a vote off ${escapeHtml(p.name)}">−</button>` : ""}
+    </span>`;
+  const winnerChips = (pool, field) => pool.map(p => `
+    <button type="button" class="chip" data-winner-player="${p.playerId}" aria-pressed="${resultDraft[field] === p.playerId}">${escapeHtml(p.name)}</button>
+  `).join("");
+
+  const othersSearch = document.getElementById("dotd-others-search");
+  function paintVotes() {
+    document.getElementById("motm-vote-chips").innerHTML = motmPool().map(p => voteChip(p, "motmVotes")).join("");
+    document.getElementById("dotd-vote-chips").innerHTML = dotdPool().map(p => voteChip(p, "dotdVotes")).join("");
+    document.getElementById("motm-winner-chips").innerHTML = winnerChips(motmPool(), "motmPlayerId");
+    document.getElementById("dotd-winner-chips").innerHTML = winnerChips(dotdPool(), "dotdPlayerId");
+    paintOthers();
+  }
+  // Everyone in the team's player list who isn't already in the DOTD list.
+  function paintOthers() {
+    const q = othersSearch.value.trim().toLowerCase();
+    const inPool = new Set(dotdPool().map(p => p.playerId));
+    const others = resultDraft.squad
+      .filter(p => !inPool.has(p.playerId) && (!q || p.name.toLowerCase().includes(q)))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    document.getElementById("dotd-others-chips").innerHTML = others.slice(0, 12)
+      .map(p => `<button type="button" class="chip" data-vote-player="${p.playerId}">${escapeHtml(p.name)}</button>`).join("")
+      + (others.length > 12 ? `<p class="tiny" style="color:var(--muted);margin:4px 0 0;width:100%;">${others.length - 12} more: type a name to narrow it down.</p>` : "")
+      || `<p class="tiny" style="color:var(--muted);margin:0;">${q ? "No one by that name." : "Everyone's already in the list."}</p>`;
+  }
+
+  // One listener per container, attached once: paintVotes() only swaps the
+  // chips inside them.
+  function wireVotes(containerId, field) {
+    document.getElementById(containerId).addEventListener("click", (e) => {
+      const minus = e.target.closest("[data-unvote-player]");
+      const add = e.target.closest("[data-vote-player]");
+      const player = byId((minus || add)?.dataset.unvotePlayer || (minus || add)?.dataset.votePlayer);
+      if (!player) return;
+      player[field] = Math.max(0, (player[field] || 0) + (minus ? -1 : 1));
+      paintVotes();
+    });
+  }
+  wireVotes("motm-vote-chips", "motmVotes");
+  wireVotes("dotd-vote-chips", "dotdVotes");
+  wireVotes("dotd-others-chips", "dotdVotes");
+  // Once someone's picked they move up into the DOTD list, so start the
+  // search afresh for the next one.
+  document.getElementById("dotd-others-chips").addEventListener("click", (e) => {
+    if (e.target.closest("[data-vote-player]")) { othersSearch.value = ""; paintOthers(); }
   });
+  othersSearch.addEventListener("input", paintOthers);
 
   function wireWinnerChips(containerId, field) {
     document.getElementById(containerId).addEventListener("click", (e) => {
       const chip = e.target.closest("[data-winner-player]");
       if (!chip) return;
       resultDraft[field] = resultDraft[field] === chip.dataset.winnerPlayer ? null : chip.dataset.winnerPlayer;
-      document.querySelectorAll(`#${containerId} .chip`).forEach(c => c.setAttribute("aria-pressed", c.dataset.winnerPlayer === resultDraft[field] ? "true" : "false"));
+      paintVotes();
     });
   }
   wireWinnerChips("motm-winner-chips", "motmPlayerId");
   wireWinnerChips("dotd-winner-chips", "dotdPlayerId");
+  paintVotes();
 
   document.getElementById("add-to-my-record-toggle")?.addEventListener("click", (e) => {
     resultDraft.addToMyRecord = !resultDraft.addToMyRecord;
@@ -1503,8 +1547,20 @@ async function publishResult() {
     motm_votes: p.motmVotes || 0,
     dotd_votes: p.dotdVotes || 0,
     is_motm: resultDraft.motmPlayerId === p.playerId,
-    is_dotd: resultDraft.dotdPlayerId === p.playerId
+    is_dotd: resultDraft.dotdPlayerId === p.playerId,
+    played: true
   }));
+  // DOTD votes (or the award) for people who weren't in the squad: a row
+  // that says so, counting for DOTD only.
+  squad.filter(p => !p.inSquad && (p.dotdVotes > 0 || resultDraft.dotdPlayerId === p.playerId)).forEach(p => {
+    appearanceRows.push({
+      fixture_id: fixture.id, player_id: p.playerId,
+      goals: 0, assists: 0, yellow_cards: 0, red_card: false,
+      motm_votes: 0, dotd_votes: p.dotdVotes || 0,
+      is_motm: false, is_dotd: resultDraft.dotdPlayerId === p.playerId,
+      played: false
+    });
+  });
 
   if (appearanceRows.length) {
     const { error: appearancesError } = await supabaseClient
