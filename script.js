@@ -129,7 +129,10 @@ if (row.sport === "gym" && row.gym_details) {
         measure: s.measure || "reps",
         weight: s.weight ?? "", reps: s.reps ?? "", rounds: s.rounds ?? "",
         duration: s.duration_seconds ?? "",
-        distance: s.distance_m === null || s.distance_m === undefined ? "" : s.distance_m / 1000
+        distance: s.distance_m === null || s.distance_m === undefined ? "" : s.distance_m / 1000,
+        block: s.block_id
+          ? { id: s.block_id, kind: s.block_kind || "intervals", work: s.block_work_seconds ?? "", rest: s.block_rest_seconds ?? "", rounds: s.block_rounds ?? "" }
+          : null
       }))
   };
 }
@@ -426,8 +429,10 @@ function renderGymDetailHtml(match) {
   const focusAreas = [...new Set(match.sets.map(s => s.muscleGroup).filter(Boolean))];
   const distinctExercises = new Set(match.sets.map(s => s.exercise).filter(Boolean)).size;
 
+  // Timer blocks as one card each; everything else grouped by exercise.
+  const blocksHtml = gymSetGroups(match.sets).filter(g => g.block).map(g => gymBlockCardHtml(g.block, g.sets)).join("");
   const groups = {};
-  match.sets.forEach(s => {
+  match.sets.filter(s => !s.block).forEach(s => {
     const key = s.exercise || "Unnamed exercise";
     if (!groups[key]) groups[key] = [];
     groups[key].push(s);
@@ -451,6 +456,7 @@ function renderGymDetailHtml(match) {
       ${totalKm ? `<div><span class="stat-value num">${totalKm.toLocaleString("en-GB", { maximumFractionDigits: 2 })}</span><p class="label">km</p></div>` : ""}
     </div>
       ${focusAreas.length ? `<p class="label" style="margin-top:10px;">Focus areas</p><p class="stat-value" style="font-size:0.95rem;margin-top:2px;">${escapeHtml(focusAreas.join(", "))}</p>` : ""}
+    ${blocksHtml}
     ${groupsHtml}
   `;
 }

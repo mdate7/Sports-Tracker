@@ -1040,3 +1040,12 @@ body.gym-timer-on { overflow: hidden; }
 
 [data-size="clear"] .pitch { height: 520px; }
 [data-size="clear"] .pitch__name { font-size: .8125rem; }
+
+/* Gym: a workout-timer run (Intervals / AMRAP) shown as one block. */
+.gym-block { margin-top: var(--s-3); padding: var(--s-3); border-radius: var(--r-card); background: color-mix(in oklab, var(--sport) 12%, transparent); }
+.gym-block__title { margin: 0 0 var(--s-2); font: var(--t-value); color: var(--text); }
+.gym-block__row { display: flex; justify-content: space-between; gap: var(--s-3); padding: 4px 0; font: var(--t-body); color: var(--text); }
+.gym-block__ex { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gym-block__val { color: var(--muted); flex: none; }
+.gym-set--block { border-left: 0; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sport) 40%, transparent); }
+.gym-set__block { margin: 0 0 var(--s-2); color: var(--text); }
