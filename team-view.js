@@ -86,8 +86,21 @@ async function tvLoadLeague(team, refresh = false) {
   teamLeague = { teamId: team.id, status: "loading", data: teamLeague?.teamId === team.id ? teamLeague.data : null };
   const { data, error } = await supabaseClient.functions.invoke("league-table", { body: { teamId: team.id, refresh } });
   if (currentTeamDetail?.id !== team.id) return; // they've moved on
+  // On a non-2xx reply supabase-js only says "Edge Function returned a
+  // non-2xx status code"; the function's own reason is in the response
+  // body (error.context), so read it from there.
+  let reason = data?.error || error?.message || "Unavailable";
+  if (error?.context && typeof error.context.json === "function") {
+    try {
+      const body = await error.context.clone().json();
+      if (body?.error) reason = body.error;
+    } catch (_) {
+      if (error.context.status === 404) reason = "the league-table function isn't deployed";
+    }
+    if (error.context.status) reason += ` (${error.context.status})`;
+  }
   teamLeague = error || !data?.rows
-    ? { teamId: team.id, status: "error", data: teamLeague.data, error: data?.error || error?.message || "Unavailable" }
+    ? { teamId: team.id, status: "error", data: teamLeague.data, error: reason }
     : { teamId: team.id, status: "ok", data };
   if (error) console.error("League table:", error);
   // Don't redraw under someone typing in the squad search.
