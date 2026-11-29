@@ -75,14 +75,16 @@ async function loadTeamEvents(team) {
   const sheets = (sheetsRes.data || []).filter(s => s.formation);
   const lineups = new Map();
   if (sheets.length) {
-    const sels = await selectWhereIn("team_sheet_selections", "team_sheet_id, user_id, player_id, position_slot", "team_sheet_id", sheets.map(s => s.id));
+    const sels = await selectWhereIn("team_sheet_selections", "team_sheet_id, user_id, player_id, is_in, position_slot, sub_role", "team_sheet_id", sheets.map(s => s.id));
     if (sels.error) console.error("Failed to load line-up positions:", sels.error);
     const playerByUser = new Map((playersRes.data || []).filter(p => p.user_id).map(p => [p.user_id, p.id]));
-    const bySheet = new Map(sheets.map(s => [s.id, { formation: s.formation, slots: Array(11).fill(null) }]));
+    const bySheet = new Map(sheets.map(s => [s.id, { formation: s.formation, slots: Array(11).fill(null), subs: [] }]));
     (sels.data || []).forEach(sel => {
       const lineup = bySheet.get(sel.team_sheet_id);
       const pid = sel.player_id || playerByUser.get(sel.user_id);
-      if (lineup && pid && sel.position_slot >= 1 && sel.position_slot <= 11) lineup.slots[sel.position_slot - 1] = pid;
+      if (!lineup || !pid) return;
+      if (sel.position_slot >= 1 && sel.position_slot <= 11) lineup.slots[sel.position_slot - 1] = pid;
+      else if (sel.is_in) lineup.subs.push({ playerId: pid, role: sel.sub_role || null });
     });
     sheets.forEach(s => lineups.set(s.fixture_id, bySheet.get(s.id)));
   }
@@ -201,8 +203,9 @@ function tvDefendersIn(formation) {
   return Number(String(formation || "").split("-")[0]) || 0;
 }
 
-// Individual clean sheets: the keeper and the back line, in games we didn't
-// concede, taken from the saved line-up. Games without a line-up can't say
+// Individual clean sheets: the keeper and the back line, plus subs given a
+// GK or DEF position who played, in games we didn't concede, taken from the
+// saved line-up. Games without a line-up can't say
 // who was in defence, so they give no one a clean sheet. Wing-backs count
 // as defenders in a back five (5-3-2) but as midfielders in 3-5-2, which is
 // what the formation's first number says.
@@ -215,8 +218,13 @@ function tvCleanSheetsFor(fixtures) {
     // When the result lists who played, a defender on the sheet who didn't
     // actually play doesn't get one.
     const played = new Set((teamEvents.appsByFixture.get(f.id) || []).map(a => a.player_id));
-    lineup.slots.slice(0, 1 + tvDefendersIn(lineup.formation)).forEach(pid => {
-      if (pid && (!played.size || played.has(pid))) out.push({ playerId: pid, fixture: f });
+    // Subs only count if they actually got on: when the result lists who
+    // played, they must be in it; without that list, a sub can't be credited.
+    const defence = lineup.slots.slice(0, 1 + tvDefendersIn(lineup.formation)).filter(Boolean);
+    const defSubs = (lineup.subs || []).filter(sb => sb.role === "gk" || sb.role === "def").map(sb => sb.playerId)
+      .filter(pid => played.has(pid));
+    [...new Set([...defence, ...defSubs])].forEach(pid => {
+      if (!played.size || played.has(pid)) out.push({ playerId: pid, fixture: f });
     });
   });
   return out;
@@ -593,12 +601,13 @@ function tvLineupHtml(f) {
       </div>`;
   }
   const names = lineup.slots.map(id => (id ? tvPlayerName(id) : null));
+  const subs = (lineup.subs || []).map(sb => ({ name: tvPlayerName(sb.playerId), role: sb.role }));
   return `
     <div class="card-head squad-head">
       <p class="label">Line-up · <span class="num">${lineup.formation}</span></p>
       <button type="button" class="team-link team-link--small" data-team-sheet-fixture="${f.id}">Edit</button>
     </div>
-    ${formationPitchHtml(lineup.formation, names)}`;
+    ${formationPitchHtml(lineup.formation, names, subs)}`;
 }
 
 // --- Squad ----------------------------------------------------------------------------
@@ -725,7 +734,7 @@ function tvPlayerPageHtml(team, playerId) {
             <tbody>${seasonRows}</tbody>
           </table>
         </div>
-        <p class="insight-note" style="margin-top:8px;">Clean sheets go to the keeper and defenders, in games with a saved line-up.</p>
+        <p class="insight-note" style="margin-top:8px;">Clean sheets go to the keeper and defenders (subs too, if given GK or DEF), in games with a saved line-up.</p>
       </div>` : ""}
   `;
 }
@@ -809,7 +818,7 @@ function tvStatsHtml(team, fixtures) {
             </tbody>
           </table>
         </div>
-        <p class="insight-note" style="margin-top:8px;">CS: clean sheets, for the keeper and defenders in games with a saved line-up.</p>
+        <p class="insight-note" style="margin-top:8px;">CS: clean sheets, for the keeper and defenders (subs too, if given GK or DEF) in games with a saved line-up.</p>
       </div>` : ""}
 
     <p class="label section-label">Partnerships</p>
