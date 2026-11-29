@@ -65,6 +65,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## General
 
+- [x] Smoother navigation: phone back gesture walks back through screens (with scroll position), Teams tab opens your team directly, the team view draws instantly from the last copy, Me → "Open the app on" (where I left off / my feed / my team), and team sheets and result entry survive the app being closed (restored at the same step).
 - [ ] Field validation
 - [ ] Entering data on behalf of others
 - [ ] Voice notes

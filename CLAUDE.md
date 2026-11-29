@@ -15,8 +15,9 @@ A personal multi-sport tracker (football, golf, gym, cricket, plus teams), live 
 
 | File | What lives there |
 |---|---|
-| `index.html` | App shell: auth and onboarding screens, sport filter rail, `#match-list`, `#match-form`, bottom tab bar. Script load order matters: supabase-js, then auth, football, golf, gym, teams, social, script. |
+| `index.html` | App shell: auth and onboarding screens, sport filter rail, `#match-list`, `#match-form`, bottom tab bar. Script load order matters: supabase-js, then auth, football, golf, gym, teams, team-view, social, insights, nav, script. |
 | `script.js` | Service worker registration, loading and flattening matches, feed rendering (`renderMatch`, `renderList`, `renderView`), `openScreen()`/`closeScreen()`/`closeEntryScreen()`, the generic form builder, the profile screen, edit/delete, `init()`. |
+| `nav.js` | Loads just before `script.js`. Back history (`recordNav` after every screen change pushes a snapshot; `popstate` → `navApply`; in-app Back buttons use `navBack(fallback)`), start-up (`navStart`, Me → "Open the app on": last place / feed / team), and team drafts (`saveTeamDraft` / `restoreTeamDraft` / `markTeamDraftSaved` for the team sheet and result entry, in localStorage, restored at the same step). New screens should call `recordNav()` once drawn. |
 | `auth.js` | Loads first. The Supabase client (`supabaseClient`), the shared `escapeHtml()` helper, `ensureSignedIn`, `loadProfile`, onboarding (sport picker). |
 | `football.js` | Personal football match form, plus drafts saved to localStorage. |
 | `golf.js` | Stableford (`shotsReceived`, `stablefordFor`: WHS allocation by SI rank, works for 9 or 18 holes, negative handicap = plus), golf setup, hole-by-hole entry, scorecard photo upload (`handleScorecardUpload` → `parse-scorecard`), scorecard review, `finishGolfRound`. |

@@ -436,6 +436,9 @@ div.team-leader { cursor: default; }
 .player-id { display: flex; gap: var(--s-4); align-items: center; }
 .player-id__name { margin: 0; font: var(--t-title); letter-spacing: var(--track-tight); }
 .partner-list li > span:first-child { min-width: 0; }
+/* "Picked up where you left off" on a restored team sheet or result. */
+.restored-note { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-3); font: var(--t-body); color: var(--text); }
+
 .league-link { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); text-decoration: none; color: var(--text); }
 .league-link > span:first-child { display: flex; flex-direction: column; gap: 4px; }
 .league-link__title { font: var(--t-value); }
