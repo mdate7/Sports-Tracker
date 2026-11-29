@@ -25,6 +25,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [x] Form tracking: current run ("Won 3 in a row", "Unbeaten in 5", "2 without a win"), most wins in a row and longest unbeaten run, per season or all time.
 - [ ] League table
 - [x] Goal-and-assist partnerships (built: `fixture_goals` table, saved on publish, restored on Edit result; top pairs per season and all time on the team view): "who sets up whom" stats (top pairs, per player and per season) on the team view. *DB step: result entry only saves per-player goal and assist totals, so which assist went with which goal is lost. Needs a `fixture_goals` table (fixture, scorer, assister, order) with team-member RLS. Only games entered after that will have the links.*
+- [ ] Backdate partnerships for older games from the WhatsApp chat: `supabase/scripts/backfill_goal_partnerships.py` is ready (reads the chat through `parse-team-chat`, keeps only games that reconcile with saved totals, writes SQL to review). Run it, review, then run the SQL.
 - [ ] Comms
 - [ ] Fill in opponents for the first-season backfilled games, if anyone remembers them.
 
