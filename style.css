@@ -876,6 +876,8 @@ body.rest-bar-on #match-form { padding-bottom: 96px; }
 /* Gym set numbers: a row of fields that wraps in OAP mode, where three big
    inputs side by side cut off values like "73.75". */
 .set-numbers { display: flex; gap: 8px; }
+/* "Last: 60kg × 8 · 12 Nov" under a set's exercise name. */
+.set-hint { margin: 6px 0 0; font: var(--t-body); color: var(--muted); }
 .set-numbers .field { flex: 1 1 0; min-width: 0; }
 [data-size="clear"] .set-numbers { flex-wrap: wrap; }
 [data-size="clear"] .set-numbers .field { flex: 1 1 40% !important; } /* beats the inline flex:1 */

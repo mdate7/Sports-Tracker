@@ -127,6 +127,54 @@ function getDistinctGymValues(key) {
   return [...new Set(values)];
 }
 
+const normExercise = (name) => String(name || "").trim().toLowerCase();
+
+// The most recent set of an exercise, for suggestions: earlier in this
+// session first (the set you just did), otherwise the last set of it in your
+// latest past session. The session being edited doesn't count as "past".
+function lastSetFor(exercise, beforeIndex) {
+  const name = normExercise(exercise);
+  if (!name || !gymSession) return null;
+  const filled = (s) => s.weight !== "" || s.reps !== "" || s.duration !== "" || s.distance !== "";
+  const here = gymSession.sets.slice(0, beforeIndex).reverse().find(s => normExercise(s.exercise) === name && filled(s));
+  if (here) return { set: here, date: null };
+  const sessions = matches
+    .filter(m => m.sport === "gym" && m.id !== gymSession.editingMatchId)
+    .sort((x, y) => (y.date || "").localeCompare(x.date || ""));
+  for (const m of sessions) {
+    const hits = (m.sets || []).filter(s => normExercise(s.exercise) === name);
+    if (hits.length) return { set: hits[hits.length - 1], date: m.date };
+  }
+  return null;
+}
+
+// The muscle group this exercise is usually logged under: this session's,
+// else the most recent one recorded for it.
+function muscleGroupFor(exercise) {
+  const name = normExercise(exercise);
+  if (!name) return "";
+  const pick = (sets) => (sets || []).filter(s => normExercise(s.exercise) === name && String(s.muscleGroup || "").trim()).pop();
+  const here = pick(gymSession?.sets);
+  if (here) return here.muscleGroup;
+  const sessions = matches.filter(m => m.sport === "gym").sort((x, y) => (y.date || "").localeCompare(x.date || ""));
+  for (const m of sessions) {
+    const hit = pick(m.sets);
+    if (hit) return hit.muscleGroup;
+  }
+  return "";
+}
+
+// "Last: 60kg × 8 · 12 Nov" under the exercise name.
+function lastSetHint(last) {
+  if (!last) return "";
+  const s = last.set;
+  const what = s.measure === "time"
+    ? [s.duration ? formatDuration(s.duration) : "", s.distance ? `${Number(s.distance).toLocaleString("en-GB", { maximumFractionDigits: 2 })} km` : ""].filter(Boolean).join(" · ")
+    : [s.weight !== "" && s.weight !== null ? `${s.weight}kg` : "", s.reps ? `${s.reps} reps` : ""].filter(Boolean).join(" × ");
+  if (!what) return "";
+  return `Last: ${what} · ${last.date ? formatFixtureDate(last.date) : "this session"}`;
+}
+
 // How an exercise was measured last time, so typing "Rowing" flips the set
 // to time/distance without being asked.
 function lastMeasureFor(exercise) {
@@ -251,11 +299,13 @@ function renderGymSets() {
     .map(v => `<option value="${escapeHtml(v)}"></option>`).join("");
   const groups = gymMuscleGroups(gymSession.sets);
 
-  const measureFields = (set, index) => set.measure === "time" ? `
+  // Last time's numbers as faint placeholders, so an empty box still says
+  // what you did before.
+  const measureFields = (set, index, last = lastSetFor(set.exercise, index)?.set) => set.measure === "time" ? `
       <div class="set-numbers">
         <div class="field" style="flex:1;">
           <label class="label" for="set-duration-${index}">Time</label>
-          <input type="text" inputmode="decimal" id="set-duration-${index}" value="${escapeHtml(formatDuration(set.duration))}" placeholder="mm:ss">
+          <input type="text" inputmode="decimal" id="set-duration-${index}" value="${escapeHtml(formatDuration(set.duration))}" placeholder="${last?.measure === "time" && last.duration ? escapeHtml(formatDuration(last.duration)) : "mm:ss"}">
         </div>
         <div class="field" style="flex:1;">
           <label class="label" for="set-distance-${index}">Distance (km)</label>
@@ -269,11 +319,11 @@ function renderGymSets() {
       <div class="set-numbers">
         <div class="field" style="flex:1;">
           <label class="label" for="set-weight-${index}">Weight</label>
-          <input type="number" inputmode="decimal" id="set-weight-${index}" value="${set.weight}">
+          <input type="number" inputmode="decimal" id="set-weight-${index}" value="${set.weight}" placeholder="${last?.measure !== "time" && last?.weight !== "" && last?.weight != null ? escapeHtml(last.weight) : ""}">
         </div>
         <div class="field" style="flex:1;">
           <label class="label" for="set-reps-${index}">Reps</label>
-          <input type="number" inputmode="numeric" id="set-reps-${index}" value="${set.reps}">
+          <input type="number" inputmode="numeric" id="set-reps-${index}" value="${set.reps}" placeholder="${last?.measure !== "time" && last?.reps ? escapeHtml(last.reps) : ""}">
         </div>
         <div class="field" style="flex:1;">
           <label class="label" for="set-rounds-${index}">Rounds</label>
@@ -294,6 +344,7 @@ function renderGymSets() {
       <div class="field" style="margin-top:10px;">
         <label class="label" for="set-exercise-${index}">Exercise</label>
         <input type="text" id="set-exercise-${index}" data-exercise-i="${index}" value="${escapeHtml(set.exercise)}" list="exercise-options">
+        ${set.exercise && !set.block ? (() => { const h = lastSetHint(lastSetFor(set.exercise, index)); return h ? `<p class="set-hint">${escapeHtml(h)}</p>` : ""; })() : ""}
       </div>
       <div class="field">
         <label class="label" for="set-muscle-${index}">Muscle group</label>
@@ -373,14 +424,26 @@ function renderGymSets() {
       const set = gymSession.sets[i];
       const usual = lastMeasureFor(set.exercise);
       const untouched = set.measure === "time" ? !set.duration && !set.distance : !set.weight && !set.reps && !set.rounds;
-      if (usual && usual !== set.measure && untouched) {
-        set.measure = usual;
-        persist();
-        renderGymSets();
-        document.getElementById(usual === "time" ? `set-duration-${i}` : `set-weight-${i}`)?.focus();
-      } else {
-        persist();
+      if (usual && usual !== set.measure && untouched) set.measure = usual;
+
+      // Fill in what's usually the same as last time: the muscle group, and
+      // the weight (reps are left for you, with last time's as a hint).
+      // Only into empty boxes, so nothing typed is overwritten.
+      if (!String(set.muscleGroup || "").trim()) set.muscleGroup = muscleGroupFor(set.exercise);
+      const last = lastSetFor(set.exercise, i)?.set;
+      // "bench press" becomes your usual "Bench press", so the session page
+      // (which groups by exact name) doesn't split one exercise in two.
+      if (last?.exercise && last.exercise !== set.exercise) set.exercise = last.exercise.trim();
+      let weightFilled = false;
+      if (set.measure !== "time" && set.weight === "" && last && last.measure !== "time" && last.weight !== "" && last.weight != null) {
+        set.weight = last.weight;
+        weightFilled = true;
       }
+      persist();
+      renderGymSets();
+      // Carry on where the next thing to type is.
+      const next = set.measure === "time" ? `set-duration-${i}` : weightFilled ? `set-reps-${i}` : `set-weight-${i}`;
+      document.getElementById(next)?.focus();
     });
   });
 
