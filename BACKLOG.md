@@ -15,6 +15,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Football
 
+- [x] DOTD and clean sheets per player: both in the Stats tab's player table and on player pages (tiles and by-season). Clean sheets go to the keeper and back line (by the formation's first number) in games we didn't concede that have a saved line-up, and only to those who played when the result lists the squad.
 - [x] Team view v2: club header with badge and season dropdown, Overview / Results / Squad / Stats tabs, read-only match reports (goals in order, MOTM/DOTD, cards, squad) and player pages (last five, partnerships, by season). Club colour and crest are read from `teams.colour` / `teams.badge_url` once those columns exist.
 - [x] Club colour and crest on teams (`teams.colour`, `teams.badge_url`), set for GCOBAFC by the migration. Still to do: a way to set them in the app for other teams.
 - [x] League table: a link to the division's FA Full-Time page at the top of Stats. Reading the table into the app was tried (`league-table` Edge Function) but Full-Time answers 403 to server requests. If wanted later: Full-Time's official "Table" code snippet (Full-Time Admin → Media → Code Snippets, team admins only) loads in the browser and could be restyled in the app.

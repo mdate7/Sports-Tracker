@@ -327,6 +327,12 @@
 .season-table th:first-child, .season-table td:first-child { text-align: left; }
 .season-table td:first-child { font-weight: 600; }
 .season-table th + th, .season-table td + td { width: 3.25rem; }
+/* Seven columns on a phone: narrower number columns, and the table scrolls
+   sideways (rather than squashing names) when it still doesn't fit. */
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.season-table--wide th + th, .season-table--wide td + td { width: 2.35rem; }
+.season-table--wide th { letter-spacing: .06em; }
+.season-table abbr { text-decoration: none; }
 
 /* Form card: the current run reads as a headline, then the margins as two quiet lines. */
 .team-run { margin: 0 0 var(--s-2); font: var(--t-card); color: var(--sport); }
@@ -1051,3 +1057,8 @@ body.gym-timer-on { overflow: hidden; }
 .gym-block__val { color: var(--muted); flex: none; }
 .gym-set--block { border-left: 0; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sport) 40%, transparent); }
 .gym-set__block { margin: 0 0 var(--s-2); color: var(--text); }
+[data-size="clear"] .season-table--wide { min-width: 27rem; }
+[data-size="clear"] .season-table--wide th + th, [data-size="clear"] .season-table--wide td + td { width: 3rem; }
+/* Names stay put while the numbers scroll sideways. */
+[data-size="clear"] .season-table--wide th:first-child,
+[data-size="clear"] .season-table--wide td:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; padding-right: var(--s-2); }
