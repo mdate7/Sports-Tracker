@@ -644,9 +644,11 @@ async function renderTeamSheetScreen(fixture, team) {
   const selectionByPlayer = new Map();
   const slotByUser = new Map();
   const slotByPlayer = new Map();
+  const roleByUser = new Map();
+  const roleByPlayer = new Map();
   (selections || []).forEach(s => {
-    if (s.user_id) { selectionByUser.set(s.user_id, s.is_in); slotByUser.set(s.user_id, s.position_slot); }
-    if (s.player_id) { selectionByPlayer.set(s.player_id, s.is_in); slotByPlayer.set(s.player_id, s.position_slot); }
+    if (s.user_id) { selectionByUser.set(s.user_id, s.is_in); slotByUser.set(s.user_id, s.position_slot); roleByUser.set(s.user_id, s.sub_role); }
+    if (s.player_id) { selectionByPlayer.set(s.player_id, s.is_in); slotByPlayer.set(s.player_id, s.position_slot); roleByPlayer.set(s.player_id, s.sub_role); }
   });
 
   const squad = players.map(p => ({
@@ -662,11 +664,14 @@ async function renderTeamSheetScreen(fixture, team) {
   const lineup = {
     formation: FORMATIONS[sheet.formation] ? sheet.formation : DEFAULT_FORMATION,
     slots: Array(11).fill(null),
+    subRoles: {}, // playerId → "gk" | "def" | "mid" | "fwd", for picked players not on the pitch
     sel: null
   };
   squad.forEach(p => {
     const slot = p.userId ? slotByUser.get(p.userId) : slotByPlayer.get(p.playerId);
     if (p.isIn && slot >= 1 && slot <= 11 && !lineup.slots[slot - 1]) lineup.slots[slot - 1] = p.playerId;
+    const role = p.userId ? roleByUser.get(p.userId) : roleByPlayer.get(p.playerId);
+    if (p.isIn && SUB_ROLES.some(r => r.id === role)) lineup.subRoles[p.playerId] = role;
   });
 
   // Unsaved picks from before the app was closed win over the saved sheet.
@@ -677,6 +682,7 @@ async function renderTeamSheetScreen(fixture, team) {
     if (FORMATIONS[restored.data.formation]) lineup.formation = restored.data.formation;
     lineup.slots = (restored.data.slots || []).slice(0, 11).map(id => (id && inIds.has(id) ? id : null));
     while (lineup.slots.length < 11) lineup.slots.push(null);
+    lineup.subRoles = Object.fromEntries(Object.entries(restored.data.subRoles || {}).filter(([id]) => inIds.has(id)));
   }
   activeTeamSheet = { fixtureId: fixture.id, squad, lineup };
   currentTeamScreen = { kind: "sheet", fixtureId: fixture.id };
@@ -731,10 +737,12 @@ async function renderTeamSheetScreen(fixture, team) {
       const isIn = !!p.isIn;
       const slot = lineup.slots.indexOf(p.playerId);
       const position_slot = isIn && slot !== -1 ? slot + 1 : null;
+      // A position for the bench only: starters' come from their slot.
+      const sub_role = isIn && slot === -1 ? lineup.subRoles[p.playerId] || null : null;
       if (p.userId) {
-        memberRows.push({ team_sheet_id: sheet.id, user_id: p.userId, is_in: isIn, position_slot });
+        memberRows.push({ team_sheet_id: sheet.id, user_id: p.userId, is_in: isIn, position_slot, sub_role });
       } else {
-        adHocRows.push({ team_sheet_id: sheet.id, player_id: p.playerId, is_in: isIn, position_slot });
+        adHocRows.push({ team_sheet_id: sheet.id, player_id: p.playerId, is_in: isIn, position_slot, sub_role });
       }
     });
 
@@ -782,6 +790,14 @@ const FORMATIONS = {
   "5-3-2":   [["GK", 50, 89], ["LWB", 10, 66], ["CB", 30, 74], ["CB", 50, 76], ["CB", 70, 74], ["RWB", 90, 66], ["CM", 26, 47], ["CM", 50, 49], ["CM", 74, 47], ["ST", 36, 20], ["ST", 64, 20]]
 };
 const DEFAULT_FORMATION = "4-4-2";
+// Positions for subs (picked, not on the pitch), so they count in
+// position-based stats like clean sheets.
+const SUB_ROLES = [
+  { id: "gk", label: "GK", name: "Goalkeeper" },
+  { id: "def", label: "DEF", name: "Defence" },
+  { id: "mid", label: "MID", name: "Midfield" },
+  { id: "fwd", label: "FWD", name: "Attack" }
+];
 
 function formationInitials(name) {
   const words = String(name || "?").split(/[\s-]+/).filter(Boolean);
@@ -789,8 +805,9 @@ function formationInitials(name) {
 }
 
 // A read-only pitch for the match report: no chips, no picking.
-// `slots` is 11 player names (or null), in the formation's order.
-function formationPitchHtml(formation, slots) {
+// `slots` is 11 player names (or null), in the formation's order; `subs` is
+// [{ name, role }] for the bench.
+function formationPitchHtml(formation, slots, subs = []) {
   const positions = FORMATIONS[formation];
   if (!positions) return "";
   const placed = slots.filter(Boolean).length;
@@ -805,7 +822,8 @@ function formationPitchHtml(formation, slots) {
           <span class="pitch__disc ${slots[i] ? "pitch__disc--filled" : ""}">${slots[i] ? escapeHtml(formationInitials(slots[i])) : ""}</span>
           <span class="pitch__name">${slots[i] ? escapeHtml(slots[i].split(" ").slice(-1)[0]) : label}</span>
         </span>`).join("")}
-    </div>`;
+    </div>
+    ${subs.length ? `<p class="team-muted pitch-subs">Subs: ${subs.map(sb => `${escapeHtml(sb.name)}${sb.role ? ` <span class="label">${SUB_ROLES.find(r => r.id === sb.role)?.label || ""}</span>` : ""}`).join(", ")}</p>` : ""}`;
 }
 
 // Draws the formation chips, the pitch and the "pick for…" list from
@@ -844,10 +862,18 @@ function paintFormation(el, lineup, squad) {
         <p class="label">${sel === null ? `Placed ${filled} of 11 · tap a position, then a player` : `Pick for ${positions[sel][0]}`}</p>
         ${sel !== null && lineup.slots[sel] ? `<button type="button" class="team-link team-link--small" data-slot-clear>Leave empty</button>` : ""}
       </div>
-      <div class="chips" style="flex-wrap:wrap;margin-top:8px;">
-        ${available.map(p => `<button type="button" class="chip" data-bench="${p.playerId}">${escapeHtml(p.name)}</button>`).join("")
-          || `<p class="tiny" style="color:var(--muted);margin:0;">${squad.some(p => p.isIn) ? "Everyone picked is on the pitch." : "Pick the squad above first."}</p>`}
-      </div>
+      ${available.length ? `
+        <p class="tiny" style="color:var(--muted);margin:8px 0 0;">${filled >= 11 ? "Subs: give each a position so they count in the stats." : "Tap a name to put them on the pitch. Subs: give them a position so they count in the stats."}</p>
+        <ul class="bench-list">
+          ${available.map(p => `
+            <li class="bench-row">
+              <button type="button" class="chip bench-row__name" data-bench="${p.playerId}" aria-label="Put ${escapeHtml(p.name)} on the pitch">${escapeHtml(p.name)}</button>
+              <span class="chips bench-row__roles" role="group" aria-label="${escapeHtml(p.name)}'s position as a sub">
+                ${SUB_ROLES.map(r => `<button type="button" class="chip chip--sm" data-sub-role="${r.id}" data-pid="${p.playerId}" aria-pressed="${lineup.subRoles[p.playerId] === r.id}" aria-label="${r.name}">${r.label}</button>`).join("")}
+              </span>
+            </li>`).join("")}
+        </ul>`
+        : `<p class="tiny" style="color:var(--muted);margin:8px 0 0;">${squad.some(p => p.isIn) ? "Everyone picked is on the pitch." : "Pick the squad above first."}</p>`}
     </div>`;
 }
 
@@ -869,6 +895,14 @@ function wireFormation(el, lineup, squad) {
         [lineup.slots[lineup.sel], lineup.slots[i]] = [lineup.slots[i], lineup.slots[lineup.sel]];
         lineup.sel = null;
       }
+      return paintFormation(el, lineup, squad);
+    }
+    const role = event.target.closest("[data-sub-role]");
+    if (role) {
+      const pid = role.dataset.pid;
+      // Tapping the chosen position again clears it.
+      if (lineup.subRoles[pid] === role.dataset.subRole) delete lineup.subRoles[pid];
+      else lineup.subRoles[pid] = role.dataset.subRole;
       return paintFormation(el, lineup, squad);
     }
     const bench = event.target.closest("[data-bench]");
