@@ -296,8 +296,16 @@ def main():
     ap.add_argument("--team", default="GCOBAFC", help="team name in the app")
     ap.add_argument("--dry-run", action="store_true", help="match games only; don't call the function")
     args = ap.parse_args()
+    # Copying from a chat app or notes often wraps the token in curly quotes
+    # or adds a space; a token is only letters, digits, '.', '-' and '_'.
+    args.token = (args.token or "").strip().strip("'\"\u2018\u2019\u201c\u201d ").strip()
+    if args.token.lower().startswith("bearer "):
+        args.token = args.token[7:].strip()
     if not args.token:
         sys.exit("Pass --token (see the top of this file for where to find it).")
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", args.token):
+        sys.exit("That token has characters a token can't contain. Copy access_token again and paste it with no quotes around it.")
+    args.chat = args.chat.strip().strip("'\"\u2018\u2019\u201c\u201d")
 
     os.makedirs(OUT_DIR, exist_ok=True)
     cache = json.load(open(CACHE_PATH)) if os.path.exists(CACHE_PATH) else {}
