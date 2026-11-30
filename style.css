@@ -486,6 +486,16 @@ div.team-leader { cursor: default; }
 .bench-row__roles { flex-wrap: nowrap; gap: 4px; }
 .bench-row__roles .chip { min-width: 2.75rem; justify-content: center; font-family: var(--font-data); }
 .pitch-subs { margin-top: var(--s-2); }
+/* Add to home screen: steps on the Me tab, one-time tip on the feed */
+.install-steps { margin: var(--s-3) 0 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: var(--s-2); font: var(--t-body); color: var(--text); }
+.install-steps li::marker { color: var(--muted); font-family: var(--font-data); }
+.install-more { margin-top: var(--s-3); }
+.install-more summary { cursor: pointer; list-style: none; display: inline-block; padding: 6px 0; }
+.install-more summary::-webkit-details-marker { display: none; }
+.install-tip { display: flex; flex-direction: column; gap: var(--s-3); margin-bottom: var(--s-3); border-color: color-mix(in oklab, var(--football) 40%, transparent); }
+.install-tip__title { margin: 0; font: var(--t-card); color: var(--text); }
+.install-tip__actions { display: flex; gap: var(--s-2); }
+.install-tip__actions .btn { width: auto; }
 /* Team search on the Join screen */
 .team-search-results { list-style: none; margin: var(--s-2) 0 0; padding: 0; }
 .team-search-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 10px 0; border-top: 1px solid var(--line); }

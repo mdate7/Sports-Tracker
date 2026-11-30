@@ -606,6 +606,7 @@ function renderProfileScreen() {
         ${userTeams.length ? `<button type="button" class="chip" data-start-option="team" aria-pressed="${getStartPlace() === "team"}">${userTeams.length === 1 ? escapeHtml(userTeams[0].name) : "My team"}</button>` : ""}
       </div>
     </div>
+    ${installCardHtml()}
     ${peopleSummaryCardHtml()}
   `;
 
@@ -970,6 +971,152 @@ function renderMatchDetailScreen() {
 
 // Draws the current tab, then records it in the back history (nav.js). The
 // team view records itself, since it draws asynchronously.
+// --- Add to home screen -----------------------------------------------------------
+//
+// The app is a PWA, so it installs from the browser rather than an app store.
+// The Me tab has the steps for the phone you're on (and the others behind a
+// "More devices" toggle); the feed shows a one-time tip until it's dismissed
+// or the app is opened from the home screen. On Android/desktop Chrome the
+// browser offers its own install prompt, which we keep for an Install button.
+
+const INSTALL_TIP_KEY = "installTipDismissed";
+let deferredInstallPrompt = null;
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault(); // show our button instead of Chrome's mini-bar
+  deferredInstallPrompt = event;
+  refreshInstallUi();
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  refreshInstallUi();
+});
+
+function isInstalledApp() {
+  return window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true;
+}
+
+function installPlatform() {
+  const ua = navigator.userAgent || "";
+  // iPadOS says it's a Mac, but Macs don't have touch screens.
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "ios";
+  if (/Android/.test(ua)) return "android";
+  return "desktop";
+}
+
+const INSTALL_STEPS = {
+  ios: {
+    title: "iPhone or iPad",
+    steps: [
+      "Open <strong>myclubhouse.org</strong> in Safari.",
+      "Tap the <strong>Share</strong> button (the square with an arrow). On newer iPhones it's in the <strong>⋯</strong> menu at the bottom.",
+      "Scroll down and tap <strong>Add to Home Screen</strong>.",
+      "If you see <strong>Open as Web App</strong>, leave it on. Then tap <strong>Add</strong>.",
+      "Open The Clubhouse from your home screen and sign in once more. Use the <strong>8-digit code</strong> from the email: the link would open Safari instead."
+    ]
+  },
+  android: {
+    title: "Android",
+    steps: [
+      "Open <strong>myclubhouse.org</strong> in Chrome.",
+      "Tap the <strong>⋮</strong> menu at the top right.",
+      "Tap <strong>Add to Home screen</strong> (or <strong>Install app</strong>), then <strong>Install</strong>.",
+      "Open The Clubhouse from your home screen or app drawer."
+    ]
+  },
+  desktop: {
+    title: "Computer",
+    steps: [
+      "Open <strong>myclubhouse.org</strong> in Chrome or Edge.",
+      "Click the <strong>install</strong> icon at the right-hand end of the address bar (or open the browser menu and choose <strong>Install The Clubhouse</strong>).",
+      "It opens in its own window and appears with your other apps."
+    ]
+  }
+};
+
+function installStepsListHtml(platform) {
+  return `<ol class="install-steps">${INSTALL_STEPS[platform].steps.map(step => `<li>${step}</li>`).join("")}</ol>`;
+}
+
+// The Me tab card: this device's steps, then the rest folded away.
+function installCardHtml() {
+  if (isInstalledApp()) {
+    return `
+      <div class="card" id="install-card">
+        <p class="label">Home screen app</p>
+        <p class="tiny" style="font:var(--t-body);color:var(--muted);margin:4px 0 0;">You're using the installed app. ✓</p>
+      </div>`;
+  }
+  const platform = installPlatform();
+  const others = Object.keys(INSTALL_STEPS).filter(k => k !== platform);
+  return `
+    <div class="card" id="install-card">
+      <p class="label">Add to your home screen</p>
+      <p class="tiny" style="font:var(--t-body);color:var(--muted);margin:4px 0 0;">Opens full screen like any other app, with no browser bars, and is quicker to get to after a game.</p>
+      ${deferredInstallPrompt ? `<button type="button" class="btn" data-install-now style="margin-top:12px;">Install the app</button>
+        <p class="tiny" style="font:var(--t-body);color:var(--muted);margin:10px 0 0;">Or do it yourself:</p>` : ""}
+      ${installStepsListHtml(platform)}
+      <details class="install-more">
+        <summary class="team-link team-link--small">Steps for other devices</summary>
+        ${others.map(k => `<p class="label" style="margin-top:12px;">${INSTALL_STEPS[k].title}</p>${installStepsListHtml(k)}`).join("")}
+      </details>
+    </div>`;
+}
+
+// One-time tip at the top of your feed.
+function installTipHtml() {
+  if (isInstalledApp()) return "";
+  try { if (localStorage.getItem(INSTALL_TIP_KEY)) return ""; } catch (_) { return ""; }
+  return `
+    <div class="card install-tip" id="install-tip" role="note">
+      <div>
+        <p class="install-tip__title">Put The Clubhouse on your home screen</p>
+        <p class="tiny" style="font:var(--t-body);color:var(--muted);margin:2px 0 0;">It opens like an app, one tap after a game.</p>
+      </div>
+      <div class="install-tip__actions">
+        <button type="button" class="btn btn--sm" data-install-show>${deferredInstallPrompt ? "Install" : "Show me how"}</button>
+        <button type="button" class="btn btn--ghost btn--sm" data-install-dismiss aria-label="Hide this tip">Not now</button>
+      </div>
+    </div>`;
+}
+
+// Redraw whatever install UI is on screen (the browser's prompt can arrive
+// after the page has drawn).
+function refreshInstallUi() {
+  const card = document.getElementById("install-card");
+  if (card) card.outerHTML = installCardHtml();
+  const tip = document.getElementById("install-tip");
+  if (tip) tip.outerHTML = installTipHtml();
+}
+
+function dismissInstallTip() {
+  try { localStorage.setItem(INSTALL_TIP_KEY, "1"); } catch (_) { /* blocked storage: it just shows again */ }
+  document.getElementById("install-tip")?.remove();
+}
+
+async function runInstallPrompt() {
+  const promptEvent = deferredInstallPrompt;
+  if (!promptEvent) return false;
+  deferredInstallPrompt = null; // a prompt can only be used once
+  promptEvent.prompt();
+  const { outcome } = await promptEvent.userChoice;
+  if (outcome === "accepted") dismissInstallTip();
+  refreshInstallUi();
+  return true;
+}
+
+// One listener for all the install buttons, wherever they're drawn.
+document.addEventListener("click", async (event) => {
+  if (event.target.closest("[data-install-now]")) { await runInstallPrompt(); return; }
+  if (event.target.closest("[data-install-dismiss]")) { dismissInstallTip(); return; }
+  if (event.target.closest("[data-install-show]")) {
+    if (await runInstallPrompt()) return;
+    dismissInstallTip(); // they've seen it; the steps live on the Me tab from now on
+    setMode("me");
+    requestAnimationFrame(() => document.getElementById("install-card")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
+});
+
 function renderView() {
   const result = renderViewInner();
   if (currentMode !== "teams" && typeof recordNav === "function") recordNav();
@@ -1016,6 +1163,7 @@ function renderViewInner() {
     viewTitle.textContent = "Your feed";
     renderList(matches.filter(m => m.sport === currentView));
   }
+  matchList.insertAdjacentHTML("afterbegin", installTipHtml());
 }
 
 function setMode(mode) {
