@@ -180,8 +180,24 @@ with s as (select g.*, pg_temp.opp_key(g.opponent) as k,
            from sheet_games g),
      a as (select a.*, row_number() over (partition by season_start, goals_for, goals_against, k order by date, id) as n
            from app_games a)
-select s.gid, a.id as fixture_id, a.date, a.opponent as app_opponent, a.is_home as app_is_home
+select s.gid, a.id as fixture_id, a.date, a.opponent as app_opponent, a.is_home as app_is_home,
+       a.goals_for as app_gf, a.goals_against as app_ga, 'exact'::text as how
 from s join a on a.season_start = s.season_start and a.goals_for = s.gf and a.goals_against = s.ga and a.k = s.k and a.n = s.n;
+
+-- Second pass: app games saved with no opponent. Paired with Jack's games
+-- still unmatched in the same season, in date order, but only when both
+-- sides have the same number left (so the order can't drift). The apply
+-- step fills in the opponent and takes Jack's score if it differs.
+insert into game_match
+with s as (select g.*, row_number() over (partition by season_start order by seq) as n
+           from sheet_games g where gid not in (select gid from game_match)),
+     a as (select a.*, row_number() over (partition by season_start order by date, id) as n
+           from app_games a where coalesce(trim(a.opponent), '') = '' and a.id not in (select fixture_id from game_match)),
+     ok as (select season_start from s group by 1
+            having count(*) = (select count(*) from a where a.season_start = s.season_start))
+select s.gid, a.id, a.date, a.opponent, a.is_home, a.goals_for, a.goals_against, 'by order'
+from s join a on a.season_start = s.season_start and a.n = s.n
+where s.season_start in (select season_start from ok);
 """
 
 def dry_run_sql(data):
@@ -201,6 +217,8 @@ select section, detail from (
   union all
   select 2, '2 Matched games', g.season_start || '/' || (g.season_start + 1) % 100 || '  ' || g.opponent || ' ' || g.gf || '-' || g.ga
          || '  →  ' || to_char(m.date, 'DD Mon YYYY') || ' v ' || coalesce(m.app_opponent, '?')
+         || case when m.how = 'by order' then '  (no opponent in the app: matched by date order, opponent will be filled in)' else '' end
+         || case when (m.app_gf, m.app_ga) is distinct from (g.gf, g.ga) then '  ⚠ app score ' || m.app_gf || '-' || m.app_ga || ' will change to Jack''s ' || g.gf || '-' || g.ga else '' end
          || case when g.is_home is not null and m.app_is_home is not null and g.is_home <> m.app_is_home then '  (home/away differs)' else '' end,
          g.gid
   from sheet_games g join game_match m using (gid)
@@ -267,6 +285,13 @@ select (select id from team_ref), t.season_start, n.player_id, t.apps, t.goals, 
 from sheet_totals t join name_map n on n.name = t.player;
 
 -- 3. Game details
+-- Games the app had with no opponent: take Jack's opponent and score.
+update fixtures f set
+  opponent = trim(regexp_replace(g.opponent, '\\s*(\\((H|A|CUP|CUP FINAL)\\)|-\\s*CUP)\\s*', ' ', 'gi')),
+  goals_for = g.gf, goals_against = g.ga
+from game_match m join sheet_games g using (gid)
+where m.how = 'by order' and f.id = m.fixture_id;
+
 drop table if exists pg_temp.m_goals;
 create temp table m_goals as
 select m.fixture_id, g.position, sc.player_id as scorer, asx.player_id as assister, g.own_goal
