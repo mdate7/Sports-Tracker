@@ -1083,9 +1083,16 @@ async function renderAddResultScreen(fixture, team) {
     tagLocked: !!fixture.result_tag && fixture.result_tag !== tagForScore(fixture.goals_for ?? 0, fixture.goals_against ?? 0),
     venue: fixture.venue || "",
     kit: fixture.kit || "",
+    // The game itself, editable here so a wrong or missing opponent, date or
+    // home/away can be fixed after the game (there's nowhere else to).
+    opponent: fixture.opponent || "",
+    date: fixture.date,
+    isHome: fixture.is_home !== false,
+    competition: fixture.competition || "",
     motmPlayerId,
     dotdPlayerId,
-    addToMyRecord: true,
+    // Team-only people don't keep a personal record, so don't make them one.
+    addToMyRecord: getAppMode() !== "team",
     // The saved goal-by-goal list, when there is one, so "Edit result" shows
     // exactly who set up whom. Without it the list is rebuilt from totals.
     goalList: (savedGoals || []).length
@@ -1138,9 +1145,25 @@ function renderResultScoreStep() {
 
   matchList.innerHTML = `
     <button type="button" id="result-back-btn" class="btn btn--ghost btn--sm" style="margin-bottom:12px;">← Back</button>
-    <div class="card" data-sport="${team.sport}">
-      <p class="label">${fixture.date} · ${fixture.is_home ? "Home" : "Away"}${fixture.competition ? " · " + fixture.competition : ""}</p>
-      <p class="stat-value" style="margin-top:6px;">vs ${escapeHtml(fixture.opponent)}</p>
+    <div class="card result-game" data-sport="${team.sport}">
+      <div class="field">
+        <label class="label" for="result-opponent">Opponent</label>
+        <input type="text" id="result-opponent" maxlength="80" autocomplete="off" value="${escapeHtml(resultDraft.opponent)}">
+      </div>
+      <div class="result-game__row">
+        <div class="field">
+          <label class="label" for="result-date">Date</label>
+          <input type="date" id="result-date" value="${escapeHtml(resultDraft.date)}">
+        </div>
+        <div class="chips" id="result-home-chips" role="group" aria-label="Home or away">
+          <button type="button" class="chip" data-home="1" aria-pressed="${resultDraft.isHome}">Home</button>
+          <button type="button" class="chip" data-home="0" aria-pressed="${!resultDraft.isHome}">Away</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="label" for="result-competition">Competition (optional)</label>
+        <input type="text" id="result-competition" maxlength="80" value="${escapeHtml(resultDraft.competition)}">
+      </div>
     </div>
 
     <p class="label" style="margin-top:16px;">Full time</p>
@@ -1154,7 +1177,7 @@ function renderResultScoreStep() {
         </div>
       </div>
       <div style="flex:1;text-align:center;">
-        <p class="label">${escapeHtml(fixture.opponent)}</p>
+        <p class="label" id="result-opponent-label">${escapeHtml(resultDraft.opponent || "Opponent")}</p>
         <div class="stepper stepper--lg" style="justify-content:center;margin-top:8px;">
           <button type="button" id="ga-minus">−</button>
           <output id="ga-output">${resultDraft.goalsAgainst}</output>
@@ -1201,6 +1224,24 @@ function renderResultScoreStep() {
   document.getElementById("gf-plus").addEventListener("click", () => { resultDraft.goalsFor += 1; document.getElementById("gf-output").textContent = resultDraft.goalsFor; if (autoTag()) syncTag(resultTagFromScore()); });
   document.getElementById("ga-minus").addEventListener("click", () => { resultDraft.goalsAgainst = Math.max(0, resultDraft.goalsAgainst - 1); document.getElementById("ga-output").textContent = resultDraft.goalsAgainst; if (autoTag()) syncTag(resultTagFromScore()); });
   document.getElementById("ga-plus").addEventListener("click", () => { resultDraft.goalsAgainst += 1; document.getElementById("ga-output").textContent = resultDraft.goalsAgainst; if (autoTag()) syncTag(resultTagFromScore()); });
+
+  // The game's details: kept on the draft as they're typed, saved with the result.
+  document.getElementById("result-opponent").addEventListener("input", (event) => {
+    resultDraft.opponent = event.target.value;
+    document.getElementById("result-opponent-label").textContent = event.target.value.trim() || "Opponent";
+  });
+  document.getElementById("result-date").addEventListener("change", (event) => {
+    if (event.target.value) resultDraft.date = event.target.value;
+  });
+  document.getElementById("result-competition").addEventListener("input", (event) => {
+    resultDraft.competition = event.target.value;
+  });
+  document.getElementById("result-home-chips").addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-home]");
+    if (!chip) return;
+    resultDraft.isHome = chip.dataset.home === "1";
+    document.querySelectorAll("#result-home-chips .chip").forEach(c => c.setAttribute("aria-pressed", String(c === chip)));
+  });
 
   document.getElementById("result-tag-chips").addEventListener("click", (event) => {
     const chip = event.target.closest(".chip");
@@ -1415,7 +1456,7 @@ function renderResultPublishStep() {
     <p class="label" style="margin-top:16px;">Confirmed DOTD</p>
     <div class="chips" id="dotd-winner-chips" style="margin-top:8px;"></div>
 
-    ${resultDraft.resultTag === "abandoned" ? `
+    ${getAppMode() === "team" ? "" : resultDraft.resultTag === "abandoned" ? `
     <p class="label" style="padding:14px 0;border-top:1px solid var(--line);margin-top:16px;text-transform:none;letter-spacing:0;">Abandoned games aren't added to personal records.</p>
     ` : `
     <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-top:1px solid var(--line);margin-top:16px;">
@@ -1527,7 +1568,11 @@ async function publishResult() {
       goals_against: resultDraft.goalsAgainst,
       result_tag: resultDraft.resultTag || resultTagFromScore(),
       venue: resultDraft.venue,
-      kit: resultDraft.kit
+      kit: resultDraft.kit,
+      opponent: (resultDraft.opponent || "").trim() || null,
+      date: resultDraft.date || fixture.date,
+      is_home: resultDraft.isHome,
+      competition: (resultDraft.competition || "").trim() || null
     })
     .eq("id", fixture.id);
 
@@ -1619,7 +1664,7 @@ async function publishResult() {
       if (!existingLink) {
         const { data: matchRow, error: matchError } = await supabaseClient
           .from("matches")
-          .insert({ user_id: userId, sport: "football", date: fixture.date, notes: null })
+          .insert({ user_id: userId, sport: "football", date: resultDraft.date || fixture.date, notes: null })
           .select()
           .single();
 
@@ -1630,7 +1675,7 @@ async function publishResult() {
             .from("football_details")
             .insert({
               match_id: matchRow.id,
-              opponent: fixture.opponent,
+              opponent: (resultDraft.opponent || "").trim() || fixture.opponent,
               goals_for: resultDraft.goalsFor,
               goals_against: resultDraft.goalsAgainst,
               goals: mine.goals || 0,

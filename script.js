@@ -565,14 +565,27 @@ function renderProfileScreen() {
   const tracked = userProfile ? userProfile.sports_tracked : [];
   const themePref = getThemePref();
   const sizePref = getTextSizePref();
+  const appMode = getAppMode();
+  const APP_MODE_OPTIONS = [
+    ["both", "Me and my teams", "Everything: your own activities and your teams."],
+    ["individual", "Just me", "Your own activities. Hides the Teams tab."],
+    ["team", "Just my teams", "Teams only. Hides your feed, insights and Log."]
+  ];
   matchList.innerHTML = `
   <div class="field">
   <label class="label" for="me-display-name">Display name</label>
   <input type="text" id="me-display-name" maxlength="40" autocomplete="name" value="${escapeHtml(userProfile?.display_name)}">
     </div>
     <div class="card">
-      <p class="label">Sports you track</p>
-      <div class="rail" id="me-sports" style="flex-wrap:wrap;margin-top:10px;">
+      <p class="label">Use The Clubhouse for</p>
+      <div class="rail" id="me-app-mode" style="flex-wrap:wrap;margin-top:10px;">
+        ${APP_MODE_OPTIONS.map(([id, label]) => `<button type="button" class="chip" data-app-mode="${id}" aria-pressed="${appMode === id}">${label}</button>`).join("")}
+      </div>
+      <p class="tiny" style="font:var(--t-body);color:var(--muted);margin:8px 0 0;">${APP_MODE_OPTIONS.find(o => o[0] === appMode)[2]}</p>
+    </div>
+    <div class="card">
+      <p class="label" ${appMode === "team" ? "hidden" : ""}>Sports you track</p>
+      <div class="rail" id="me-sports" style="flex-wrap:wrap;margin-top:10px;" ${appMode === "team" ? "hidden" : ""}>
         <button class="chip" data-sport-option="football" data-sport="football" aria-pressed="${tracked.includes("football")}">⚽ Football</button>
         <button class="chip" data-sport-option="cricket" data-sport="cricket" aria-pressed="${tracked.includes("cricket")}">🏏 Cricket</button>
         <button class="chip" data-sport-option="golf" data-sport="golf" aria-pressed="${tracked.includes("golf")}">⛳ Golf</button>
@@ -602,13 +615,20 @@ function renderProfileScreen() {
       <p class="label">Open the app on</p>
       <div class="rail" id="me-start" style="flex-wrap:wrap;margin-top:10px;">
         <button type="button" class="chip" data-start-option="last" aria-pressed="${getStartPlace() === "last"}">Where I left off</button>
-        <button type="button" class="chip" data-start-option="feed" aria-pressed="${getStartPlace() === "feed"}">My feed</button>
-        ${userTeams.length ? `<button type="button" class="chip" data-start-option="team" aria-pressed="${getStartPlace() === "team"}">${userTeams.length === 1 ? escapeHtml(userTeams[0].name) : "My team"}</button>` : ""}
+        ${appMode !== "team" ? `<button type="button" class="chip" data-start-option="feed" aria-pressed="${getStartPlace() === "feed"}">My feed</button>` : ""}
+        ${userTeams.length && appMode !== "individual" ? `<button type="button" class="chip" data-start-option="team" aria-pressed="${getStartPlace() === "team"}">${userTeams.length === 1 ? escapeHtml(userTeams[0].name) : "My team"}</button>` : ""}
       </div>
     </div>
     ${installCardHtml()}
-    ${peopleSummaryCardHtml()}
+    ${appMode !== "team" ? peopleSummaryCardHtml() : ""}
   `;
+
+  document.getElementById("me-app-mode").addEventListener("click", async (event) => {
+    const chip = event.target.closest("[data-app-mode]");
+    if (!chip || chip.getAttribute("aria-pressed") === "true") return;
+    await setAppMode(chip.dataset.appMode);
+    renderView(); // redraw Me for the new set of options
+  });
 
   // Saved per device, like the appearance settings.
   document.getElementById("me-start").addEventListener("click", (event) => {
@@ -1141,7 +1161,7 @@ function renderViewInner() {
   if (currentMode === "me") {
     if (meSubView === "people") { renderPeopleScreen(); return; }
     viewLabel.textContent = "Me";
-    viewTitle.textContent = "Your sports";
+    viewTitle.textContent = getAppMode() === "team" ? "Your settings" : "Your sports";
     renderProfileScreen();
     return;
 }
@@ -1167,9 +1187,51 @@ function renderViewInner() {
 }
 
 function setMode(mode) {
+  // A tab hidden by "Use The Clubhouse for" (an old link, a saved place)
+  // lands on the person's home tab instead.
+  if (!modeAllowed(mode)) mode = homeMode();
   setModeChrome(mode);
   return renderView();
 }
+
+// --- "Use The Clubhouse for": me, my teams, or both --------------------------
+//
+// Someone who only plays for a team doesn't need the personal feed, insights
+// or the Log button; someone who only logs their own sport doesn't need
+// Teams. Kept on the profile (profiles.app_mode) so it follows them, and
+// cached on the device so the tab bar is right before the profile loads.
+
+const APP_MODE_KEY = "appMode";
+function getAppMode() {
+  let m = userProfile?.app_mode;
+  if (!m) { try { m = localStorage.getItem(APP_MODE_KEY); } catch (_) { /* no storage: default */ } }
+  return m === "individual" || m === "team" ? m : "both";
+}
+function modeAllowed(mode, appMode = getAppMode()) {
+  if (appMode === "team") return mode === "teams" || mode === "me";
+  if (appMode === "individual") return mode !== "teams";
+  return true;
+}
+function homeMode() {
+  return getAppMode() === "team" ? "teams" : "feed";
+}
+function applyAppMode() {
+  const m = getAppMode();
+  document.documentElement.dataset.appMode = m;
+  document.querySelectorAll("#tab-bar [data-mode]").forEach(tab => { tab.hidden = !modeAllowed(tab.dataset.mode, m); });
+  addMatchBtn.hidden = m === "team";
+}
+async function setAppMode(m) {
+  try { localStorage.setItem(APP_MODE_KEY, m); } catch (_) { /* fine: the profile has it */ }
+  if (userProfile) userProfile.app_mode = m;
+  applyAppMode();
+  const userId = await ensureSignedIn();
+  if (!userId) return;
+  const { error } = await supabaseClient.from("profiles").update({ app_mode: m }).eq("id", userId);
+  // Most likely the column's migration hasn't been run: it still works on this device.
+  if (error) console.error("Failed to save app mode:", error);
+}
+applyAppMode();
 
 // The tab bar and feed controls for a tab, without drawing it.
 function setModeChrome(mode) {
@@ -1452,6 +1514,10 @@ async function showApp() {
 
 async function handleSignedIn(userId) {
   userProfile = await loadProfile(userId);
+  if (userProfile?.app_mode) {
+    try { localStorage.setItem(APP_MODE_KEY, userProfile.app_mode); } catch (_) { /* fine */ }
+  }
+  applyAppMode();
   if (!userProfile) {
     showOnboarding();
   } else if (!hasDisplayName(userProfile)) {
