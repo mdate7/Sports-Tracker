@@ -15,6 +15,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Football
 
+- [x] Opponent suggestions: teams played before as tap-to-fill chips on New fixture and Edit result (most played first, narrowed as you type; fills last time's competition).
 - [x] Edit a played game's opponent, date, home/away and competition from Edit result.
 - [x] Backfill from Jack's spreadsheet: official season totals for 23/24–25/26 (`team_season_records`, `player_season_totals`) shown instead of counting games, and his scorers/assists/MOTM/DOTD written into the games the app has.
 - [x] DOTD votes for anyone in the team's player list, not just the squad (`fixture_appearances.played = false` rows count for DOTD only), and a − on vote chips to take a mis-tapped vote off.

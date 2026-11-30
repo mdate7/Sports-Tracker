@@ -192,13 +192,61 @@ function wireTeamFixtureClicks() {
   });
 }
 
+// --- Opponent suggestions ------------------------------------------------------
+//
+// Teams we've played before, as tap-to-fill chips under an Opponent box, so
+// the same club is written the same way each time (which is what keeps the
+// head-to-head records together). Most-played first, then most recent;
+// narrowed as you type.
+const OPPONENT_SUGGESTIONS_SHOWN = 6;
+function opponentSuggestions(team, exceptFixtureId = null) {
+  const byKey = new Map();
+  [...(team.fixtures || [])]
+    .filter(f => f.id !== exceptFixtureId && (f.opponent || "").trim())
+    .sort((x, y) => (y.date || "").localeCompare(x.date || ""))
+    .forEach(f => {
+      const name = f.opponent.trim();
+      const key = name.toLowerCase();
+      const row = byKey.get(key);
+      // The newest spelling wins; its competition is the one to suggest.
+      if (row) row.count += 1;
+      else byKey.set(key, { name, count: 1, last: f.date || "", competition: f.competition || "" });
+    });
+  return [...byKey.values()].sort((x, y) => y.count - x.count || y.last.localeCompare(x.last));
+}
+
+// Draws the chips under `input` and keeps them in step with typing.
+// onPick(suggestion) runs after a chip fills the box.
+function wireOpponentSuggestions(input, chipsEl, team, { exceptFixtureId = null, onPick = () => {} } = {}) {
+  const all = opponentSuggestions(team, exceptFixtureId);
+  if (!all.length) { chipsEl.hidden = true; return; }
+  function paint() {
+    const q = input.value.trim().toLowerCase();
+    const shown = all
+      .filter(s => !q || (s.name.toLowerCase().includes(q) && s.name.toLowerCase() !== q))
+      .slice(0, OPPONENT_SUGGESTIONS_SHOWN);
+    chipsEl.hidden = !shown.length;
+    chipsEl.innerHTML = shown.map(s => `<button type="button" class="chip chip--sm" data-opponent-suggestion="${escapeHtml(s.name)}">${escapeHtml(s.name)}</button>`).join("");
+  }
+  input.addEventListener("input", paint);
+  chipsEl.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-opponent-suggestion]");
+    if (!chip) return;
+    input.value = chip.dataset.opponentSuggestion;
+    input.dispatchEvent(new Event("input", { bubbles: true })); // so listeners (and the draft) see it
+    onPick(all.find(s => s.name === chip.dataset.opponentSuggestion));
+  });
+  paint();
+}
+
 function renderAddFixtureForm(team) {
   matchList.innerHTML = `
     <div class="card" data-sport="${team.sport}">
       <div class="field">
         <label class="label" for="fixture-opponent">Opponent</label>
-        <input type="text" id="fixture-opponent">
+        <input type="text" id="fixture-opponent" autocomplete="off">
       </div>
+      <div class="chips opponent-suggestions" id="fixture-opponent-suggestions" aria-label="Teams played before"></div>
       <div class="field">
         <label class="label" for="fixture-date">Date</label>
         <input type="date" id="fixture-date" value="${todayISODate()}">
@@ -219,6 +267,14 @@ function renderAddFixtureForm(team) {
   `;
 
   document.getElementById("fixture-cancel-btn").addEventListener("click", () => renderTeamDetail());
+
+  // Picking a known opponent also fills in last time's competition, if blank.
+  wireOpponentSuggestions(document.getElementById("fixture-opponent"), document.getElementById("fixture-opponent-suggestions"), team, {
+    onPick: (s) => {
+      const comp = document.getElementById("fixture-competition");
+      if (s?.competition && !comp.value.trim()) comp.value = s.competition;
+    }
+  });
 
   document.getElementById("fixture-venue-chips").addEventListener("click", (event) => {
     const chip = event.target.closest(".chip");
@@ -1149,6 +1205,7 @@ function renderResultScoreStep() {
       <div class="field">
         <label class="label" for="result-opponent">Opponent</label>
         <input type="text" id="result-opponent" maxlength="80" autocomplete="off" value="${escapeHtml(resultDraft.opponent)}">
+        <div class="chips opponent-suggestions" id="result-opponent-suggestions" aria-label="Teams played before"></div>
       </div>
       <div class="result-game__row">
         <div class="field">
@@ -1229,6 +1286,15 @@ function renderResultScoreStep() {
   document.getElementById("result-opponent").addEventListener("input", (event) => {
     resultDraft.opponent = event.target.value;
     document.getElementById("result-opponent-label").textContent = event.target.value.trim() || "Opponent";
+  });
+  wireOpponentSuggestions(document.getElementById("result-opponent"), document.getElementById("result-opponent-suggestions"), team, {
+    exceptFixtureId: fixture.id,
+    onPick: (s) => {
+      if (s?.competition && !(resultDraft.competition || "").trim()) {
+        resultDraft.competition = s.competition;
+        document.getElementById("result-competition").value = s.competition;
+      }
+    }
   });
   document.getElementById("result-date").addEventListener("change", (event) => {
     if (event.target.value) resultDraft.date = event.target.value;
