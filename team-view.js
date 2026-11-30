@@ -48,13 +48,15 @@ async function selectWhereIn(table, columns, key, ids) {
 // played, loaded once per visit. Season switching then needs no new requests.
 async function loadTeamEvents(team) {
   const ids = team.fixtures.filter(fixtureIsPlayed).map(f => f.id);
-  const [playersRes, appsRes, goalsRes, sheetsRes] = await Promise.all([
+  const [playersRes, appsRes, goalsRes, sheetsRes, recordsRes, totalsRes] = await Promise.all([
     supabaseClient.from("players").select("id, display_name, user_id").eq("team_id", team.id),
     // "*" rather than a column list, so a column added by a migration that
     // hasn't been run yet can't stop the whole team view loading.
     selectWhereIn("fixture_appearances", "*", "fixture_id", ids),
     selectWhereIn("fixture_goals", "fixture_id, position, scorer_player_id, assist_player_id, own_goal", "fixture_id", ids),
-    selectWhereIn("team_sheets", "id, fixture_id, formation", "fixture_id", ids)
+    selectWhereIn("team_sheets", "id, fixture_id, formation", "fixture_id", ids),
+    supabaseClient.from("team_season_records").select("*").eq("team_id", team.id),
+    supabaseClient.from("player_season_totals").select("*").eq("team_id", team.id)
   ]);
   if (playersRes.error || appsRes.error) {
     console.error("Failed to load team events:", playersRes.error || appsRes.error);
@@ -91,6 +93,16 @@ async function loadTeamEvents(team) {
     sheets.forEach(s => lineups.set(s.fixture_id, bySheet.get(s.id)));
   }
 
+  // Official season totals (the club's records) for seasons the app doesn't
+  // fully have. Missing tables (migration not run) just mean none.
+  if (recordsRes.error || totalsRes.error) console.error("Failed to load season totals:", recordsRes.error || totalsRes.error);
+  const officialRecords = new Map((recordsRes.error ? [] : recordsRes.data || []).map(r => [r.season_start, r]));
+  const officialPlayers = new Map();
+  (totalsRes.error ? [] : totalsRes.data || []).forEach(t => {
+    if (!officialPlayers.has(t.season_start)) officialPlayers.set(t.season_start, new Map());
+    officialPlayers.get(t.season_start).set(t.player_id, t);
+  });
+
   // played === false rows are DOTD votes for someone who wasn't in the
   // squad: they count for DOTD only, so they're kept apart from `apps`.
   const allApps = appsRes.data || [];
@@ -105,8 +117,49 @@ async function loadTeamEvents(team) {
     offSquad,
     offSquadByFixture: group(offSquad, "fixture_id"),
     goals,
-    goalsByFixture: group(goals, "fixture_id")
+    goalsByFixture: group(goals, "fixture_id"),
+    officialRecords,
+    officialPlayers,
+    teamId: team.id
   };
+}
+
+// --- Official season totals -----------------------------------------------------
+//
+// For seasons with a team_season_records row (filled from the club's own
+// spreadsheet), the team's record and each player's apps, goals, assists,
+// MOTM and DOTD come from there, not from adding up the games in the app,
+// which for those seasons doesn't have every game or every squad. Clean
+// sheets, cards, form, partnerships and match reports still use the games.
+
+function tvIsOfficial(year) {
+  return !!teamEvents?.officialRecords?.has(year);
+}
+// The official seasons the chosen period covers.
+function tvPeriodOfficialYears() {
+  const years = [...(teamEvents?.officialRecords?.keys() || [])];
+  return teamViewSeason === "all" ? years : years.filter(y => y === teamViewSeason);
+}
+// W-D-L for the period: games for normal seasons, the club's record for
+// official ones. Clean sheets always come from the games we have.
+function tvRecordFor(fixtures) {
+  const rec = teamRecord(fixtures.filter(f => !tvIsOfficial(seasonStartYear(f.date))));
+  rec.cleanSheets = teamRecord(fixtures).cleanSheets;
+  tvPeriodOfficialYears().forEach(y => {
+    const r = teamEvents.officialRecords.get(y);
+    rec.p += r.played; rec.w += r.won; rec.d += r.drawn; rec.l += r.lost;
+    rec.gf += r.goals_for; rec.ga += r.goals_against;
+  });
+  return rec;
+}
+// "The app has 15 of the 20 games": shown wherever official totals are in play.
+function tvOfficialNoteHtml(team) {
+  const years = tvPeriodOfficialYears();
+  if (!years.length) return "";
+  const have = team.fixtures.filter(f => fixtureCounts(f) && years.includes(seasonStartYear(f.date))).length;
+  const total = years.reduce((t, y) => t + teamEvents.officialRecords.get(y).played, 0);
+  const which = years.length === 1 ? seasonLabel(years[0]) : `${seasonLabel(Math.min(...years))}–${seasonLabel(Math.max(...years)).slice(-2)}`;
+  return `<p class="insight-note official-note">Totals for ${which} are from the club's records. The app has ${have} of those ${total} games, so match-by-match details are incomplete.</p>`;
 }
 
 // --- Small helpers -----------------------------------------------------------------
@@ -194,17 +247,30 @@ function tvPlayerStatsFor(fixtures) {
     if (!byPlayer.has(pid)) byPlayer.set(pid, { id: pid, name: tvPlayerName(pid), apps: 0, goals: 0, assists: 0, motm: 0, dotd: 0, cleanSheets: 0, cards: 0 });
     return byPlayer.get(pid);
   };
+  // Games in official seasons only add cards; the rest comes from the club's totals.
+  const official = new Set(fixtures.filter(f => ids.has(f.id) && tvIsOfficial(seasonStartYear(f.date))).map(f => f.id));
   (teamEvents?.apps || []).filter(a => ids.has(a.fixture_id)).forEach(a => {
+    const cards = (a.yellow_cards || 0) + (a.red_card ? 1 : 0);
+    if (official.has(a.fixture_id)) {
+      if (cards) rowFor(a.player_id).cards += cards;
+      return;
+    }
     const row = rowFor(a.player_id);
+    row.cards += cards;
     row.apps += 1;
     row.goals += a.goals || 0;
     row.assists += a.assists || 0;
     row.motm += a.is_motm ? 1 : 0;
     row.dotd += a.is_dotd ? 1 : 0;
-    row.cards += (a.yellow_cards || 0) + (a.red_card ? 1 : 0);
   });
   // DOTDs won by people who weren't playing.
-  (teamEvents?.offSquad || []).filter(a => ids.has(a.fixture_id) && a.is_dotd).forEach(a => { rowFor(a.player_id).dotd += 1; });
+  (teamEvents?.offSquad || []).filter(a => ids.has(a.fixture_id) && !official.has(a.fixture_id) && a.is_dotd).forEach(a => { rowFor(a.player_id).dotd += 1; });
+  tvPeriodOfficialYears().forEach(y => {
+    (teamEvents.officialPlayers.get(y) || new Map()).forEach((t, pid) => {
+      const row = rowFor(pid);
+      row.apps += t.apps; row.goals += t.goals; row.assists += t.assists; row.motm += t.motm; row.dotd += t.dotd;
+    });
+  });
   tvCleanSheetsFor(fixtures).forEach(({ playerId }) => { rowFor(playerId).cleanSheets += 1; });
   return [...byPlayer.values()];
 }
@@ -379,7 +445,8 @@ function tvUseTeam(team) {
 
 function teamSeasons(team) {
   const today = todayISODate();
-  return [...new Set(team.fixtures.filter(f => f.date < today).map(f => seasonStartYear(f.date)))].sort((x, y) => y - x);
+  const official = teamEvents?.teamId === team.id ? [...teamEvents.officialRecords.keys()] : [];
+  return [...new Set(team.fixtures.filter(f => f.date < today).map(f => seasonStartYear(f.date)).concat(official))].sort((x, y) => y - x);
 }
 
 // Draws the whole view from what's already loaded (no requests), so tabs,
@@ -394,7 +461,7 @@ function paintTeamView() {
 
   const seasons = teamSeasons(team);
   const fixtures = tvPeriodFixtures(team);
-  const rec = teamRecord(fixtures);
+  const rec = teamEvents ? tvRecordFor(fixtures) : teamRecord(fixtures);
   const activeTab = teamPage?.kind === "match" ? "results" : teamPage?.kind === "player" ? "squad" : teamTab;
 
   const seasonPicker = seasons.length ? `
@@ -466,7 +533,7 @@ function tvOverviewHtml(team, fixtures) {
   const next = upcoming[0];
   const played = fixtures.filter(fixtureCounts);
   const last = fixtures.find(fixtureIsPlayed);
-  const rec = teamRecord(played);
+  const rec = tvRecordFor(played);
   const runs = teamRuns([...played].reverse());
   const form = played.slice(0, 5).reverse();
 
@@ -522,6 +589,7 @@ function tvOverviewHtml(team, fixtures) {
         <div><span class="stat-value num">${rec.gf}–${rec.ga}</span><p class="label">Goals</p></div>
         <div><span class="delta num ${rec.gf - rec.ga < 0 ? "delta--neg" : ""}">${rec.gf - rec.ga > 0 ? "+" : ""}${rec.gf - rec.ga}</span><p class="label">GD</p></div>
       </div>
+      ${tvOfficialNoteHtml(team)}
     </div>` : "";
 
   const stats = tvPlayerStatsFor(fixtures);
@@ -762,6 +830,7 @@ function tvPlayerPageHtml(team, playerId) {
   const blank = () => ({ apps: 0, goals: 0, assists: 0, motm: 0, dotd: 0, cs: 0 });
   myApps.forEach(({ a, f }) => {
     const y = seasonStartYear(f.date);
+    if (tvIsOfficial(y)) return; // the club's totals below
     const row = seasons.get(y) || blank();
     row.apps += 1; row.goals += a.goals || 0; row.assists += a.assists || 0;
     row.motm += a.is_motm ? 1 : 0; row.dotd += a.is_dotd ? 1 : 0;
@@ -771,8 +840,14 @@ function tvPlayerPageHtml(team, playerId) {
     const f = byId.get(a.fixture_id);
     if (!f || !fixtureCounts(f)) return;
     const y = seasonStartYear(f.date);
+    if (tvIsOfficial(y)) return;
     if (!seasons.has(y)) seasons.set(y, blank());
     seasons.get(y).dotd += 1;
+  });
+  (teamEvents.officialPlayers || new Map()).forEach((rows, y) => {
+    const t = rows.get(playerId);
+    if (!t) return;
+    seasons.set(y, { apps: t.apps, goals: t.goals, assists: t.assists, motm: t.motm, dotd: t.dotd, cs: 0 });
   });
   tvCleanSheetsFor(team.fixtures).filter(c => c.playerId === playerId).forEach(({ fixture }) => {
     const y = seasonStartYear(fixture.date);
@@ -1013,6 +1088,7 @@ function tvStatsHtml(team, fixtures) {
   if (!played.length) return `${league}<div class="card"><p class="empty-state" style="padding:8px;">No results in ${tvPeriodLabel()} yet.</p></div>`;
 
   const { cleanSheets } = teamRecord(played);
+  const officialNote = tvOfficialNoteHtml(team);
   const home = teamRecord(played.filter(f => f.is_home));
   const away = teamRecord(played.filter(f => !f.is_home));
   const runs = teamRuns([...played].reverse());
@@ -1049,6 +1125,7 @@ function tvStatsHtml(team, fixtures) {
     ${stats.length ? `
       <p class="label section-label">Players</p>
       <div class="card">
+        ${officialNote}
         <div class="table-scroll">
           <table class="season-table season-table--wide">
             <thead><tr><th>Player</th><th>Apps</th><th>G</th><th>A</th><th>MOTM</th><th>DOTD</th><th><abbr title="Clean sheets">CS</abbr></th></tr></thead>

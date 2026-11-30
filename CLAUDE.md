@@ -35,7 +35,7 @@ A personal multi-sport tracker (football, golf, gym, cricket, plus teams), live 
 
 ## Data model (tables the client touches)
 
-`profiles`, `matches` (one row per personal activity), `football_details` / `golf_details` / `gym_details` (one detail row per match), `golf_holes`, `gym_sets`, `courses`, `teams`, `team_members`, `fixtures`, `team_sheets`, `team_sheet_selections`, `players`, `fixture_appearances`, `follows` (follower_id → followee_id), `likes` (user_id, match_id; visible to anyone who can see the activity).
+`profiles`, `matches` (one row per personal activity), `football_details` / `golf_details` / `gym_details` (one detail row per match), `golf_holes`, `gym_sets`, `courses`, `teams`, `team_members`, `fixtures`, `team_sheets`, `team_sheet_selections`, `players`, `fixture_appearances`, `follows` (follower_id → followee_id), `likes` (user_id, match_id; visible to anyone who can see the activity), `team_season_records` / `player_season_totals` (the club's official season totals; when a season has a record row, the team view shows these instead of adding up that season's games).
 
 Most of these were created in the Supabase Dashboard before migrations were used, so the SQL for them isn't in the repo. Don't infer a table's columns or RLS policies from `supabase/migrations/`. Read how the code uses the table, or ask Mihir to run `supabase db pull` so the schema can be committed.
 

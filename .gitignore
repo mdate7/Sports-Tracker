@@ -1,3 +1,6 @@
 # Output of one-off scripts (chat extracts, generated SQL): reviewed locally, not committed
 supabase/scripts/out/
 __pycache__/
+
+# Club spreadsheets have contact details: never commit them
+*.xlsx

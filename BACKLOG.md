@@ -15,6 +15,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Football
 
+- [x] Backfill from Jack's spreadsheet: official season totals for 23/24–25/26 (`team_season_records`, `player_season_totals`) shown instead of counting games, and his scorers/assists/MOTM/DOTD written into the games the app has.
 - [x] DOTD votes for anyone in the team's player list, not just the squad (`fixture_appearances.played = false` rows count for DOTD only), and a − on vote chips to take a mis-tapped vote off.
 - [x] Positions for subs: on the team sheet, picked players not on the pitch get GK/DEF/MID/FWD (`team_sheet_selections.sub_role`); subs given GK or DEF who played get clean sheets, and the match report lists the bench under the pitch.
 - [x] Team search: "Join a team" lets you find a team by name and join it straight away (invite codes still work).
