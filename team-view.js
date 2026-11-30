@@ -230,6 +230,64 @@ function tvCleanSheetsFor(fixtures) {
   return out;
 }
 
+// Where a player has played, from saved line-ups: their slot's label in
+// the formation when they started (CB, LW…), or their sub position (DEF…)
+// when they came off the bench. Same "did they play" rule as clean sheets:
+// a starter counts unless the result lists who played and they're not in
+// it; a sub only counts if the result lists them.
+const TV_POSITION_ORDER = ["GK", "LWB", "LB", "CB", "RB", "RWB", "DM", "LM", "CM", "RM", "AM", "LW", "RW", "ST"];
+function tvPositionsFor(fixtures, playerId) {
+  const counts = new Map(); // key → { label, sub, n }
+  const add = (label, sub) => {
+    const key = (sub ? "sub:" : "") + label;
+    const row = counts.get(key) || { label, sub, n: 0 };
+    row.n += 1;
+    counts.set(key, row);
+  };
+  fixtures.filter(fixtureCounts).forEach(f => {
+    const lineup = teamEvents?.lineups?.get(f.id);
+    if (!lineup) return;
+    const played = new Set((teamEvents.appsByFixture.get(f.id) || []).map(a => a.player_id));
+    const slot = lineup.slots.indexOf(playerId);
+    const positions = FORMATIONS[lineup.formation];
+    if (slot !== -1 && positions) {
+      if (!played.size || played.has(playerId)) add(positions[slot][0], false);
+      return;
+    }
+    const sub = (lineup.subs || []).find(sb => sb.playerId === playerId);
+    if (sub && played.has(playerId)) add(SUB_ROLES.find(r => r.id === sub.role)?.label || "No position", true);
+  });
+  const rank = (r) => (r.sub ? 100 : 0) + (TV_POSITION_ORDER.indexOf(r.label) + 1 || 50);
+  return [...counts.values()].sort((a, b) => b.n - a.n || rank(a) - rank(b));
+}
+
+// "Usually plays CB" (or "CB and LB" when two are close), from starts only.
+function tvUsualPositionText(rows) {
+  const starts = rows.filter(r => !r.sub);
+  if (!starts.length) return "";
+  const [first, second] = starts;
+  const close = second && second.n >= first.n * 0.6;
+  return `Usually plays ${first.label}${close ? ` or ${second.label}` : ""}`;
+}
+
+function tvPositionsHtml(rows) {
+  if (!rows.length) return "";
+  const max = Math.max(...rows.map(r => r.n));
+  const games = rows.reduce((t, r) => t + r.n, 0);
+  return `
+    <div class="card">
+      <div class="ranked" style="margin-top:0;">
+        ${rows.map(r => `
+          <div class="ranked__row">
+            <span class="ranked__name">${r.sub ? `Sub · ${escapeHtml(r.label)}` : escapeHtml(r.label)}</span>
+            <span class="ranked__track"><span class="ranked__bar" style="width:${Math.max((r.n / max) * 100, 3)}%;background:var(--chart-football);${r.sub ? "opacity:.55;" : ""}"></span></span>
+            <span class="ranked__value num">${r.n}</span>
+          </div>`).join("")}
+      </div>
+      <p class="insight-note" style="margin-top:8px;">From ${games} game${games === 1 ? "" : "s"} with a saved line-up. Subs count when they're listed as having played.</p>
+    </div>`;
+}
+
 // Assister → scorer pairs across the given games.
 function tvPartnershipsFor(fixtures, playerId = null) {
   const ids = new Set(fixtures.filter(fixtureCounts).map(f => f.id));
@@ -708,6 +766,9 @@ function tvPlayerPageHtml(team, playerId) {
     .map(([y, r]) => [seasonLabel(y), r]).concat(seasons.size > 1 ? [["All time", total]] : [])
     .map(([label, r]) => `<tr><td>${label}</td><td class="num">${r.apps}</td><td class="num">${r.goals || ""}</td><td class="num">${r.assists || ""}</td><td class="num">${r.motm || ""}</td><td class="num">${r.dotd || ""}</td><td class="num">${r.cs || ""}</td></tr>`).join("");
   const firstSeason = seasons.size ? seasonLabel(Math.min(...seasons.keys())) : null;
+  // All time under the name; the chosen season (or all time) in the card.
+  const usual = tvUsualPositionText(tvPositionsFor(team.fixtures, playerId));
+  const positionsCard = tvPositionsHtml(tvPositionsFor(fixtures, playerId));
 
   return `
     <button type="button" class="team-link" data-team-nav="back">← Back</button>
@@ -716,6 +777,7 @@ function tvPlayerPageHtml(team, playerId) {
       <div style="min-width:0;">
         <h3 class="player-id__name">${escapeHtml(name)}</h3>
         <p class="team-muted">${total.apps} app${total.apps === 1 ? "" : "s"}${firstSeason ? ` since ${firstSeason}` : ""}</p>
+        ${usual ? `<p class="team-muted player-id__usual">${usual}</p>` : ""}
       </div>
     </div>
     <p class="label section-label">${tvPeriodLabel()}</p>
@@ -723,6 +785,7 @@ function tvPlayerPageHtml(team, playerId) {
       ${[["Apps", mine.apps], ["Goals", mine.goals], ["Assists", mine.assists], ["MOTM", mine.motm], ["DOTD", mine.dotd], ["Clean sheets", mine.cleanSheets]].map(([l, n]) => `
         <div class="card team-leader"><span class="label">${l}</span><span class="team-leader__n num">${n}</span></div>`).join("")}
     </div>
+    ${positionsCard ? `<p class="label section-label">Positions · ${tvPeriodLabel()}</p>${positionsCard}` : ""}
     ${lastFive ? `<p class="label section-label">Last five games</p><div class="card" style="padding-top:4px;padding-bottom:4px;">${lastFive}</div>` : ""}
     ${partners ? `<p class="label section-label">Partnerships · ${tvPeriodLabel()}</p><div class="card"><ul class="partner-list">${partners}</ul></div>` : ""}
     ${seasonRows ? `
