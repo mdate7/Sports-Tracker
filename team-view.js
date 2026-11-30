@@ -50,7 +50,9 @@ async function loadTeamEvents(team) {
   const ids = team.fixtures.filter(fixtureIsPlayed).map(f => f.id);
   const [playersRes, appsRes, goalsRes, sheetsRes] = await Promise.all([
     supabaseClient.from("players").select("id, display_name, user_id").eq("team_id", team.id),
-    selectWhereIn("fixture_appearances", "fixture_id, player_id, goals, assists, is_motm, is_dotd, motm_votes, dotd_votes, yellow_cards, red_card", "fixture_id", ids),
+    // "*" rather than a column list, so a column added by a migration that
+    // hasn't been run yet can't stop the whole team view loading.
+    selectWhereIn("fixture_appearances", "*", "fixture_id", ids),
     selectWhereIn("fixture_goals", "fixture_id, position, scorer_player_id, assist_player_id, own_goal", "fixture_id", ids),
     selectWhereIn("team_sheets", "id, fixture_id, formation", "fixture_id", ids)
   ]);
@@ -89,12 +91,19 @@ async function loadTeamEvents(team) {
     sheets.forEach(s => lineups.set(s.fixture_id, bySheet.get(s.id)));
   }
 
+  // played === false rows are DOTD votes for someone who wasn't in the
+  // squad: they count for DOTD only, so they're kept apart from `apps`.
+  const allApps = appsRes.data || [];
+  const apps = allApps.filter(a => a.played !== false);
+  const offSquad = allApps.filter(a => a.played === false);
   return {
     lineups,
     names,
-    apps: appsRes.data || [],
-    appsByFixture: group(appsRes.data || [], "fixture_id"),
-    appsByPlayer: group(appsRes.data || [], "player_id"),
+    apps,
+    appsByFixture: group(apps, "fixture_id"),
+    appsByPlayer: group(apps, "player_id"),
+    offSquad,
+    offSquadByFixture: group(offSquad, "fixture_id"),
     goals,
     goalsByFixture: group(goals, "fixture_id")
   };
@@ -194,6 +203,8 @@ function tvPlayerStatsFor(fixtures) {
     row.dotd += a.is_dotd ? 1 : 0;
     row.cards += (a.yellow_cards || 0) + (a.red_card ? 1 : 0);
   });
+  // DOTDs won by people who weren't playing.
+  (teamEvents?.offSquad || []).filter(a => ids.has(a.fixture_id) && a.is_dotd).forEach(a => { rowFor(a.player_id).dotd += 1; });
   tvCleanSheetsFor(fixtures).forEach(({ playerId }) => { rowFor(playerId).cleanSheets += 1; });
   return [...byPlayer.values()];
 }
@@ -545,12 +556,15 @@ function tvMatchReportHtml(team, fixtureId) {
       : `<li class="report-goal"><span class="team-muted">${f.goals_for ? "No scorers recorded." : "No goals for us."}</span></li>`;
 
   const award = (flag, votes, title) => {
-    const a = apps.find(x => x[flag]);
+    // DOTD can go to someone who wasn't playing.
+    const offSquad = flag === "is_dotd" ? teamEvents.offSquadByFixture?.get(f.id) || [] : [];
+    const a = apps.find(x => x[flag]) || offSquad.find(x => x[flag]);
+    const notes = [a?.[votes] ? `${a[votes]} vote${a[votes] === 1 ? "" : "s"}` : "", a?.played === false ? "not playing" : ""].filter(Boolean).join(" · ");
     return a ? `
       <button type="button" class="card team-award" data-player-page="${a.player_id}">
         <span class="label">${title}</span>
         <span class="team-award__who">${escapeHtml(tvPlayerName(a.player_id))}</span>
-        ${a[votes] ? `<span class="team-muted">${a[votes]} vote${a[votes] === 1 ? "" : "s"}</span>` : ""}
+        ${notes ? `<span class="team-muted">${notes}</span>` : ""}
       </button>` : "";
   };
   const awards = award("is_motm", "motm_votes", "Man of the match") + award("is_dotd", "dotd_votes", "DOTD");
@@ -694,6 +708,13 @@ function tvPlayerPageHtml(team, playerId) {
     row.apps += 1; row.goals += a.goals || 0; row.assists += a.assists || 0;
     row.motm += a.is_motm ? 1 : 0; row.dotd += a.is_dotd ? 1 : 0;
     seasons.set(y, row);
+  });
+  (teamEvents.offSquad || []).filter(a => a.player_id === playerId && a.is_dotd).forEach(a => {
+    const f = byId.get(a.fixture_id);
+    if (!f || !fixtureCounts(f)) return;
+    const y = seasonStartYear(f.date);
+    if (!seasons.has(y)) seasons.set(y, blank());
+    seasons.get(y).dotd += 1;
   });
   tvCleanSheetsFor(team.fixtures).filter(c => c.playerId === playerId).forEach(({ fixture }) => {
     const y = seasonStartYear(fixture.date);

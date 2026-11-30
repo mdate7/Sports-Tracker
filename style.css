@@ -486,6 +486,16 @@ div.team-leader { cursor: default; }
 .bench-row__roles { flex-wrap: nowrap; gap: 4px; }
 .bench-row__roles .chip { min-width: 2.75rem; justify-content: center; font-family: var(--font-data); }
 .pitch-subs { margin-top: var(--s-2); }
+/* Result votes: a name chip (tap to add a vote) with a − beside it once it
+   has votes, so a mis-tap can be undone. */
+.vote-chip { display: inline-flex; gap: 2px; }
+.vote-chip .chip:first-child:not(:only-child) { border-top-right-radius: var(--r-badge); border-bottom-right-radius: var(--r-badge); }
+.vote-chip__minus { border-top-left-radius: var(--r-badge); border-bottom-left-radius: var(--r-badge); min-width: 2.5rem; justify-content: center; font-weight: 700; }
+.vote-chip__note { color: var(--muted); font-size: 0.8em; }
+.vote-others { margin-top: var(--s-2); }
+.vote-others summary { cursor: pointer; list-style: none; display: inline-block; padding: 6px 0; }
+.vote-others summary::-webkit-details-marker { display: none; }
+.vote-others__search { margin-top: var(--s-2); }
 /* Team search on the Join screen */
 .team-search-results { list-style: none; margin: var(--s-2) 0 0; padding: 0; }
 .team-search-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: 10px 0; border-top: 1px solid var(--line); }
