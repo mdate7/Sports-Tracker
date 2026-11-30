@@ -15,7 +15,6 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Football
 
-- [x] League table screenshot: upload one on Stats beside the Full-Time link. It shows when it was uploaded (on the card and stamped on the image) and says to check Full-Time for the latest.
 - [x] Positions for subs: on the team sheet, picked players not on the pitch get GK/DEF/MID/FWD (`team_sheet_selections.sub_role`); subs given GK or DEF who played get clean sheets, and the match report lists the bench under the pitch.
 - [x] Team search: "Join a team" lets you find a team by name and join it straight away (invite codes still work).
 - [x] DOTD and clean sheets per player: both in the Stats tab's player table and on player pages (tiles and by-season). Clean sheets go to the keeper and back line (by the formation's first number) in games we didn't concede that have a saved line-up, and only to those who played when the result lists the squad.
@@ -32,6 +31,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [ ] Backdate partnerships for older games from the WhatsApp chat: `supabase/scripts/backfill_goal_partnerships.py` is ready (reads the chat through `parse-team-chat`, keeps only games that reconcile with saved totals, writes SQL to review). Run it, review, then run the SQL.
 - [ ] Comms
 - [ ] Fill in opponents for the first-season backfilled games, if anyone remembers them.
+- [x] League table screenshot: upload one on Stats beside the Full-Time link. It shows when it was uploaded (on the card and stamped on the image) and says to check Full-Time for the latest.
 
 ## Golf
 
