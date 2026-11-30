@@ -159,7 +159,10 @@ function tvOfficialNoteHtml(team) {
   const have = team.fixtures.filter(f => fixtureCounts(f) && years.includes(seasonStartYear(f.date))).length;
   const total = years.reduce((t, y) => t + teamEvents.officialRecords.get(y).played, 0);
   const which = years.length === 1 ? seasonLabel(years[0]) : `${seasonLabel(Math.min(...years))}–${seasonLabel(Math.max(...years)).slice(-2)}`;
-  return `<p class="insight-note official-note">Totals for ${which} are from the club's records. The app has ${have} of those ${total} games, so match-by-match details are incomplete.</p>`;
+  // A season can have extra games the club doesn't count (friendlies), so
+  // only mention the gap when the app has fewer.
+  const gap = have < total ? ` The app has ${have} of those ${total} games, so match-by-match details are incomplete.` : "";
+  return `<p class="insight-note official-note">Totals for ${which} are from the club's records.${gap}</p>`;
 }
 
 // --- Small helpers -----------------------------------------------------------------
