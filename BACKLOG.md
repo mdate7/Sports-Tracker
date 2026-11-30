@@ -32,6 +32,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [ ] Backdate partnerships for older games from the WhatsApp chat: `supabase/scripts/backfill_goal_partnerships.py` is ready (reads the chat through `parse-team-chat`, keeps only games that reconcile with saved totals, writes SQL to review). Run it, review, then run the SQL.
 - [ ] Comms
 - [ ] Fill in opponents for the first-season backfilled games, if anyone remembers them.
+- [x] League table screenshot: upload one on Stats beside the Full-Time link. It shows when it was uploaded (on the card and stamped on the image) and says to check Full-Time for the latest.
 
 ## Golf
 

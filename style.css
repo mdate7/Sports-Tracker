@@ -449,6 +449,17 @@ div.team-leader { cursor: default; }
 .league-link > span:first-child { display: flex; flex-direction: column; gap: 4px; }
 .league-link__title { font: var(--t-value); }
 .league-link__arrow { font: 700 1.25rem var(--font-ui); color: var(--muted); }
+/* League table screenshot: always says how old it is, above the image. */
+.league-shot { display: flex; flex-direction: column; gap: var(--s-2); }
+.league-shot--empty { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.league-shot--empty .btn { width: auto; }
+.league-shot__stamp { padding: var(--s-2) var(--s-3); border-radius: var(--r-field); background: color-mix(in oklab, var(--sport) 14%, transparent); border: 1px solid color-mix(in oklab, var(--sport) 40%, transparent); }
+.league-shot__when { margin: 0; font: var(--t-value); color: var(--text); }
+.league-shot__warn { margin: 2px 0 0; color: var(--muted); }
+.league-shot__warn a { color: var(--text); font-weight: 600; }
+.league-shot__img-link { display: block; }
+.league-shot__img { display: block; width: 100%; height: auto; border-radius: var(--r-field); border: 1px solid var(--line); }
+.league-shot__actions { display: flex; gap: var(--s-3); justify-content: flex-end; }
 
 
 /* ===== Team sheet formation: chips, a pitch, then who's left to place ===== */

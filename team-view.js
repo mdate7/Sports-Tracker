@@ -765,18 +765,182 @@ function tvPlayerPageHtml(team, playerId) {
 // Full-Time refuses requests from servers (403), so rather than copying the
 // table into the app, link to it. Opens Full-Time in the browser, where it
 // works as normal.
+// The Full-Time link, or null if the team has no (valid) one.
+function tvLeagueUrl(team) {
+  try {
+    const url = new URL(team.league_table_url);
+    return url.protocol === "https:" && url.hostname === "fulltime.thefa.com" ? url.toString() : null;
+  } catch (_) { return null; }
+}
+
 function tvLeagueHtml(team) {
-  let url;
-  try { url = new URL(team.league_table_url); } catch (_) { return ""; }
-  if (url.protocol !== "https:" || url.hostname !== "fulltime.thefa.com") return "";
+  const url = tvLeagueUrl(team);
   return `
-    <a class="card league-link" href="${escapeHtml(url.toString())}" target="_blank" rel="noopener">
+    ${url ? `
+    <a class="card league-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">
       <span>
         <span class="label">League table</span>
         <span class="league-link__title">See the table on FA Full-Time</span>
       </span>
       <span class="league-link__arrow" aria-hidden="true">↗</span>
-    </a>`;
+    </a>` : ""}
+    <div data-league-shot-slot>${tvLeagueShotHtml(team)}</div>`;
+}
+
+// --- League table screenshot ----------------------------------------------------
+//
+// A screenshot of the table someone in the team uploaded, for a quick look
+// without leaving the app. It goes stale, so it always says when it was
+// uploaded (on the card, and stamped onto the image itself) and points at
+// Full-Time for the latest. Stored in the private "league-tables" bucket at
+// <team_id>/<upload time in ms>.jpg; the time in the name is the "uploaded".
+
+const LEAGUE_SHOT_BUCKET = "league-tables";
+let tvLeagueShot = null; // { teamId, loading } | { teamId, path, at, url } | { teamId, none: true } | { teamId, error: true }
+
+function tvShotWhen(at) {
+  return new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function tvLeagueShotHtml(team) {
+  const shot = tvLeagueShot?.teamId === team.id ? tvLeagueShot : null;
+  if (!shot) { tvLoadLeagueShot(team.id); return ""; }
+  if (shot.loading || shot.error) return "";
+  const input = `<input type="file" id="league-shot-input" accept="image/*" hidden>`;
+  if (shot.none) {
+    return `
+      <div class="card league-shot league-shot--empty">
+        <p class="team-muted" style="margin:0;">Add a screenshot of the table so it's here at a glance.</p>
+        <button type="button" class="btn btn--ghost btn--sm" data-league-shot-add>Upload a screenshot</button>
+        ${input}
+      </div>`;
+  }
+  const url = tvLeagueUrl(team);
+  const daysOld = Math.floor((Date.now() - shot.at) / 86400000);
+  return `
+    <div class="card league-shot">
+      <div class="league-shot__stamp" role="note">
+        <p class="league-shot__when">Screenshot from ${tvShotWhen(shot.at)}${daysOld >= 1 ? ` · ${daysOld} day${daysOld === 1 ? "" : "s"} ago` : ""}</p>
+        <p class="league-shot__warn">It may be out of date. ${url
+          ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">Check the latest table on FA Full-Time ↗</a>`
+          : "Check the league's website for the latest table."}</p>
+      </div>
+      <a href="${escapeHtml(shot.url)}" target="_blank" rel="noopener" class="league-shot__img-link">
+        <img class="league-shot__img" src="${escapeHtml(shot.url)}" alt="League table screenshot from ${tvShotWhen(shot.at)}" loading="lazy">
+      </a>
+      <div class="league-shot__actions">
+        <button type="button" class="team-link team-link--small" data-league-shot-add>Replace screenshot</button>
+        <button type="button" class="team-link team-link--small" data-league-shot-remove>Remove</button>
+      </div>
+      ${input}
+    </div>`;
+}
+
+// Swap in the screenshot card where it's shown, without redrawing the page.
+function tvRepaintLeagueShot() {
+  const slot = document.querySelector("[data-league-shot-slot]");
+  if (slot && currentTeamDetail) slot.innerHTML = tvLeagueShotHtml(currentTeamDetail);
+}
+
+async function tvLoadLeagueShot(teamId) {
+  if (tvLeagueShot?.teamId === teamId && tvLeagueShot.loading) return;
+  tvLeagueShot = { teamId, loading: true };
+  const bucket = supabaseClient.storage.from(LEAGUE_SHOT_BUCKET);
+  const { data, error } = await bucket.list(teamId, { limit: 100 });
+  if (error) {
+    // Most likely the bucket's migration hasn't been run: just show no screenshot.
+    console.error("Failed to look for a league table screenshot:", error);
+    tvLeagueShot = { teamId, error: true };
+    return;
+  }
+  const newest = (data || [])
+    .map(o => ({ name: o.name, at: Number(o.name.replace(/\.jpg$/, "")) }))
+    .filter(o => Number.isFinite(o.at))
+    .sort((a, b) => b.at - a.at)[0];
+  if (!newest) {
+    tvLeagueShot = { teamId, none: true };
+  } else {
+    const path = `${teamId}/${newest.name}`;
+    // Private bucket, so a link that works for a day (plenty for a visit).
+    const { data: signed, error: signError } = await bucket.createSignedUrl(path, 86400);
+    tvLeagueShot = signError
+      ? { teamId, error: true }
+      : { teamId, path, at: newest.at, url: signed.signedUrl };
+    if (signError) console.error("Failed to open the league table screenshot:", signError);
+  }
+  if (currentTeamDetail?.id === teamId) tvRepaintLeagueShot();
+}
+
+// Shrinks the screenshot to a sensible size and stamps the date across the
+// top, so even opened on its own it says how old it is.
+async function tvLeagueShotBlob(file, at) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / bitmap.width);
+  const w = Math.round(bitmap.width * scale);
+  const h = Math.round(bitmap.height * scale);
+  const band = Math.max(56, Math.round(w * 0.075));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h + band;
+  const ctx = canvas.getContext("2d");
+  const css = getComputedStyle(document.documentElement);
+  const token = (name) => css.getPropertyValue(name).trim();
+  ctx.fillStyle = token("--surface");
+  ctx.fillRect(0, 0, w, band);
+  ctx.drawImage(bitmap, 0, band, w, h);
+  const pad = Math.round(band * 0.28);
+  ctx.textBaseline = "top";
+  ctx.fillStyle = token("--text");
+  ctx.font = `700 ${Math.round(band * 0.3)}px ${token("--font-ui")}`;
+  ctx.fillText(`Table as of ${tvShotWhen(at)}`, pad, Math.round(band * 0.16), w - pad * 2);
+  ctx.fillStyle = token("--muted");
+  ctx.font = `400 ${Math.round(band * 0.22)}px ${token("--font-ui")}`;
+  ctx.fillText("May be out of date: check the league website for the latest", pad, Math.round(band * 0.56), w - pad * 2);
+  return await new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error("Couldn't read that image"))), "image/jpeg", 0.85));
+}
+
+async function tvUploadLeagueShot(team, file) {
+  const slot = document.querySelector("[data-league-shot-slot]");
+  if (slot) slot.innerHTML = `<div class="card league-shot"><p class="team-muted" style="margin:0;">Uploading the screenshot…</p></div>`;
+  const at = Date.now();
+  const path = `${team.id}/${at}.jpg`;
+  const bucket = supabaseClient.storage.from(LEAGUE_SHOT_BUCKET);
+  let error;
+  try {
+    const blob = await tvLeagueShotBlob(file, at);
+    ({ error } = await bucket.upload(path, blob, { contentType: "image/jpeg" }));
+  } catch (e) { error = e; }
+  if (error) {
+    console.error("Failed to upload the league table screenshot:", error);
+    alert("Couldn't upload that screenshot. Try again, or try a different image.");
+    tvRepaintLeagueShot();
+    return;
+  }
+  // Only the newest is shown, so clear out the old ones. If this fails the
+  // new one still shows; the old file just lingers.
+  const { data: old } = await bucket.list(team.id, { limit: 100 });
+  const stale = (old || []).map(o => `${team.id}/${o.name}`).filter(p => p !== path);
+  if (stale.length) {
+    const { error: removeError } = await bucket.remove(stale);
+    if (removeError) console.error("Failed to remove the old screenshot:", removeError);
+  }
+  tvLeagueShot = null;
+  await tvLoadLeagueShot(team.id);
+}
+
+async function tvRemoveLeagueShot(team) {
+  if (!confirm("Remove the league table screenshot?")) return;
+  const bucket = supabaseClient.storage.from(LEAGUE_SHOT_BUCKET);
+  const { data } = await bucket.list(team.id, { limit: 100 });
+  const paths = (data || []).map(o => `${team.id}/${o.name}`);
+  const { error } = paths.length ? await bucket.remove(paths) : { error: null };
+  if (error) {
+    console.error("Failed to remove the league table screenshot:", error);
+    alert("Couldn't remove the screenshot. Try again.");
+    return;
+  }
+  tvLeagueShot = { teamId: team.id, none: true };
+  tvRepaintLeagueShot();
 }
 
 function tvStatsHtml(team, fixtures) {
@@ -886,6 +1050,14 @@ function wireTeamViewEvents() {
     const team = currentTeamDetail;
     if (!team || !event.target.closest(".team-view")) return;
 
+    if (event.target.closest("[data-league-shot-add]")) {
+      document.getElementById("league-shot-input")?.click();
+      return;
+    }
+    if (event.target.closest("[data-league-shot-remove]")) {
+      await tvRemoveLeagueShot(team);
+      return;
+    }
     const tab = event.target.closest("[data-team-tab]");
     if (tab) {
       teamTab = tab.dataset.teamTab;
@@ -946,6 +1118,11 @@ function wireTeamViewEvents() {
   });
 
   matchList.addEventListener("change", (event) => {
+    if (event.target.id === "league-shot-input") {
+      const file = event.target.files?.[0];
+      if (file && currentTeamDetail) tvUploadLeagueShot(currentTeamDetail, file);
+      return;
+    }
     if (event.target.id !== "team-season-select") return;
     const v = event.target.value;
     teamViewSeason = v === "all" ? "all" : Number(v);
