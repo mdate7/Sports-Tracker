@@ -117,6 +117,8 @@ function navPreferredTeamId() {
 async function navApply(s) {
   if (navEntryScreenOpen()) closeEntryScreen(); // its draft is already saved
   currentTeamScreen = null;
+  // A saved place on a tab this person has hidden: go to their home tab.
+  if (typeof modeAllowed === "function" && !modeAllowed(s.mode || "feed")) s = { mode: homeMode() };
 
   if (s.mode !== "teams") {
     meSubView = s.meSub ?? null;
@@ -212,6 +214,11 @@ async function navStart() {
     } catch (_) { /* unreadable: start on the feed */ }
   }
   if (target.screen?.kind === "entry") target = { mode: target.mode };
+  // "Just my teams" always opens on the team (the feed isn't there).
+  if (getAppMode() === "team" && target.mode !== "teams") {
+    const tid = navPreferredTeamId();
+    target = tid ? { mode: "teams", teamId: tid, tab: "overview" } : { mode: "teams" };
+  }
   // A team you've left, or a match since deleted, falls back gracefully.
   if (target.mode === "teams" && target.teamId && !userTeams.some(t => t.id === target.teamId)) target = { mode: "teams" };
 
@@ -246,6 +253,7 @@ function teamDraftData() {
       data: {
         squad: d.squad, goalsFor: d.goalsFor, goalsAgainst: d.goalsAgainst,
         resultTag: d.resultTag, tagLocked: d.tagLocked, venue: d.venue, kit: d.kit,
+        opponent: d.opponent, date: d.date, isHome: d.isHome, competition: d.competition,
         motmPlayerId: d.motmPlayerId, dotdPlayerId: d.dotdPlayerId, addToMyRecord: d.addToMyRecord,
         goalList: d.goalList, goalsEdited: d.goalsEdited
       }

@@ -693,6 +693,14 @@ div.team-leader { cursor: default; }
 .player-id__usual { margin-top: 2px; color: var(--text); }
 /* Seasons whose totals come from the club's records, not the app's games */
 .official-note { margin: var(--s-3) 0 0; }
+/* "Use The Clubhouse for": tabs hidden for this person's mode */
+.tabs [hidden], .tabs .log[hidden], .rail[hidden] { display: none; }
+/* Edit result: the game's own details (opponent, date, home/away) */
+.result-game { display: flex; flex-direction: column; gap: var(--s-3); }
+.result-game .field { margin: 0; }
+.result-game__row { display: flex; gap: var(--s-3); align-items: flex-end; flex-wrap: wrap; }
+.result-game__row .field { flex: 1 1 10rem; }
+.result-game__row .chips { flex: none; padding-bottom: 4px; }
 .card > .official-note:first-child { margin: 0 0 var(--s-2); }
 
 /* Football rating: ten compact chips that fit on two rows at phone width */
