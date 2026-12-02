@@ -201,10 +201,13 @@ function setStartPlace(v) {
   localStorage.setItem(START_PLACE_KEY, v);
 }
 
-async function navStart() {
+// `forced`: open here instead (e.g. the team someone just joined).
+async function navStart(forced = null) {
   const pref = getStartPlace();
   let target = { mode: "feed" };
-  if (pref === "team") {
+  if (forced) {
+    target = forced;
+  } else if (pref === "team") {
     const tid = navPreferredTeamId();
     target = tid ? { mode: "teams", teamId: tid, tab: "overview" } : { mode: "teams" };
   } else if (pref === "last") {

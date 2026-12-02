@@ -457,33 +457,11 @@ function renderJoinTeamForm() {
   async function runTeamSearch(raw, seq) {
     const q = raw.trim();
     if (q.length < 2) { resultsEl.innerHTML = ""; return; }
-    // % and _ are wildcards in ilike, so escape them in what was typed.
-    const pattern = `%${q.replace(/[\\%_]/g, c => "\\" + c)}%`;
-    // Only name and sport: never pull other teams' invite codes into the page.
-    const { data, error } = await supabaseClient
-      .from("teams")
-      .select("id, name, sport")
-      .ilike("name", pattern)
-      .order("name")
-      .limit(20);
+    const { data, error } = await searchTeamsByName(q);
     if (seq !== searchSeq) return;
-    if (error) {
-      console.error("Team search failed:", error);
-      resultsEl.innerHTML = `<li class="tiny" style="color:var(--muted);">Couldn't search right now. Try again, or use an invite code.</li>`;
-      return;
-    }
-    const mine = new Set(userTeams.map(t => t.id));
-    resultsEl.innerHTML = (data || []).map(t => `
-      <li class="team-search-row" data-sport="${t.sport}">
-        <div>
-          <p class="team-search-row__name">${escapeHtml(t.name)}</p>
-          <p class="label">${sportNames[t.sport] || ""}</p>
-        </div>
-        ${mine.has(t.id)
-          ? `<span class="label">You're in</span>`
-          : `<button type="button" class="btn btn--sm" data-join-team="${t.id}" aria-label="Join ${escapeHtml(t.name)}">Join</button>`}
-      </li>`).join("")
-      || `<li class="tiny" style="color:var(--muted);">No teams called that. Check the spelling, or ask for an invite code.</li>`;
+    resultsEl.innerHTML = error
+      ? `<li class="tiny" style="color:var(--muted);">Couldn't search right now. Try again, or use an invite code.</li>`
+      : teamSearchRowsHtml(data);
   }
   // One listener on the list (the rows are redrawn on every search).
   resultsEl.addEventListener("click", async (event) => {
@@ -521,9 +499,40 @@ function renderJoinTeamForm() {
   });
 }
 
-// Adds the signed-in user to a team and goes back to the teams list.
-// Returns an error message to show, or nothing on success.
-async function joinTeam(teamId) {
+// Team search by name, shared by Teams → "Join a team" and the first-run
+// "Find your team" step. Only name and sport: never pull other teams'
+// invite codes into the page.
+async function searchTeamsByName(q) {
+  // % and _ are wildcards in ilike, so escape them in what was typed.
+  const pattern = `%${q.replace(/[\\%_]/g, c => "\\" + c)}%`;
+  const { data, error } = await supabaseClient
+    .from("teams")
+    .select("id, name, sport")
+    .ilike("name", pattern)
+    .order("name")
+    .limit(20);
+  if (error) console.error("Team search failed:", error);
+  return { data: data || [], error };
+}
+
+// Result rows with a Join button (data-join-team) for teams you're not in.
+function teamSearchRowsHtml(teams) {
+  const mine = new Set((userTeams || []).map(t => t.id));
+  return teams.map(t => `
+    <li class="team-search-row" data-sport="${t.sport}">
+      <div>
+        <p class="team-search-row__name">${escapeHtml(t.name)}</p>
+        <p class="label">${sportNames[t.sport] || ""}</p>
+      </div>
+      ${mine.has(t.id)
+        ? `<span class="label">You're in</span>`
+        : `<button type="button" class="btn btn--sm" data-join-team="${t.id}" aria-label="Join ${escapeHtml(t.name)}">Join</button>`}
+    </li>`).join("")
+    || `<li class="tiny" style="color:var(--muted);">No teams called that. Check the spelling, or ask a teammate for an invite code.</li>`;
+}
+
+// Adds the signed-in user to a team. Returns an error message, or nothing.
+async function addMeToTeam(teamId) {
   const userId = await ensureSignedIn();
   if (!userId) return "Sign in first.";
   const { error: joinError } = await supabaseClient
@@ -533,6 +542,13 @@ async function joinTeam(teamId) {
     console.error("Failed to join team:", joinError);
     return joinError.code === "23505" ? "You're already in this team." : "Something went wrong — try again.";
   }
+}
+
+// Joins from the Teams tab and goes back to the teams list.
+// Returns an error message to show, or nothing on success.
+async function joinTeam(teamId) {
+  const message = await addMeToTeam(teamId);
+  if (message) return message;
   userTeams = await loadUserTeams();
   teamsSubView = "list";
   renderTeamsScreen();
