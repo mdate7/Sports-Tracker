@@ -23,18 +23,14 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [x] Team search: "Join a team" lets you find a team by name and join it straight away (invite codes still work).
 - [x] DOTD and clean sheets per player: both in the Stats tab's player table and on player pages (tiles and by-season). Clean sheets go to the keeper and back line (by the formation's first number) in games we didn't concede that have a saved line-up, and only to those who played when the result lists the squad.
 - [x] Team view v2: club header with badge and season dropdown, Overview / Results / Squad / Stats tabs, read-only match reports (goals in order, MOTM/DOTD, cards, squad) and player pages (last five, partnerships, by season). Club colour and crest are read from `teams.colour` / `teams.badge_url` once those columns exist.
-- [x] Club colour and crest on teams (`teams.colour`, `teams.badge_url`), set for GCOBAFC by the migration. Still to do: a way to set them in the app for other teams.
+- [x] Club colour and crest on teams (`teams.colour`, `teams.badge_url`), set for GCOBAFC by the migration.
 - [x] League table: a link to the division's FA Full-Time page at the top of Stats. Reading the table into the app was tried (`league-table` Edge Function) but Full-Time answers 403 to server requests. If wanted later: Full-Time's official "Table" code snippet (Full-Time Admin → Media → Code Snippets, team admins only) loads in the browser and could be restyled in the app.
 - [x] Formations on the team sheet (11-a-side): 4-4-2, 4-3-3, 4-2-3-1, 3-5-2, 5-3-2 on a pitch; tap a position then a player, tap two positions to swap; saved as `team_sheets.formation` and `team_sheet_selections.position_slot`. Past games too: the match report shows the line-up on a pitch, with "+ Add line-up" / Edit opening the team sheet (prefilled from who played).
 - [x] Persist an "Abandoned" result tag. Saved in `fixtures.result_tag`; abandoned games show on the results list but are left out of the record, form, runs and player stats, and aren't added to personal records. Needs a `result_tag` column; Won/Drawn/Lost only survive because they're re-derived from the score.
-- [ ] An Edge Function so "add to everyone's personal record" works for the whole squad. RLS on `matches` only lets a client write its own row.
 - [x] Team stats: All time view (season rail), home/away records, clean sheets, biggest win and heaviest defeat, record against each opponent (all time).
 - [x] Form tracking: current run ("Won 3 in a row", "Unbeaten in 5", "2 without a win"), most wins in a row and longest unbeaten run, per season or all time.
-- [ ] League table
 - [x] Goal-and-assist partnerships (built: `fixture_goals` table, saved on publish, restored on Edit result; top pairs per season and all time on the team view): "who sets up whom" stats (top pairs, per player and per season) on the team view. *DB step: result entry only saves per-player goal and assist totals, so which assist went with which goal is lost. Needs a `fixture_goals` table (fixture, scorer, assister, order) with team-member RLS. Only games entered after that will have the links.*
-- [ ] Backdate partnerships for older games from the WhatsApp chat: `supabase/scripts/backfill_goal_partnerships.py` is ready (reads the chat through `parse-team-chat`, keeps only games that reconcile with saved totals, writes SQL to review). Run it, review, then run the SQL.
 - [ ] Comms
-- [ ] Fill in opponents for the first-season backfilled games, if anyone remembers them.
 - [x] League table screenshot: upload one on Stats beside the Full-Time link. It shows when it was uploaded (on the card and stamped on the image) and says to check Full-Time for the latest.
 
 ## Golf
