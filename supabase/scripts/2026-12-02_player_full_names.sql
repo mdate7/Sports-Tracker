@@ -15,8 +15,11 @@ with fixes(id, old_name, new_name) as (values
   ('13fc8441-4e16-4e43-b36f-1f53ea93a89a', 'Rafe',     'Rafe Legg'),
   ('c4d2dcdf-4abb-404c-a049-6e687d0229eb', 'Philpott', 'James Philpott'),
   ('537f6f5e-43f3-4025-8cac-2184ec987f09', 'Sidwell',  'Ben Sidwell'),
-  ('ebb22dff-e021-402b-af91-14fd28f2dac5', 'Finn',     'Finn Connor')
-  -- More to add once confirmed.
+  ('ebb22dff-e021-402b-af91-14fd28f2dac5', 'Finn',     'Finn Hayes'),
+  ('0c82f776-d998-4b43-976d-467272ac9058', 'Robbie',   'Robbie Broderick-Clacy'),
+  ('19c44301-1ca9-4467-96db-d8d3dfab4e5b', 'Sammy',    'Sammy Parr')
+  -- Everyone else stays as one name for now: infrequent players, surname
+  -- unknown. The app shows one-word names as they are.
 )
 update players p
 set display_name = f.new_name,
