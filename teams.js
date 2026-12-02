@@ -620,7 +620,7 @@ function mountSquadPicker({ el, team, squad, pickedKey, usage, makeEntry, onChan
       <button type="button" class="btn btn--ghost btn--sm" data-squad-new-open>+ New player</button>
       <div data-squad-new hidden>
         <div class="field">
-          <label class="label" for="${el.id}-new">New player's name</label>
+          <label class="label" for="${el.id}-new">New player's first and last name</label>
           <input type="text" id="${el.id}-new" data-squad-new-input maxlength="40" autocomplete="off" placeholder="Someone who's never played for us">
         </div>
         <div class="squad-picker__new-actions">
@@ -690,6 +690,9 @@ function mountSquadPicker({ el, team, squad, pickedKey, usage, makeEntry, onChan
         paint();
         return;
       }
+      // First and last name, so short names ("Shepherd", "J. Smith") work
+      // on the pitch and in scorer lines.
+      if (!name.includes(" ")) { say("Add their surname too, e.g. “Harry Shepherd”."); input.focus(); return; }
       addBtn.disabled = true;
       const { data: newPlayer, error } = await supabaseClient
         .from("players")
@@ -923,10 +926,39 @@ function formationInitials(name) {
   return (words.length === 1 ? words[0].slice(0, 2) : words.map(w => w[0]).join("").slice(0, 2)).toUpperCase();
 }
 
+// Short names for tight spots (pitch, scorer lines, wide tables): the
+// surname alone, "J. Smith" when someone else in `allNames` shares the
+// surname, and the full name if the initial clashes too. One-word names
+// (nicknames not yet tidied up) stay as they are. Pass every name that
+// could appear alongside, so the same person reads the same everywhere.
+function makeShortNamer(allNames) {
+  const split = (name) => {
+    const words = String(name || "").trim().split(/\s+/).filter(Boolean);
+    return { first: words.length > 1 ? words[0] : "", last: words[words.length - 1] || "" };
+  };
+  const bySurname = new Map();
+  new Set(allNames.filter(Boolean)).forEach(n => {
+    const key = split(n).last.toLowerCase();
+    if (!bySurname.has(key)) bySurname.set(key, []);
+    bySurname.get(key).push(n);
+  });
+  return (name) => {
+    const { first, last } = split(name);
+    if (!first) return last;
+    const others = (bySurname.get(last.toLowerCase()) || []).filter(n => n !== name);
+    if (!others.length) return last;
+    const initial = first[0].toUpperCase();
+    const sameInitial = others.some(n => (split(n).first[0] || "").toUpperCase() === initial);
+    return sameInitial ? String(name).trim() : `${initial}. ${last}`;
+  };
+}
+
 // A read-only pitch for the match report: no chips, no picking.
 // `slots` is 11 player names (or null), in the formation's order; `subs` is
-// [{ name, role }] for the bench.
-function formationPitchHtml(formation, slots, subs = []) {
+// [{ name, role }] for the bench. `shortName` turns a full name into what
+// fits under a disc; without one, every name in the line-up is the pool.
+function formationPitchHtml(formation, slots, subs = [], shortName = null) {
+  shortName = shortName || makeShortNamer([...slots, ...subs.map(sb => sb.name)]);
   const positions = FORMATIONS[formation];
   if (!positions) return "";
   const placed = slots.filter(Boolean).length;
@@ -939,10 +971,10 @@ function formationPitchHtml(formation, slots, subs = []) {
       ${positions.map(([label, x, y], i) => `
         <span class="pitch__slot" style="left:${x}%;top:${y}%;" aria-hidden="true">
           <span class="pitch__disc ${slots[i] ? "pitch__disc--filled" : ""}">${slots[i] ? escapeHtml(formationInitials(slots[i])) : ""}</span>
-          <span class="pitch__name">${slots[i] ? escapeHtml(slots[i].split(" ").slice(-1)[0]) : label}</span>
+          <span class="pitch__name">${slots[i] ? escapeHtml(shortName(slots[i])) : label}</span>
         </span>`).join("")}
     </div>
-    ${subs.length ? `<p class="team-muted pitch-subs">Subs: ${subs.map(sb => `${escapeHtml(sb.name)}${sb.role ? ` <span class="label">${SUB_ROLES.find(r => r.id === sb.role)?.label || ""}</span>` : ""}`).join(", ")}</p>` : ""}`;
+    ${subs.length ? `<p class="team-muted pitch-subs">Subs: ${subs.map(sb => `${escapeHtml(shortName(sb.name))}${sb.role ? ` <span class="label">${SUB_ROLES.find(r => r.id === sb.role)?.label || ""}</span>` : ""}`).join(", ")}</p>` : ""}`;
 }
 
 // Draws the formation chips, the pitch and the "pick for…" list from
@@ -951,6 +983,7 @@ function paintFormation(el, lineup, squad) {
   if (!el) return;
   const positions = FORMATIONS[lineup.formation];
   const nameOf = (id) => squad.find(p => p.playerId === id)?.name || "";
+  const shortName = makeShortNamer(squad.map(p => p.name));
   const placed = new Set(lineup.slots.filter(Boolean));
   const available = squad.filter(p => p.isIn && !placed.has(p.playerId)).sort((a, b) => a.name.localeCompare(b.name));
   const filled = placed.size;
@@ -972,7 +1005,7 @@ function paintFormation(el, lineup, squad) {
           <button type="button" class="pitch__slot" data-slot="${i}" style="left:${x}%;top:${y}%;"
             aria-pressed="${sel === i}" aria-label="${label}${name ? `, ${escapeHtml(name)}` : ", empty"}">
             <span class="pitch__disc ${id ? "pitch__disc--filled" : ""}">${id ? escapeHtml(formationInitials(name)) : "+"}</span>
-            <span class="pitch__name">${id ? escapeHtml(name.split(" ").slice(-1)[0]) : label}</span>
+            <span class="pitch__name">${id ? escapeHtml(shortName(name)) : label}</span>
           </button>`;
       }).join("")}
     </div>
