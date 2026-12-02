@@ -111,6 +111,8 @@ async function loadTeamEvents(team) {
   return {
     lineups,
     names,
+    // Team-wide, so a player gets the same short name on every screen.
+    shortName: makeShortNamer([...names.values()]),
     apps,
     appsByFixture: group(apps, "fixture_id"),
     appsByPlayer: group(apps, "player_id"),
@@ -170,10 +172,11 @@ function tvOfficialNoteHtml(team) {
 function tvPlayerName(id) {
   return teamEvents?.names.get(id) || "Unknown player";
 }
-// "Harry Shepherd" → "Shepherd"; a one-word name stays as it is.
-function tvSurname(name) {
-  const parts = String(name || "").trim().split(/\s+/);
-  return parts[parts.length - 1] || "";
+// Short name for tight spots: "Shepherd", or "H. Shepherd" if the squad
+// has another Shepherd. See makeShortNamer in teams.js.
+function tvShortName(id) {
+  const name = tvPlayerName(id);
+  return teamEvents?.shortName ? teamEvents.shortName(name) : name;
 }
 function tvInitialsOf(name) {
   const words = String(name || "?").split(/[\s-]+/).filter(Boolean);
@@ -232,11 +235,11 @@ function tvScorerLine(fixtureId) {
   if (goals?.length) {
     goals.forEach(g => {
       if (g.own_goal) add("OG");
-      else if (g.scorer_player_id) add(tvSurname(tvPlayerName(g.scorer_player_id)));
+      else if (g.scorer_player_id) add(tvShortName(g.scorer_player_id));
     });
   } else {
     (teamEvents?.appsByFixture.get(fixtureId) || []).forEach(a => {
-      for (let i = 0; i < (a.goals || 0); i++) add(tvSurname(tvPlayerName(a.player_id)));
+      for (let i = 0; i < (a.goals || 0); i++) add(tvShortName(a.player_id));
     });
   }
   return [...counts.entries()].map(([n, c]) => (c > 1 ? `${n} ${c}` : n)).join(", ");
@@ -698,7 +701,7 @@ function tvMatchReportHtml(team, fixtureId) {
   };
   const awards = award("is_motm", "motm_votes", "Man of the match") + award("is_dotd", "dotd_votes", "DOTD");
   const cards = apps.filter(a => a.yellow_cards || a.red_card)
-    .map(a => `${a.red_card ? "🟥" : "🟨"} ${escapeHtml(tvSurname(tvPlayerName(a.player_id)))}`).join(" · ");
+    .map(a => `${a.red_card ? "🟥" : "🟨"} ${escapeHtml(tvShortName(a.player_id))}`).join(" · ");
   const extras = [f.venue ? `Venue: ${escapeHtml(f.venue)}` : "", f.kit ? `Kit: ${escapeHtml(f.kit)}` : ""].filter(Boolean).join(" · ");
 
   return `
@@ -750,7 +753,7 @@ function tvLineupHtml(f) {
       <p class="label">Line-up · <span class="num">${lineup.formation}</span></p>
       <button type="button" class="team-link team-link--small" data-team-sheet-fixture="${f.id}">Edit</button>
     </div>
-    ${formationPitchHtml(lineup.formation, names, subs)}`;
+    ${formationPitchHtml(lineup.formation, names, subs, teamEvents.shortName)}`;
 }
 
 // --- Squad ----------------------------------------------------------------------------
@@ -1135,7 +1138,7 @@ function tvStatsHtml(team, fixtures) {
             <tbody>
               ${stats.map(p => `
                 <tr>
-                  <td><button type="button" class="team-link team-link--cell" data-player-page="${p.id}">${escapeHtml(p.name)}</button></td>
+                  <td><button type="button" class="team-link team-link--cell" data-player-page="${p.id}" aria-label="${escapeHtml(p.name)}">${escapeHtml(tvShortName(p.id))}</button></td>
                   <td class="num">${p.apps}</td>
                   <td class="num">${p.goals || ""}</td>
                   <td class="num">${p.assists || ""}</td>
@@ -1155,7 +1158,7 @@ function tvStatsHtml(team, fixtures) {
         <ul class="partner-list">
           ${pairs.slice(0, PARTNERSHIPS_SHOWN).map(p => `
             <li>
-              <span class="partner-list__names">${escapeHtml(tvPlayerName(p.assistId))} <span class="partner-list__arrow" aria-label="set up">→</span> ${escapeHtml(tvPlayerName(p.scorerId))}</span>
+              <span class="partner-list__names">${escapeHtml(tvShortName(p.assistId))} <span class="partner-list__arrow" aria-label="set up">→</span> ${escapeHtml(tvShortName(p.scorerId))}</span>
               <span class="num partner-list__count">${p.count}</span>
             </li>`).join("")}
         </ul>
