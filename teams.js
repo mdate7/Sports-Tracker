@@ -599,6 +599,81 @@ function normalisePlayerName(name) {
   return String(name || "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+// ── Paste a squad from WhatsApp ───────────────────────────────────────
+// The captain posts the squad in the group chat as one name per line, wrapped
+// in a date, the opposition, meet/KO times and a sign-off. Rather than tick
+// 14 chips by hand, the whole message can be pasted and the names pulled out.
+
+// One line of a pasted message, tidied: drops a WhatsApp export prefix
+// ("19/09/2024, 11:01 - Jack: "), *bold*/_italic_ markers, list numbers,
+// bullets and emoji at either end, and captain/keeper tags.
+function cleanSquadLine(line) {
+  return String(line || "")
+    .replace(/^\[?\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(:\d{2})?\]?\s*-?\s*[^:]{1,40}:\s*/, "")
+    .replace(/[*_~]/g, "")
+    .replace(/\((c|vc|gk|capt?)\)/gi, "")
+    .replace(/^[^\p{L}]+/u, "")
+    .replace(/[^\p{L}.'’)]+$/u, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// A name is a short line with no digits or colon ("Meet: 13:15", "KO: 14:00",
+// "SATURDAY 5th DECEMBER" all fail) and isn't a fixture line ("GCAFC vs X").
+function looksLikeSquadName(line) {
+  if (!line || line.length > 30) return false;
+  if (/[\d:@/]/.test(line)) return false;
+  if (/\b(vs?|squad|team|kit|location|meet|ko|kick|opposition|subs?)\b/i.test(line)) return false;
+  const words = line.split(" ").length;
+  return words >= 1 && words <= 3;
+}
+
+// The names, in order. The squad is the longest run of name-like lines, so a
+// stray one-liner such as "Let's win" at the end is left behind. A list with
+// a blank line between every name has no long run, so then every name-like
+// line is taken and anything wrong can be left out on the review step.
+function parseSquadMessage(text) {
+  const blocks = [];
+  let run = [];
+  String(text || "").split(/\r?\n/).map(cleanSquadLine).forEach(line => {
+    if (looksLikeSquadName(line)) { run.push(line); return; }
+    if (run.length) blocks.push(run);
+    run = [];
+  });
+  if (run.length) blocks.push(run);
+  const longest = blocks.reduce((best, b) => (b.length > best.length ? b : best), []);
+  const names = longest.length >= 3 ? longest : blocks.flat();
+  const seen = new Set();
+  return names.filter(n => {
+    const key = normaliseForSquadMatch(n);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function normaliseForSquadMatch(name) {
+  return normalisePlayerName(name).replace(/[’`]/g, "'").replace(/\./g, "");
+}
+
+// Who a pasted name could be. "sure" means it can be ticked without asking:
+// one player has that exact name or alias, or that surname ("Kirchner" →
+// "Jack Kirchner"). A first-name-only match is offered but must be checked.
+function matchSquadName(raw, squad, aliasesById) {
+  const key = normaliseForSquadMatch(raw);
+  const exact = squad.filter(p =>
+    normaliseForSquadMatch(p.name) === key ||
+    (aliasesById.get(p.playerId) || []).some(a => normaliseForSquadMatch(a) === key));
+  if (exact.length) return { candidates: exact, sure: exact.length === 1, viaAlias: true };
+  const bySurname = squad.filter(p => {
+    const words = normaliseForSquadMatch(p.name).split(" ");
+    return words.length > 1 && (words.slice(1).join(" ") === key || words[words.length - 1] === key);
+  });
+  if (bySurname.length) return { candidates: bySurname, sure: bySurname.length === 1 };
+  const byFirst = squad.filter(p => normaliseForSquadMatch(p.name).split(" ")[0] === key);
+  return { candidates: byFirst, sure: false };
+}
+
 // squad: [{ playerId, userId, name, ... }]; `pickedKey` is the boolean field
 // that means "picked" on those objects ("isIn" on the sheet, "inSquad" on a
 // result). makeEntry(newPlayerRow) builds a squad entry for a new player.
@@ -622,6 +697,20 @@ function mountSquadPicker({ el, team, squad, pickedKey, usage, makeEntry, onChan
 
   el.innerHTML = `
     <p class="label squad-picker__count" data-squad-count></p>
+    <div class="squad-picker__paste">
+      <button type="button" class="btn btn--ghost btn--sm" data-paste-open>Paste squad from WhatsApp</button>
+      <div data-paste-panel hidden>
+        <div class="field">
+          <label class="label" for="${el.id}-paste">The squad message</label>
+          <textarea id="${el.id}-paste" data-paste-text rows="6" placeholder="Copy the captain's squad message in WhatsApp and paste it here"></textarea>
+        </div>
+        <div class="squad-picker__new-actions">
+          <button type="button" class="btn btn--sm" data-paste-read>Find names</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-paste-cancel>Cancel</button>
+        </div>
+        <div data-paste-review hidden></div>
+      </div>
+    </div>
     <div class="chips squad-picker__main" data-squad-main></div>
     <details class="squad-picker__others" data-squad-others-wrap>
       <summary data-squad-others-summary></summary>
@@ -667,6 +756,184 @@ function mountSquadPicker({ el, team, squad, pickedKey, usage, makeEntry, onChan
 
   function say(text) { q("[data-squad-msg]").textContent = text; }
 
+  // The review step: one row per pasted name. Rows start on the player
+  // they surely are; anything else waits for a choice, so a name is never
+  // silently dropped or given to the wrong person.
+  let pasteRows = [];
+  function closePaste() {
+    q("[data-paste-panel]").hidden = true;
+    q("[data-paste-open]").hidden = false;
+    q("[data-paste-text]").value = "";
+    q("[data-paste-review]").hidden = true;
+    q("[data-paste-review]").innerHTML = "";
+    pasteRows = [];
+  }
+
+  async function readPaste() {
+    const names = parseSquadMessage(q("[data-paste-text]").value);
+    const review = q("[data-paste-review]");
+    if (!names.length) {
+      review.hidden = false;
+      review.innerHTML = `<p class="tiny squad-paste__note">No names found. Paste the message with one name per line.</p>`;
+      return;
+    }
+    // Aliases ("Shep", "Rendu") come straight from the players table, so a
+    // match confirmed on another screen or device is known here too.
+    const aliasesById = new Map();
+    const { data: aliasRows, error } = await supabaseClient
+      .from("players").select("id, aliases").eq("team_id", team.id);
+    if (error) console.error("Failed to load player aliases:", error);
+    (aliasRows || []).forEach(r => aliasesById.set(r.id, r.aliases || []));
+
+    pasteRows = names.map(raw => {
+      const m = matchSquadName(raw, squad, aliasesById);
+      return {
+        raw,
+        candidates: m.candidates,
+        sure: m.sure,
+        viaAlias: !!m.viaAlias,
+        choice: m.sure || m.candidates.length === 1 ? m.candidates[0].playerId : "",
+        newName: ""
+      };
+    });
+    paintPasteReview();
+  }
+
+  function paintPasteReview() {
+    const review = q("[data-paste-review]");
+    const everyone = [...squad].sort((a, b) => a.name.localeCompare(b.name));
+    const option = (p, chosen) => `<option value="${p.playerId}" ${p.playerId === chosen ? "selected" : ""}>${escapeHtml(p.name)}</option>`;
+    const alreadyPicked = squad.filter(p => p[pickedKey]).length;
+    review.hidden = false;
+    review.innerHTML = `
+      <p class="label squad-paste__heading">Found ${pasteRows.length} name${pasteRows.length === 1 ? "" : "s"}</p>
+      ${pasteRows.map((r, i) => `
+        <div class="squad-paste__row" data-paste-row="${i}">
+          <div class="squad-paste__raw">
+            <span>${escapeHtml(r.raw)}</span>
+            <span class="tiny squad-paste__state" data-paste-state="${i}"></span>
+          </div>
+          <div class="field">
+            <label class="sr-only" for="${el.id}-paste-${i}">Who is ${escapeHtml(r.raw)}?</label>
+            <select id="${el.id}-paste-${i}" data-paste-choice="${i}">
+              <option value="" ${r.choice ? "" : "selected"}>Choose…</option>
+              ${r.candidates.length && !r.sure ? `<optgroup label="Best matches">${r.candidates.map(p => option(p, r.choice)).join("")}</optgroup>` : ""}
+              <optgroup label="Squad">${everyone.map(p => option(p, r.choice)).join("")}</optgroup>
+              <optgroup label="Not in the squad">
+                <option value="__new" ${r.choice === "__new" ? "selected" : ""}>Add as a new player</option>
+                <option value="__skip" ${r.choice === "__skip" ? "selected" : ""}>Leave out</option>
+              </optgroup>
+            </select>
+          </div>
+          <div class="field" data-paste-new-wrap="${i}" ${r.choice === "__new" ? "" : "hidden"}>
+            <label class="label" for="${el.id}-paste-new-${i}">New player's first and last name</label>
+            <input type="text" id="${el.id}-paste-new-${i}" data-paste-new="${i}" maxlength="40" autocomplete="off" value="${escapeHtml(r.newName)}" placeholder="e.g. Tom ${escapeHtml(r.raw)}">
+          </div>
+        </div>`).join("")}
+      ${alreadyPicked ? `<label class="squad-paste__replace tiny"><input type="checkbox" data-paste-replace checked> Replace the ${alreadyPicked} already picked</label>` : ""}
+      <p class="tiny squad-paste__note" data-paste-todo></p>
+      <button type="button" class="btn btn--sm" data-paste-apply>Pick these players</button>`;
+    paintPasteStates();
+  }
+
+  // Updates the per-row labels and the button without redrawing the rows,
+  // so a half-typed new name doesn't lose focus.
+  function paintPasteStates() {
+    let todo = 0;
+    pasteRows.forEach((r, i) => {
+      const state = q(`[data-paste-state="${i}"]`);
+      const chosen = squad.find(p => p.playerId === r.choice);
+      let text = "";
+      if (r.choice === "__skip") text = "Left out";
+      else if (r.choice === "__new") text = "New player";
+      else if (chosen && r.sure && r.choice === r.candidates[0].playerId) text = "✓";
+      else if (chosen) text = "Check";
+      else { text = r.candidates.length ? "Which one?" : "Not recognised"; todo++; }
+      state.textContent = text;
+      state.dataset.state = text === "✓" ? "ok" : chosen || r.choice ? "set" : "todo";
+    });
+    q("[data-paste-todo]").textContent = todo
+      ? `${todo} name${todo === 1 ? " needs" : "s need"} a choice before they can be picked.`
+      : "";
+    q("[data-paste-apply]").disabled = todo > 0;
+  }
+
+  async function applyPaste(button) {
+    const newRows = pasteRows.filter(r => r.choice === "__new");
+    for (const r of newRows) {
+      r.newName = r.newName.trim().replace(/\s+/g, " ");
+      if (!r.newName.includes(" ")) {
+        q("[data-paste-todo]").textContent = `Add a first and last name for “${r.raw}”, e.g. “Tom ${r.raw}”.`;
+        q(`[data-paste-new="${pasteRows.indexOf(r)}"]`)?.focus();
+        return;
+      }
+    }
+    button.disabled = true;
+
+    // New players are created in one go. The pasted name is kept as an
+    // alias when it differs, so next week's "Copsey" finds "Tom Copsey".
+    if (newRows.length) {
+      const { data: created, error } = await supabaseClient
+        .from("players")
+        .insert(newRows.map(r => ({
+          team_id: team.id,
+          display_name: r.newName,
+          aliases: normaliseForSquadMatch(r.raw) === normaliseForSquadMatch(r.newName) ? [] : [r.raw]
+        })))
+        .select();
+      if (error) {
+        console.error("Failed to add pasted players:", error);
+        q("[data-paste-todo]").textContent = "Couldn't add the new players. Try again.";
+        button.disabled = false;
+        return;
+      }
+      newRows.forEach((r, i) => {
+        const entry = makeEntry(created[i]);
+        squad.push(entry);
+        ranked.push(entry);
+        r.choice = entry.playerId;
+      });
+    }
+
+    const replace = q("[data-paste-replace]")?.checked;
+    if (replace) squad.forEach(p => { p[pickedKey] = false; });
+    const picked = new Set();
+    pasteRows.forEach(r => {
+      const p = squad.find(x => x.playerId === r.choice);
+      if (!p) return;
+      p[pickedKey] = true;
+      shortlist.add(p.playerId);
+      picked.add(p.playerId);
+    });
+
+    // A name matched by hand becomes an alias of that player, so the same
+    // name is recognised straight away next time. Not saving it only means
+    // asking again, so a failure here doesn't stop the picks.
+    const learnt = pasteRows.filter(r => !newRows.includes(r) && !r.viaAlias &&
+      squad.some(p => p.playerId === r.choice) &&
+      !(r.sure && r.choice === r.candidates[0].playerId));
+    if (learnt.length) {
+      const { data: rows } = await supabaseClient
+        .from("players").select("id, aliases").in("id", [...new Set(learnt.map(r => r.choice))]);
+      for (const row of rows || []) {
+        const extra = learnt.filter(r => r.choice === row.id).map(r => r.raw);
+        const aliases = [...new Set([...(row.aliases || []), ...extra])];
+        const { error } = await supabaseClient.from("players").update({ aliases }).eq("id", row.id);
+        if (error) console.error("Failed to save player alias:", error);
+      }
+    }
+
+    const skipped = pasteRows.filter(r => r.choice === "__skip").length;
+    closePaste();
+    say(`${picked.size} picked from the message` +
+      (newRows.length ? `, including ${newRows.length} new player${newRows.length === 1 ? "" : "s"}` : "") +
+      (skipped ? `. ${skipped} left out` : "") + ".");
+    paint();
+    // The draft autosave runs off clicks, which fired before the saves above
+    // finished, so save once more now the picks are in.
+    if (typeof saveTeamDraft === "function") saveTeamDraft();
+  }
+
   el.addEventListener("click", async (event) => {
     const pick = event.target.closest("[data-squad-pick]");
     if (pick) {
@@ -680,6 +947,22 @@ function mountSquadPicker({ el, team, squad, pickedKey, usage, makeEntry, onChan
       paint();
       return;
     }
+    if (event.target.closest("[data-paste-open]")) {
+      q("[data-paste-panel]").hidden = false;
+      q("[data-paste-open]").hidden = true;
+      q("[data-paste-text]").focus();
+      return;
+    }
+    if (event.target.closest("[data-paste-cancel]")) { closePaste(); return; }
+    const readBtn = event.target.closest("[data-paste-read]");
+    if (readBtn) {
+      readBtn.disabled = true;
+      await readPaste();
+      readBtn.disabled = false;
+      return;
+    }
+    const applyBtn = event.target.closest("[data-paste-apply]");
+    if (applyBtn) { await applyPaste(applyBtn); return; }
     if (event.target.closest("[data-squad-new-open]")) {
       q("[data-squad-new]").hidden = false;
       q("[data-squad-new-open]").hidden = true;
@@ -729,6 +1012,17 @@ function mountSquadPicker({ el, team, squad, pickedKey, usage, makeEntry, onChan
   });
   el.addEventListener("input", (event) => {
     if (event.target.matches("[data-squad-search]")) paint();
+    if (event.target.matches("[data-paste-new]")) pasteRows[+event.target.dataset.pasteNew].newName = event.target.value;
+  });
+  el.addEventListener("change", (event) => {
+    const select = event.target.closest("[data-paste-choice]");
+    if (!select) return;
+    const i = +select.dataset.pasteChoice;
+    pasteRows[i].choice = select.value;
+    const wrap = q(`[data-paste-new-wrap="${i}"]`);
+    wrap.hidden = select.value !== "__new";
+    if (!wrap.hidden) q(`[data-paste-new="${i}"]`).focus();
+    paintPasteStates();
   });
   el.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && event.target.matches("[data-squad-new-input]")) {
