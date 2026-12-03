@@ -609,10 +609,11 @@ function tvOverviewHtml(team, fixtures) {
     <p class="label section-label">Leaders · ${tvPeriodLabel()}</p>
     <div class="team-leaders">
       ${tiles.map(t => `
-        <button type="button" class="card team-leader" data-player-page="${t.p.id}">
+        <button type="button" class="card team-leader" data-player-page="${t.p.id}" aria-label="${t.label}: ${escapeHtml(t.p.name)}, ${t.p[t.key]}">
           <span class="label">${t.label}</span>
           <span class="team-leader__n num">${t.p[t.key]}</span>
-          <span class="team-leader__who">${escapeHtml(t.p.name)}</span>
+          <!-- Surname only: full names don't fit three tiles across a phone. -->
+          <span class="team-leader__who">${escapeHtml(tvShortName(t.p.id))}</span>
         </button>`).join("")}
     </div>` : "";
 
