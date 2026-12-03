@@ -429,6 +429,17 @@ div.team-leader { cursor: default; }
 .team-awards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
 .team-award { display: flex; flex-direction: column; gap: 4px; border: 0; text-align: left; color: var(--text); font: inherit; cursor: pointer; }
 .team-award__who { font: var(--t-value); }
+.team-award__others { font-size: .8125rem; }
+/* Awards tab: one row per game, opening its match report. */
+.award-games { display: flex; flex-direction: column; padding-top: var(--s-1); padding-bottom: var(--s-1); }
+.award-game {
+  display: flex; flex-direction: column; gap: 2px; padding: var(--s-2) 0; text-align: left;
+  border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: inherit; cursor: pointer;
+}
+.award-game:first-child { border-top: 0; }
+.award-game__when { color: var(--muted); font-size: .8125rem; }
+.award-game__who { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); font-weight: 600; }
+.award-game__who .label { margin-right: var(--s-1); }
 .team-squad-chips { flex-wrap: wrap; }
 .team-search { margin: 0; }
 .squad-head { align-items: flex-end; }
