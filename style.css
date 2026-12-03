@@ -1081,6 +1081,20 @@ body.gym-timer-on { overflow: hidden; }
 .squad-picker__new-actions { display: flex; gap: var(--s-2); }
 .squad-picker__msg { color: var(--muted); margin: var(--s-2) 0 0; min-height: 0; }
 .squad-picker__msg:empty { display: none; }
+/* Paste a squad from WhatsApp: the message box, then one row per name. */
+.squad-picker__paste [data-paste-panel] { display: flex; flex-direction: column; gap: var(--s-3); }
+.squad-picker__paste textarea { min-height: 8em; resize: vertical; }
+.squad-paste__heading { margin: var(--s-2) 0 0; }
+.squad-paste__row { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+.squad-paste__row .field { margin: 0; }
+.squad-paste__row select { width: 100%; text-overflow: ellipsis; }
+.squad-paste__raw { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-2); font-weight: 600; }
+.squad-paste__state { color: var(--muted); font-weight: 400; }
+.squad-paste__state[data-state="ok"] { color: var(--sport, var(--text)); }
+.squad-paste__state[data-state="todo"] { color: var(--text); font-weight: 600; }
+.squad-paste__replace { display: flex; align-items: center; gap: var(--s-2); color: var(--muted); }
+.squad-paste__note { color: var(--muted); margin: 0; }
+.squad-paste__note:empty { display: none; }
 
 /* --- Golf practice: one row per club (name, ball stepper, remove) --- */
 .practice-add-other { display: flex; align-items: flex-end; gap: var(--s-2); margin-top: var(--s-3); }
