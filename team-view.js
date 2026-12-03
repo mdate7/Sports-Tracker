@@ -49,7 +49,7 @@ async function selectWhereIn(table, columns, key, ids) {
 // played, loaded once per visit. Season switching then needs no new requests.
 async function loadTeamEvents(team) {
   const ids = team.fixtures.filter(fixtureIsPlayed).map(f => f.id);
-  const [playersRes, appsRes, goalsRes, sheetsRes, recordsRes, totalsRes] = await Promise.all([
+  const [playersRes, appsRes, goalsRes, sheetsRes, recordsRes, totalsRes, votesRes] = await Promise.all([
     supabaseClient.from("players").select("id, display_name, user_id").eq("team_id", team.id),
     // "*" rather than a column list, so a column added by a migration that
     // hasn't been run yet can't stop the whole team view loading.
@@ -57,7 +57,8 @@ async function loadTeamEvents(team) {
     selectWhereIn("fixture_goals", "fixture_id, position, scorer_player_id, assist_player_id, own_goal", "fixture_id", ids),
     selectWhereIn("team_sheets", "id, fixture_id, formation", "fixture_id", ids),
     supabaseClient.from("team_season_records").select("*").eq("team_id", team.id),
-    supabaseClient.from("player_season_totals").select("*").eq("team_id", team.id)
+    supabaseClient.from("player_season_totals").select("*").eq("team_id", team.id),
+    supabaseClient.from("player_season_votes").select("*").eq("team_id", team.id)
   ]);
   if (playersRes.error || appsRes.error) {
     console.error("Failed to load team events:", playersRes.error || appsRes.error);
@@ -104,6 +105,15 @@ async function loadTeamEvents(team) {
     officialPlayers.get(t.season_start).set(t.player_id, t);
   });
 
+  // Season vote totals from the club's records (Jack's sheet), for games
+  // whose votes weren't entered one by one. A missing table just means none.
+  if (votesRes.error) console.error("Failed to load season votes:", votesRes.error);
+  const seasonVotes = new Map();
+  (votesRes.error ? [] : votesRes.data || []).forEach(v => {
+    if (!seasonVotes.has(v.season_start)) seasonVotes.set(v.season_start, { upTo: v.votes_up_to || null, byPlayer: new Map() });
+    seasonVotes.get(v.season_start).byPlayer.set(v.player_id, { motm: v.motm_votes || 0, dotd: v.dotd_votes || 0 });
+  });
+
   // played === false rows are DOTD votes for someone who wasn't in the
   // squad: they count for DOTD only, so they're kept apart from `apps`.
   const allApps = appsRes.data || [];
@@ -123,6 +133,7 @@ async function loadTeamEvents(team) {
     goalsByFixture: group(goals, "fixture_id"),
     officialRecords,
     officialPlayers,
+    seasonVotes,
     teamId: team.id
   };
 }
@@ -1198,8 +1209,10 @@ function tvStatsHtml(team, fixtures) {
 //
 // MOTM and DOTD: who won them and how the votes went. Wins use the same
 // numbers as the Stats tab (the club's totals for official seasons). Votes
-// only exist for games entered through result entry with the votes tallied,
-// so older seasons show winners without votes, and the tab says so.
+// come from two places: season totals from the club's records
+// (player_season_votes, which cover a season up to `votes_up_to`), and
+// votes tallied game by game in result entry for every game after that.
+// Seasons with neither show winners without votes, and the tab says so.
 
 // Per player: awards won and votes received in the given games, plus how
 // many of those games had any votes counted.
@@ -1215,13 +1228,26 @@ function tvAwardsFor(fixtures) {
     if (p.motm || p.dotd) Object.assign(rowFor(p.id), { motm: p.motm, dotd: p.dotd });
   });
   const voted = { motm: new Set(), dotd: new Set() };
+  // Games the club's season totals already cover: their own votes would be
+  // counted twice, so they're skipped here and the totals added instead.
+  const seasons = new Set(played.map(f => seasonStartYear(f.date)).concat(tvPeriodOfficialYears()));
+  const sheet = [...seasons].map(y => [y, teamEvents?.seasonVotes?.get(y)]).filter(([, v]) => v);
+  const covered = new Set(played.filter(f => {
+    const v = teamEvents?.seasonVotes?.get(seasonStartYear(f.date));
+    return v && (!v.upTo || f.date <= v.upTo);
+  }).map(f => f.id));
+  covered.forEach(id => { voted.motm.add(id); voted.dotd.add(id); });
+  sheet.forEach(([, v]) => v.byPlayer.forEach((t, pid) => {
+    rowFor(pid).motmVotes += t.motm;
+    rowFor(pid).dotdVotes += t.dotd;
+  }));
   [...(teamEvents?.apps || []), ...(teamEvents?.offSquad || [])]
-    .filter(a => ids.has(a.fixture_id))
+    .filter(a => ids.has(a.fixture_id) && !covered.has(a.fixture_id))
     .forEach(a => {
       if (a.motm_votes > 0) { rowFor(a.player_id).motmVotes += a.motm_votes; voted.motm.add(a.fixture_id); }
       if (a.dotd_votes > 0) { rowFor(a.player_id).dotdVotes += a.dotd_votes; voted.dotd.add(a.fixture_id); }
     });
-  return { rows: [...rows.values()], played, voted };
+  return { rows: [...rows.values()], played, voted, sheet };
 }
 
 function tvAwardTableHtml(rows, won, votes, title, votedGames, playedCount) {
@@ -1252,11 +1278,14 @@ function tvAwardTableHtml(rows, won, votes, title, votedGames, playedCount) {
 }
 
 function tvAwardsHtml(team, fixtures) {
-  const { rows, played, voted } = tvAwardsFor(fixtures);
+  const { rows, played, voted, sheet } = tvAwardsFor(fixtures);
   if (!played.length && !tvPeriodOfficialYears().length) {
     return `<div class="card"><p class="empty-state" style="padding:8px;">No results in ${tvPeriodLabel()} yet.</p></div>`;
   }
-  const anyVotes = voted.motm.size + voted.dotd.size > 0;
+  const anyVotes = voted.motm.size + voted.dotd.size > 0 || sheet.length > 0;
+  const sheetNote = sheet.length
+    ? `Votes for ${sheet.map(([y, v]) => v.upTo ? `${seasonLabel(y)} up to ${formatFixtureDate(v.upTo)}` : seasonLabel(y)).join(" and ")} are season totals from the club's records, so they aren't shown game by game.`
+    : "";
 
   // Game by game, newest first: each award's winner and their votes.
   const winnerOf = (f, flag, votes) => {
@@ -1275,6 +1304,7 @@ function tvAwardsHtml(team, fixtures) {
         <div><span class="stat-value num">${voted.motm.size}<span class="team-muted"> / ${played.length}</span></span><p class="label">Games with MOTM votes</p></div>
         <div><span class="stat-value num">${voted.dotd.size}<span class="team-muted"> / ${played.length}</span></span><p class="label">Games with DOTD votes</p></div>
       </div>
+      ${sheetNote ? `<p class="insight-note">${sheetNote}</p>` : ""}
       ${anyVotes ? "" : `<p class="insight-note">Votes are counted in step 3 of entering a result. They'll show here for games entered that way; earlier games only have the winners.</p>`}
     </div>
     ${tvAwardTableHtml(rows, "motm", "motmVotes", "Man of the match", voted.motm.size, played.length)}
