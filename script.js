@@ -1502,14 +1502,17 @@ form.addEventListener("submit", async function (event) {
   form.style.display = "none";
 });
 
-async function showApp() {
+// `teamId`: a team just joined during first-run setup, opened instead of
+// the usual start place.
+async function showApp({ teamId = null } = {}) {
   document.getElementById("auth-screen").style.display = "none";
   document.getElementById("onboarding-screen").style.display = "none";
   document.querySelector(".app").style.display = "block";
   matches = await loadMatchesFromSupabase();
   userTeams = await loadUserTeams();
   await loadFollows();
-  await navStart(); // opens on the place chosen under Me → "Open the app on"
+  // Otherwise opens on the place chosen under Me → "Open the app on".
+  await navStart(teamId ? { mode: "teams", teamId, tab: "overview" } : null);
 }
 
 async function handleSignedIn(userId) {

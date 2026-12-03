@@ -136,8 +136,63 @@ document.getElementById("onboard-continue-btn").addEventListener("click", async 
 
   userProfile = data;
   document.getElementById("onboarding-screen").style.display = "none";
-  await showApp();
+  showOnboardingTeamStep();
 });
+
+// --- First run, step 2: find your team ---------------------------------------
+// Most people arrive because their club uses the app, so offer to join it
+// straight away and open the app on it. Skipping lands on the usual start.
+function showOnboardingTeamStep() {
+  document.getElementById("onboard-team-screen").style.display = "flex";
+  document.getElementById("onboard-team-search").focus();
+}
+
+function hideOnboardingTeamStep() {
+  document.getElementById("onboard-team-screen").style.display = "none";
+}
+
+(() => {
+  const input = document.getElementById("onboard-team-search");
+  const results = document.getElementById("onboard-team-results");
+  const statusEl = document.getElementById("onboard-team-status");
+  let timer = null;
+  let seq = 0; // ignore replies to older searches that arrive late
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const mine = ++seq;
+    timer = setTimeout(async () => {
+      const q = input.value.trim();
+      if (q.length < 2) { results.innerHTML = ""; return; }
+      const { data, error } = await searchTeamsByName(q);
+      if (mine !== seq) return;
+      results.innerHTML = error
+        ? `<li class="tiny" style="color:var(--muted);">Couldn't search right now. Try again, or skip and join from Teams later.</li>`
+        : teamSearchRowsHtml(data);
+    }, 250);
+  });
+  // One listener on the list: the rows are redrawn on every search.
+  results.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-join-team]");
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = "Joining…";
+    const teamId = btn.dataset.joinTeam;
+    const message = await addMeToTeam(teamId);
+    // "Already in" still means they're in, so carry on to the team.
+    if (message && !/already/i.test(message)) {
+      btn.disabled = false;
+      btn.textContent = "Join";
+      statusEl.textContent = message;
+      return;
+    }
+    hideOnboardingTeamStep();
+    await showApp({ teamId });
+  });
+  document.getElementById("onboard-team-skip").addEventListener("click", async () => {
+    hideOnboardingTeamStep();
+    await showApp();
+  });
+})();
 
 document.getElementById("auth-send-btn").addEventListener("click", async () => {
   const email = document.getElementById("auth-email").value.trim();
@@ -175,6 +230,7 @@ document.getElementById("auth-verify-btn").addEventListener("click", async () =>
 function showAuthScreen() {
   document.getElementById("auth-screen").style.display = "flex";
   document.getElementById("onboarding-screen").style.display = "none";
+  document.getElementById("onboard-team-screen").style.display = "none";
   document.getElementById("name-screen").style.display = "none";
   document.querySelector(".app").style.display = "none";
 }

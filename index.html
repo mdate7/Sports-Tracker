@@ -118,7 +118,7 @@
 
 <div id="onboarding-screen" class="wizard" style="display:none;">
   <div class="track">
-    <p class="label">Welcome</p>
+    <p class="label">Welcome · Step 1 of 2</p>
     <h1 class="title">Set up your profile</h1>
     <div class="field" style="margin-top:16px;">
       <label class="label" for="onboard-name">Your name</label>
@@ -133,6 +133,24 @@
     </div>
     <button type="button" id="onboard-continue-btn" class="btn" style="margin-top:20px;">Continue</button>
     <p id="onboard-status" class="tiny" style="color:var(--muted);margin-top:12px;"></p>
+  </div>
+</div>
+
+<!-- Second first-run step: join a team now, so team players land on it. -->
+<div id="onboard-team-screen" class="wizard" style="display:none;">
+  <div class="track">
+    <p class="label">Step 2 of 2</p>
+    <h1 class="title">Find your team</h1>
+    <p class="tiny" style="color:var(--muted);margin-top:6px;">Join your club to see fixtures, results and the squad. You can always do this later from Teams.</p>
+    <div class="card" style="margin-top:16px;">
+      <div class="field">
+        <label class="label" for="onboard-team-search">Team name</label>
+        <input type="search" id="onboard-team-search" placeholder="e.g. GCOBAFC" autocomplete="off" enterkeyhint="search">
+      </div>
+      <ul id="onboard-team-results" class="team-search-results" aria-live="polite"></ul>
+    </div>
+    <p id="onboard-team-status" class="tiny" style="color:var(--muted);margin-top:10px;" role="status"></p>
+    <button type="button" id="onboard-team-skip" class="btn btn--ghost" style="margin-top:12px;">Skip for now</button>
   </div>
 </div>
 
