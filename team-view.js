@@ -1,5 +1,5 @@
-// The team view: a club header (badge, name, season picker), four tabs
-// (Overview, Results, Squad, Stats), and two sub-pages reached from them
+// The team view: a club header (badge, name, season picker), five tabs
+// (Overview, Results, Squad, Stats, Awards), and two sub-pages reached from them
 // (a read-only match report, and a player page).
 //
 // Loads after teams.js and uses its helpers (loadTeamDetail, fixtureOutcome,
@@ -11,7 +11,7 @@
 
 let teamViewSeason = null;     // a season's start year, or "all"
 let teamViewSeasonTeamId = null;
-let teamTab = "overview";      // "overview" | "results" | "squad" | "stats"
+let teamTab = "overview";      // "overview" | "results" | "squad" | "stats" | "awards"
 let teamPage = null;           // null, { kind: "match", id } or { kind: "player", id }
 let teamSquadQuery = "";
 let teamEvents = null;         // appearances, goals and names for the open team
@@ -21,7 +21,8 @@ const TEAM_TABS = [
   { id: "overview", label: "Overview" },
   { id: "results", label: "Results" },
   { id: "squad", label: "Squad" },
-  { id: "stats", label: "Stats" }
+  { id: "stats", label: "Stats" },
+  { id: "awards", label: "Awards" }
 ];
 const PARTNERSHIPS_SHOWN = 8;
 
@@ -491,7 +492,8 @@ function paintTeamView() {
       overview: tvOverviewHtml,
       results: tvResultsHtml,
       squad: tvSquadHtml,
-      stats: tvStatsHtml
+      stats: tvStatsHtml,
+      awards: tvAwardsHtml
     }[teamTab](team, fixtures);
   }
 
@@ -692,11 +694,17 @@ function tvMatchReportHtml(team, fixtureId) {
     const offSquad = flag === "is_dotd" ? teamEvents.offSquadByFixture?.get(f.id) || [] : [];
     const a = apps.find(x => x[flag]) || offSquad.find(x => x[flag]);
     const notes = [a?.[votes] ? `${a[votes]} vote${a[votes] === 1 ? "" : "s"}` : "", a?.played === false ? "not playing" : ""].filter(Boolean).join(" · ");
+    // Everyone else who got votes, so a close call shows as one.
+    const others = [...apps, ...offSquad]
+      .filter(x => x[votes] > 0 && x !== a)
+      .sort((x, y) => y[votes] - x[votes])
+      .map(x => `${escapeHtml(tvShortName(x.player_id))} ${x[votes]}`).join(" · ");
     return a ? `
       <button type="button" class="card team-award" data-player-page="${a.player_id}">
         <span class="label">${title}</span>
         <span class="team-award__who">${escapeHtml(tvPlayerName(a.player_id))}</span>
         ${notes ? `<span class="team-muted">${notes}</span>` : ""}
+        ${others ? `<span class="team-muted team-award__others">Also: ${others}</span>` : ""}
       </button>` : "";
   };
   const awards = award("is_motm", "motm_votes", "Man of the match") + award("is_dotd", "dotd_votes", "DOTD");
@@ -1181,6 +1189,106 @@ function tvStatsHtml(team, fixtures) {
               </tr>`).join("")}
           </tbody>
         </table>
+      </div>` : ""}
+  `;
+}
+
+// --- Awards ---------------------------------------------------------------------------
+//
+// MOTM and DOTD: who won them and how the votes went. Wins use the same
+// numbers as the Stats tab (the club's totals for official seasons). Votes
+// only exist for games entered through result entry with the votes tallied,
+// so older seasons show winners without votes, and the tab says so.
+
+// Per player: awards won and votes received in the given games, plus how
+// many of those games had any votes counted.
+function tvAwardsFor(fixtures) {
+  const played = fixtures.filter(fixtureCounts);
+  const ids = new Set(played.map(f => f.id));
+  const rows = new Map();
+  const rowFor = (pid) => {
+    if (!rows.has(pid)) rows.set(pid, { id: pid, name: tvPlayerName(pid), motm: 0, dotd: 0, motmVotes: 0, dotdVotes: 0 });
+    return rows.get(pid);
+  };
+  tvPlayerStatsFor(fixtures).forEach(p => {
+    if (p.motm || p.dotd) Object.assign(rowFor(p.id), { motm: p.motm, dotd: p.dotd });
+  });
+  const voted = { motm: new Set(), dotd: new Set() };
+  [...(teamEvents?.apps || []), ...(teamEvents?.offSquad || [])]
+    .filter(a => ids.has(a.fixture_id))
+    .forEach(a => {
+      if (a.motm_votes > 0) { rowFor(a.player_id).motmVotes += a.motm_votes; voted.motm.add(a.fixture_id); }
+      if (a.dotd_votes > 0) { rowFor(a.player_id).dotdVotes += a.dotd_votes; voted.dotd.add(a.fixture_id); }
+    });
+  return { rows: [...rows.values()], played, voted };
+}
+
+function tvAwardTableHtml(rows, won, votes, title, votedGames, playedCount) {
+  const list = rows.filter(r => r[won] || r[votes])
+    .sort((x, y) => y[won] - x[won] || y[votes] - x[votes] || x.name.localeCompare(y.name));
+  if (!list.length) return "";
+  const note = votedGames === 0
+    ? `No ${title} votes recorded in ${tvPeriodLabel()}, only the winners.`
+    : votedGames < playedCount
+      ? `Votes from ${votedGames} of ${playedCount} games. Wins count every game.`
+      : "";
+  return `
+    <p class="label section-label">${title}</p>
+    <div class="card">
+      <table class="season-table">
+        <thead><tr><th>Player</th><th>Won</th><th>Votes</th></tr></thead>
+        <tbody>
+          ${list.map(r => `
+            <tr>
+              <td><button type="button" class="team-link team-link--cell" data-player-page="${r.id}" aria-label="${escapeHtml(r.name)}">${escapeHtml(tvShortName(r.id))}</button></td>
+              <td class="num">${r[won] || ""}</td>
+              <td class="num">${r[votes] || ""}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>
+      ${note ? `<p class="insight-note" style="margin-top:8px;">${note}</p>` : ""}
+    </div>`;
+}
+
+function tvAwardsHtml(team, fixtures) {
+  const { rows, played, voted } = tvAwardsFor(fixtures);
+  if (!played.length && !tvPeriodOfficialYears().length) {
+    return `<div class="card"><p class="empty-state" style="padding:8px;">No results in ${tvPeriodLabel()} yet.</p></div>`;
+  }
+  const anyVotes = voted.motm.size + voted.dotd.size > 0;
+
+  // Game by game, newest first: each award's winner and their votes.
+  const winnerOf = (f, flag, votes) => {
+    const all = [...(teamEvents.appsByFixture.get(f.id) || []), ...(teamEvents.offSquadByFixture?.get(f.id) || [])];
+    const a = all.find(x => x[flag]);
+    return a ? `${escapeHtml(tvShortName(a.player_id))}${a[votes] ? ` <span class="num team-muted">(${a[votes]})</span>` : ""}` : "";
+  };
+  const games = played.map(f => ({ f, motm: winnerOf(f, "is_motm", "motm_votes"), dotd: winnerOf(f, "is_dotd", "dotd_votes") }))
+    .filter(g => g.motm || g.dotd);
+
+  return `
+    ${tvOfficialNoteHtml(team)}
+    <div class="card team-card">
+      <p class="label">Votes counted · ${tvPeriodLabel()}</p>
+      <div class="stats">
+        <div><span class="stat-value num">${voted.motm.size}<span class="team-muted"> / ${played.length}</span></span><p class="label">Games with MOTM votes</p></div>
+        <div><span class="stat-value num">${voted.dotd.size}<span class="team-muted"> / ${played.length}</span></span><p class="label">Games with DOTD votes</p></div>
+      </div>
+      ${anyVotes ? "" : `<p class="insight-note">Votes are counted in step 3 of entering a result. They'll show here for games entered that way; earlier games only have the winners.</p>`}
+    </div>
+    ${tvAwardTableHtml(rows, "motm", "motmVotes", "Man of the match", voted.motm.size, played.length)}
+    ${tvAwardTableHtml(rows, "dotd", "dotdVotes", "DOTD", voted.dotd.size, played.length)}
+    ${games.length ? `
+      <p class="label section-label">Game by game</p>
+      <div class="card award-games">
+        ${games.map(({ f, motm, dotd }) => `
+          <button type="button" class="award-game" data-match-report="${f.id}">
+            <span class="award-game__when">${formatFixtureDate(f.date, teamViewSeason === "all")} · ${f.opponent ? escapeHtml(f.opponent) : "Unknown opponent"}</span>
+            <span class="award-game__who">
+              ${motm ? `<span><span class="label">MOTM</span> ${motm}</span>` : ""}
+              ${dotd ? `<span><span class="label">DOTD</span> ${dotd}</span>` : ""}
+            </span>
+          </button>`).join("")}
       </div>` : ""}
   `;
 }
