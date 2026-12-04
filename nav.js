@@ -21,7 +21,7 @@
 let navReady = false;       // nothing is recorded until start-up has run
 let navRestoring = false;   // applying a history entry: replace, don't push
 let navLastScrollY = 0;
-let currentTeamScreen = null; // null, { kind: "sheet", fixtureId } or { kind: "result", fixtureId, step }
+let currentTeamScreen = null; // null, { kind: "sheet" | "offpitch", fixtureId } or { kind: "result", fixtureId, step }
 let activeTeamSheet = null;   // the open team sheet's { fixtureId, squad, lineup }
 // Results published this session: their wizard steps may still be in the
 // back history, and stepping back into one should skip past it, not reopen it.
@@ -148,7 +148,7 @@ async function navApply(s) {
     await setMode("teams");
     return;
   }
-  if (screen?.kind === "sheet" || screen?.kind === "result") {
+  if (screen?.kind === "sheet" || screen?.kind === "result" || screen?.kind === "offpitch") {
     setModeChrome("teams");
     // These screens sit inside the team, which has its own header.
     setAppHeaderHidden(true);
@@ -157,6 +157,8 @@ async function navApply(s) {
     if (!fixture) { await renderTeamDetail(); return; }
     if (screen.kind === "sheet") {
       await renderTeamSheetScreen(fixture, team);
+    } else if (screen.kind === "offpitch") {
+      await mxRenderOffPitchScreen(fixture, team);
     } else if (resultDraft && resultDraft.fixture.id === fixture.id) {
       // Still in memory (stepping back through the wizard): no reload.
       ({ score: renderResultScoreStep, events: renderResultEventsStep, publish: renderResultPublishStep }[screen.step] || renderResultScoreStep)();
