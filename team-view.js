@@ -748,6 +748,7 @@ function tvMatchReportHtml(team, fixtureId) {
         ${apps.map(a => `<button type="button" class="chip" data-player-page="${a.player_id}">${escapeHtml(tvPlayerName(a.player_id))}</button>`).join("")}
       </div>` : ""}
     ${tvLineupHtml(f)}
+    ${mxReportHtml(team, f)}
     ${extras ? `<p class="team-muted">${extras}</p>` : ""}
     <button type="button" class="btn btn--ghost" data-add-result-fixture="${f.id}">Edit result</button>
   `;
