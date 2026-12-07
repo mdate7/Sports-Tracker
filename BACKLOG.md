@@ -21,6 +21,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [x] DOTD votes for anyone in the team's player list, not just the squad (`fixture_appearances.played = false` rows count for DOTD only), and a − on vote chips to take a mis-tapped vote off.
 - [x] Positions for subs: on the team sheet, picked players not on the pitch get GK/DEF/MID/FWD (`team_sheet_selections.sub_role`); subs given GK or DEF who played get clean sheets, and the match report lists the bench under the pitch.
 - [x] Awards tab in the team view: MOTM and DOTD won and votes received per player for the season (or all time), how many games had votes counted, and game by game winners. Match reports now show everyone who got votes, not just the winner.
+- [x] Joint man of the match: result entry lets you confirm more than one MOTM, and match reports and the Awards tab show every winner.
 - [x] Paste a squad from WhatsApp: on the team sheet and Edit result, paste the captain's squad message and the names are matched to players (surname or alias); anything unrecognised is picked by hand or added as a new player, and hand matches are saved as aliases.
 - [x] Match extras on the match report, once a result is saved: photos and videos (shrunk photos, videos up to 50 MB, visible to anyone using the app) and the result off the pitch (won/drew/lost against the same opposition, optional score, who was there).
 - [x] Team search: "Join a team" lets you find a team by name and join it straight away (invite codes still work).
