@@ -259,7 +259,7 @@ function teamDraftData() {
         squad: d.squad, goalsFor: d.goalsFor, goalsAgainst: d.goalsAgainst,
         resultTag: d.resultTag, tagLocked: d.tagLocked, venue: d.venue, kit: d.kit,
         opponent: d.opponent, date: d.date, isHome: d.isHome, competition: d.competition,
-        motmPlayerId: d.motmPlayerId, dotdPlayerId: d.dotdPlayerId, addToMyRecord: d.addToMyRecord,
+        motmPlayerIds: d.motmPlayerIds, dotdPlayerId: d.dotdPlayerId, addToMyRecord: d.addToMyRecord,
         goalList: d.goalList, goalsEdited: d.goalsEdited
       }
     };

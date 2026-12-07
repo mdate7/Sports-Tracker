@@ -1419,7 +1419,8 @@ async function ensurePlayersForTeam(teamId, members) {
 let resultDraft = null;
 // { fixture, team, goalsFor, goalsAgainst, resultTag, venue, kit,
 //   squad: [{ playerId, userId, name, inSquad, goals, assists, yellowCards, redCard, motmVotes, dotdVotes }],
-//   motmPlayerId, dotdPlayerId, addToMyRecord }
+//   motmPlayerIds, dotdPlayerId, addToMyRecord }
+// MOTM can be shared (a joint award), so it's a list; DOTD stays one person.
 
 async function renderAddResultScreen(fixture, team) {
   const [sheet, players, { data: existingAppearances, error: appearancesError }, usage, { data: savedGoals, error: goalsError }] = await Promise.all([
@@ -1469,7 +1470,7 @@ async function renderAddResultScreen(fixture, team) {
     };
   });
 
-  const motmPlayerId = (existingAppearances || []).find(a => a.is_motm)?.player_id ?? null;
+  const motmPlayerIds = (existingAppearances || []).filter(a => a.is_motm).map(a => a.player_id);
   const dotdPlayerId = (existingAppearances || []).find(a => a.is_dotd)?.player_id ?? null;
 
   resultDraft = {
@@ -1488,7 +1489,7 @@ async function renderAddResultScreen(fixture, team) {
     date: fixture.date,
     isHome: fixture.is_home !== false,
     competition: fixture.competition || "",
-    motmPlayerId,
+    motmPlayerIds,
     dotdPlayerId,
     // Team-only people don't keep a personal record, so don't make them one.
     addToMyRecord: getAppMode() !== "team",
@@ -1508,6 +1509,11 @@ async function renderAddResultScreen(fixture, team) {
   const restored = restoreTeamDraft("result", fixture.id);
   if (restored) {
     Object.assign(resultDraft, restored.data);
+    // Drafts saved before MOTM could be shared hold a single id instead.
+    if (!Array.isArray(resultDraft.motmPlayerIds)) {
+      resultDraft.motmPlayerIds = resultDraft.motmPlayerId ? [resultDraft.motmPlayerId] : [];
+    }
+    delete resultDraft.motmPlayerId;
     if (resultDraft.goalList === null) resultDraft.goalList = undefined;
   }
   ({ events: renderResultEventsStep, publish: renderResultPublishStep }[restored?.step] || renderResultScoreStep)();
@@ -1859,7 +1865,7 @@ function renderResultPublishStep() {
       <div class="chips" id="dotd-others-chips" style="margin-top:8px;"></div>
     </details>
 
-    <p class="label" style="margin-top:16px;">Confirmed MOTM</p>
+    <p class="label" style="margin-top:16px;">Confirmed MOTM · tap more than one if it was shared</p>
     <div class="chips" id="motm-winner-chips" style="margin-top:8px;"></div>
 
     <p class="label" style="margin-top:16px;">Confirmed DOTD</p>
@@ -1891,15 +1897,17 @@ function renderResultPublishStep() {
       <button type="button" class="chip" data-vote-player="${p.playerId}" aria-label="Add a vote for ${escapeHtml(p.name)}">${escapeHtml(p.name)}${p[field] ? ` <span class="num">${p[field]}</span>` : ""}${!p.inSquad ? ` <span class="vote-chip__note">not playing</span>` : ""}</button>
       ${p[field] ? `<button type="button" class="chip vote-chip__minus" data-unvote-player="${p.playerId}" aria-label="Take a vote off ${escapeHtml(p.name)}">−</button>` : ""}
     </span>`;
+  // A field holding an array (MOTM) allows several winners; a single id (DOTD) one.
+  const isWinner = (field, id) => Array.isArray(resultDraft[field]) ? resultDraft[field].includes(id) : resultDraft[field] === id;
   const winnerChips = (pool, field) => pool.map(p => `
-    <button type="button" class="chip" data-winner-player="${p.playerId}" aria-pressed="${resultDraft[field] === p.playerId}">${escapeHtml(p.name)}</button>
+    <button type="button" class="chip" data-winner-player="${p.playerId}" aria-pressed="${isWinner(field, p.playerId)}">${escapeHtml(p.name)}</button>
   `).join("");
 
   const othersSearch = document.getElementById("dotd-others-search");
   function paintVotes() {
     document.getElementById("motm-vote-chips").innerHTML = motmPool().map(p => voteChip(p, "motmVotes")).join("");
     document.getElementById("dotd-vote-chips").innerHTML = dotdPool().map(p => voteChip(p, "dotdVotes")).join("");
-    document.getElementById("motm-winner-chips").innerHTML = winnerChips(motmPool(), "motmPlayerId");
+    document.getElementById("motm-winner-chips").innerHTML = winnerChips(motmPool(), "motmPlayerIds");
     document.getElementById("dotd-winner-chips").innerHTML = winnerChips(dotdPool(), "dotdPlayerId");
     paintOthers();
   }
@@ -1942,11 +1950,19 @@ function renderResultPublishStep() {
     document.getElementById(containerId).addEventListener("click", (e) => {
       const chip = e.target.closest("[data-winner-player]");
       if (!chip) return;
-      resultDraft[field] = resultDraft[field] === chip.dataset.winnerPlayer ? null : chip.dataset.winnerPlayer;
+      const id = chip.dataset.winnerPlayer;
+      if (Array.isArray(resultDraft[field])) {
+        // Toggle this person in or out, keeping anyone else already picked.
+        resultDraft[field] = resultDraft[field].includes(id)
+          ? resultDraft[field].filter(x => x !== id)
+          : [...resultDraft[field], id];
+      } else {
+        resultDraft[field] = resultDraft[field] === id ? null : id;
+      }
       paintVotes();
     });
   }
-  wireWinnerChips("motm-winner-chips", "motmPlayerId");
+  wireWinnerChips("motm-winner-chips", "motmPlayerIds");
   wireWinnerChips("dotd-winner-chips", "dotdPlayerId");
   paintVotes();
 
@@ -2000,7 +2016,7 @@ async function publishResult() {
     red_card: !!p.redCard,
     motm_votes: p.motmVotes || 0,
     dotd_votes: p.dotdVotes || 0,
-    is_motm: resultDraft.motmPlayerId === p.playerId,
+    is_motm: resultDraft.motmPlayerIds.includes(p.playerId),
     is_dotd: resultDraft.dotdPlayerId === p.playerId,
     played: true
   }));

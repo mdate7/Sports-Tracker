@@ -704,20 +704,27 @@ function tvMatchReportHtml(team, fixtureId) {
   const award = (flag, votes, title) => {
     // DOTD can go to someone who wasn't playing.
     const offSquad = flag === "is_dotd" ? teamEvents.offSquadByFixture?.get(f.id) || [] : [];
-    const a = apps.find(x => x[flag]) || offSquad.find(x => x[flag]);
-    const notes = [a?.[votes] ? `${a[votes]} vote${a[votes] === 1 ? "" : "s"}` : "", a?.played === false ? "not playing" : ""].filter(Boolean).join(" · ");
-    // Everyone else who got votes, so a close call shows as one.
+    // MOTM can be shared, so there may be more than one winner: one card each.
+    const winners = [...apps, ...offSquad].filter(x => x[flag]);
+    if (!winners.length) return "";
+    const label = winners.length > 1 ? `Joint ${title.charAt(0).toLowerCase()}${title.slice(1)}` : title;
+    // Everyone else who got votes, so a close call shows as one. Shown once,
+    // under the last winner's card.
     const others = [...apps, ...offSquad]
-      .filter(x => x[votes] > 0 && x !== a)
+      .filter(x => x[votes] > 0 && !winners.includes(x))
       .sort((x, y) => y[votes] - x[votes])
       .map(x => `${escapeHtml(tvShortName(x.player_id))} ${x[votes]}`).join(" · ");
-    return a ? `
+    return winners.map((a, i) => {
+      const notes = [a[votes] ? `${a[votes]} vote${a[votes] === 1 ? "" : "s"}` : "", a.played === false ? "not playing" : ""].filter(Boolean).join(" · ");
+      const last = i === winners.length - 1;
+      return `
       <button type="button" class="card team-award" data-player-page="${a.player_id}">
-        <span class="label">${title}</span>
+        <span class="label">${label}</span>
         <span class="team-award__who">${escapeHtml(tvPlayerName(a.player_id))}</span>
         ${notes ? `<span class="team-muted">${notes}</span>` : ""}
-        ${others ? `<span class="team-muted team-award__others">Also: ${others}</span>` : ""}
-      </button>` : "";
+        ${last && others ? `<span class="team-muted team-award__others">Also: ${others}</span>` : ""}
+      </button>`;
+    }).join("");
   };
   const awards = award("is_motm", "motm_votes", "Man of the match") + award("is_dotd", "dotd_votes", "DOTD");
   const cards = apps.filter(a => a.yellow_cards || a.red_card)
@@ -1291,8 +1298,10 @@ function tvAwardsHtml(team, fixtures) {
   // Game by game, newest first: each award's winner and their votes.
   const winnerOf = (f, flag, votes) => {
     const all = [...(teamEvents.appsByFixture.get(f.id) || []), ...(teamEvents.offSquadByFixture?.get(f.id) || [])];
-    const a = all.find(x => x[flag]);
-    return a ? `${escapeHtml(tvShortName(a.player_id))}${a[votes] ? ` <span class="num team-muted">(${a[votes]})</span>` : ""}` : "";
+    // Joint winners are listed together.
+    return all.filter(x => x[flag])
+      .map(a => `${escapeHtml(tvShortName(a.player_id))}${a[votes] ? ` <span class="num team-muted">(${a[votes]})</span>` : ""}`)
+      .join(" & ");
   };
   const games = played.map(f => ({ f, motm: winnerOf(f, "is_motm", "motm_votes"), dotd: winnerOf(f, "is_dotd", "dotd_votes") }))
     .filter(g => g.motm || g.dotd);
