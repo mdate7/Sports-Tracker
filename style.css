@@ -1185,3 +1185,7 @@ body.gym-timer-on { overflow: hidden; }
 /* Names stay put while the numbers scroll sideways. */
 [data-size="clear"] .season-table--wide th:first-child,
 [data-size="clear"] .season-table--wide td:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; padding-right: var(--s-2); }
+
+/* Squad sort: Apps / Goals / Assists chips above the squad list. */
+.squad-sort { align-items: center; margin-top: var(--s-3); }
+.squad-sort .label { margin-right: var(--s-1); }
