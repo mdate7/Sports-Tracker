@@ -14,6 +14,7 @@ let teamViewSeasonTeamId = null;
 let teamTab = "overview";      // "overview" | "results" | "squad" | "stats" | "awards"
 let teamPage = null;           // null, { kind: "match", id } or { kind: "player", id }
 let teamSquadQuery = "";
+let teamSquadSort = "apps";    // "apps" | "goals" | "assists"
 let teamEvents = null;         // appearances, goals and names for the open team
 let teamRenderToken = 0;
 
@@ -298,18 +299,50 @@ function tvDefendersIn(formation) {
   return Number(String(formation || "").split("-")[0]) || 0;
 }
 
+// Who usually plays at the back, from every saved line-up: players placed
+// in defence (started in the back line, or came on as GK/DEF) in more than
+// half the games they're placed in. Most backfilled games have no line-up,
+// so this is how those games still hand out clean sheets. Worked out once
+// per team load and kept on teamEvents.
+function tvUsualDefenders() {
+  if (!teamEvents?.lineups) return new Set();
+  if (teamEvents.usualDefenders) return teamEvents.usualDefenders;
+  const tally = new Map(); // playerId → { back, all }
+  const add = (pid, back) => {
+    const t = tally.get(pid) || { back: 0, all: 0 };
+    t.all += 1;
+    if (back) t.back += 1;
+    tally.set(pid, t);
+  };
+  teamEvents.lineups.forEach((lineup, fixtureId) => {
+    const played = new Set((teamEvents.appsByFixture.get(fixtureId) || []).map(a => a.player_id));
+    const backLine = 1 + tvDefendersIn(lineup.formation);
+    lineup.slots.forEach((pid, i) => { if (pid && (!played.size || played.has(pid))) add(pid, i < backLine); });
+    (lineup.subs || []).forEach(sb => { if (played.has(sb.playerId)) add(sb.playerId, sb.role === "gk" || sb.role === "def"); });
+  });
+  teamEvents.usualDefenders = new Set([...tally].filter(([, t]) => t.back * 2 > t.all).map(([pid]) => pid));
+  return teamEvents.usualDefenders;
+}
+
 // Individual clean sheets: the keeper and the back line, plus subs given a
 // GK or DEF position who played, in games we didn't concede, taken from the
-// saved line-up. Games without a line-up can't say
-// who was in defence, so they give no one a clean sheet. Wing-backs count
-// as defenders in a back five (5-3-2) but as midfielders in 3-5-2, which is
-// what the formation's first number says.
-// Returns [{ playerId, fixture }], one per player per clean sheet.
+// saved line-up. Wing-backs count as defenders in a back five (5-3-2) but
+// as midfielders in 3-5-2, which is what the formation's first number says.
+// Games without a line-up can't say who was in defence, so there the clean
+// sheet goes to everyone who played and usually plays at the back
+// (tvUsualDefenders), marked `estimated`.
+// Returns [{ playerId, fixture, estimated }], one per player per clean sheet.
 function tvCleanSheetsFor(fixtures) {
   const out = [];
   fixtures.filter(f => fixtureCounts(f) && f.goals_against === 0).forEach(f => {
     const lineup = teamEvents?.lineups?.get(f.id);
-    if (!lineup) return;
+    if (!lineup) {
+      const defenders = tvUsualDefenders();
+      (teamEvents?.appsByFixture?.get(f.id) || []).forEach(a => {
+        if (defenders.has(a.player_id)) out.push({ playerId: a.player_id, fixture: f, estimated: true });
+      });
+      return;
+    }
     // When the result lists who played, a defender on the sheet who didn't
     // actually play doesn't get one.
     const played = new Set((teamEvents.appsByFixture.get(f.id) || []).map(a => a.player_id));
@@ -319,7 +352,7 @@ function tvCleanSheetsFor(fixtures) {
     const defSubs = (lineup.subs || []).filter(sb => sb.role === "gk" || sb.role === "def").map(sb => sb.playerId)
       .filter(pid => played.has(pid));
     [...new Set([...defence, ...defSubs])].forEach(pid => {
-      if (!played.size || played.has(pid)) out.push({ playerId: pid, fixture: f });
+      if (!played.size || played.has(pid)) out.push({ playerId: pid, fixture: f, estimated: false });
     });
   });
   return out;
@@ -452,6 +485,7 @@ function tvUseTeam(team) {
     teamTab = "overview";
     teamPage = null;
     teamSquadQuery = "";
+    teamSquadSort = "apps";
   }
   const seasons = teamSeasons(team);
   const valid = seasons.includes(teamViewSeason) || (seasons.length > 1 && teamViewSeason === "all");
@@ -784,10 +818,55 @@ function tvLineupHtml(f) {
     ${formationPitchHtml(lineup.formation, names, subs, teamEvents.shortName)}`;
 }
 
+// Longest run of consecutive items passing `test` (items oldest first).
+function tvLongestRun(items, test) {
+  let best = 0, cur = 0;
+  items.forEach(x => { cur = test(x) ? cur + 1 : 0; best = Math.max(best, cur); });
+  return best;
+}
+
+// Each player's longest run of consecutive appearances with a goal, across
+// the given games. Counts the games they played, so a week out doesn't end
+// a run. Only runs of 2+ are returned, best first.
+function tvScoringRunsFor(fixtures) {
+  const byId = new Map(fixtures.filter(fixtureCounts).map(f => [f.id, f]));
+  const out = [];
+  (teamEvents?.appsByPlayer || new Map()).forEach((apps, pid) => {
+    const games = apps.filter(a => byId.has(a.fixture_id))
+      .sort((x, y) => byId.get(x.fixture_id).date.localeCompare(byId.get(y.fixture_id).date));
+    const best = tvLongestRun(games, a => (a.goals || 0) > 0);
+    if (best >= 2) out.push({ id: pid, name: tvPlayerName(pid), best });
+  });
+  return out.sort((x, y) => y.best - x.best || x.name.localeCompare(y.name));
+}
+
+// W-D-L from the games a player played in (only games the app has, so in
+// seasons kept as the club's totals it can cover fewer games than their apps).
+function tvPlayerRecord(fixtures, playerId) {
+  const byId = new Map(fixtures.filter(fixtureCounts).map(f => [f.id, f]));
+  const rec = { p: 0, w: 0, d: 0, l: 0 };
+  (teamEvents?.appsByPlayer?.get(playerId) || []).forEach(a => {
+    const f = byId.get(a.fixture_id);
+    if (!f) return;
+    const o = fixtureOutcome(f);
+    rec.p += 1;
+    if (o === "W") rec.w += 1; else if (o === "D") rec.d += 1; else if (o === "L") rec.l += 1;
+  });
+  return rec;
+}
+
+const TV_SQUAD_SORTS = [
+  { id: "apps", label: "Apps" },
+  { id: "goals", label: "Goals" },
+  { id: "assists", label: "Assists" }
+];
+
 // --- Squad ----------------------------------------------------------------------------
 
 function tvSquadHtml(team, fixtures) {
-  const stats = tvPlayerStatsFor(fixtures).sort((x, y) => y.apps - x.apps || y.goals - x.goals || x.name.localeCompare(y.name));
+  // Ties fall back to apps, then name, whichever column leads.
+  const key = TV_SQUAD_SORTS.some(o => o.id === teamSquadSort) ? teamSquadSort : "apps";
+  const stats = tvPlayerStatsFor(fixtures).sort((x, y) => y[key] - x[key] || y.apps - x.apps || y.goals - x.goals || x.name.localeCompare(y.name));
   const q = teamSquadQuery.trim().toLowerCase();
   const shown = q ? stats.filter(p => p.name.toLowerCase().includes(q)) : stats;
 
@@ -804,6 +883,10 @@ function tvSquadHtml(team, fixtures) {
       <input type="search" id="team-squad-search" placeholder="Find a player" value="${escapeHtml(teamSquadQuery)}" autocomplete="off">
     </label>
     ${stats.length ? `
+      <div class="chips squad-sort" role="group" aria-label="Sort players by">
+        <span class="label">Sort by</span>
+        ${TV_SQUAD_SORTS.map(o => `<button type="button" class="chip" data-squad-sort="${o.id}" aria-pressed="${o.id === key}">${o.label}</button>`).join("")}
+      </div>
       <div class="card-head squad-head">
         <p class="label">${tvPeriodLabel()} · ${stats.length} player${stats.length === 1 ? "" : "s"}</p>
         <span class="squad-row__nums label"><span>Apps</span><span>G</span><span>A</span></span>
@@ -831,6 +914,10 @@ function tvPlayerPageHtml(team, playerId) {
   const name = tvPlayerName(playerId);
   const fixtures = tvPeriodFixtures(team);
   const mine = tvPlayerStatsFor(fixtures).find(p => p.id === playerId) || { apps: 0, goals: 0, assists: 0, motm: 0, dotd: 0, cleanSheets: 0 };
+  const record = tvPlayerRecord(fixtures, playerId);
+  const winPct = record.p ? Math.round((record.w / record.p) * 100) : null;
+  const perGame = mine.apps ? (mine.goals / mine.apps).toFixed(2) : null;
+  const scoringRun = tvScoringRunsFor(fixtures).find(r => r.id === playerId)?.best || 0;
   const byId = new Map(team.fixtures.map(f => [f.id, f]));
   const myApps = (teamEvents.appsByPlayer.get(playerId) || [])
     .map(a => ({ a, f: byId.get(a.fixture_id) }))
@@ -883,7 +970,9 @@ function tvPlayerPageHtml(team, playerId) {
     if (!t) return;
     seasons.set(y, { apps: t.apps, goals: t.goals, assists: t.assists, motm: t.motm, dotd: t.dotd, cs: 0 });
   });
-  tvCleanSheetsFor(team.fixtures).filter(c => c.playerId === playerId).forEach(({ fixture }) => {
+  const myCleanSheets = tvCleanSheetsFor(team.fixtures).filter(c => c.playerId === playerId);
+  const estimatedCs = myCleanSheets.filter(c => c.estimated).length;
+  myCleanSheets.forEach(({ fixture }) => {
     const y = seasonStartYear(fixture.date);
     if (!seasons.has(y)) seasons.set(y, blank());
     seasons.get(y).cs += 1;
@@ -915,6 +1004,16 @@ function tvPlayerPageHtml(team, playerId) {
       ${[["Apps", mine.apps], ["Goals", mine.goals], ["Assists", mine.assists], ["MOTM", mine.motm], ["DOTD", mine.dotd], ["Clean sheets", mine.cleanSheets]].map(([l, n]) => `
         <div class="card team-leader"><span class="label">${l}</span><span class="team-leader__n num">${n}</span></div>`).join("")}
     </div>
+    ${record.p ? `
+      <div class="card team-card">
+        <div class="stats">
+          <div><span class="stat-value num">${recordText(record)}</span><p class="label">W–D–L</p></div>
+          <div><span class="stat-value num">${winPct}%</span><p class="label">Win rate</p></div>
+          <div><span class="stat-value num">${perGame ?? "–"}</span><p class="label">Goals per game</p></div>
+        </div>
+        ${scoringRun ? `<p class="team-muted" style="margin-top:8px;">Longest scoring run: <span class="num">${scoringRun}</span> games in a row</p>` : ""}
+        ${record.p < mine.apps ? `<p class="insight-note" style="margin-top:8px;">W–D–L and win rate from the ${record.p} of ${mine.apps} games the app has.</p>` : ""}
+      </div>` : ""}
     ${positionsCard ? `<p class="label section-label">Positions · ${tvPeriodLabel()}</p>${positionsCard}` : ""}
     ${lastFive ? `<p class="label section-label">Last five games</p><div class="card" style="padding-top:4px;padding-bottom:4px;">${lastFive}</div>` : ""}
     ${partners ? `<p class="label section-label">Partnerships · ${tvPeriodLabel()}</p><div class="card"><ul class="partner-list">${partners}</ul></div>` : ""}
@@ -927,7 +1026,7 @@ function tvPlayerPageHtml(team, playerId) {
             <tbody>${seasonRows}</tbody>
           </table>
         </div>
-        <p class="insight-note" style="margin-top:8px;">Clean sheets go to the keeper and defenders (subs too, if given GK or DEF), in games with a saved line-up.</p>
+        <p class="insight-note" style="margin-top:8px;">Clean sheets go to the keeper and defenders (subs too, if given GK or DEF). In games without a saved line-up, they go to anyone who played and usually plays at the back.${estimatedCs ? ` ${estimatedCs} of ${escapeHtml(name)}'s are estimated that way.` : ""}</p>
       </div>` : ""}
   `;
 }
@@ -1126,6 +1225,9 @@ function tvStatsHtml(team, fixtures) {
   const home = teamRecord(played.filter(f => f.is_home));
   const away = teamRecord(played.filter(f => !f.is_home));
   const runs = teamRuns([...played].reverse());
+  const csRun = tvLongestRun([...played].reverse(), f => f.goals_against === 0);
+  const scoredRun = tvLongestRun([...played].reverse(), f => f.goals_for > 0);
+  const scoringRuns = tvScoringRunsFor(fixtures).slice(0, 5);
   const bigWin = widestMargin(played, "W");
   const bigLoss = widestMargin(played, "L");
   const marginLine = (f) => f
@@ -1144,6 +1246,10 @@ function tvStatsHtml(team, fixtures) {
       <div class="stats">
         <div><span class="stat-value num">${runs.bestWins}</span><p class="label">Most wins in a row</p></div>
         <div><span class="stat-value num">${runs.bestUnbeaten}</span><p class="label">Longest unbeaten</p></div>
+      </div>
+      <div class="stats">
+        <div><span class="stat-value num">${csRun}</span><p class="label">Clean sheets in a row</p></div>
+        <div><span class="stat-value num">${scoredRun}</span><p class="label">Scored in, in a row</p></div>
       </div>
       <div class="stats">
         <div><span class="stat-value num">${recordText(home)}</span><p class="label">Home (${home.p})</p></div>
@@ -1177,7 +1283,20 @@ function tvStatsHtml(team, fixtures) {
             </tbody>
           </table>
         </div>
-        <p class="insight-note" style="margin-top:8px;">CS: clean sheets, for the keeper and defenders (subs too, if given GK or DEF) in games with a saved line-up.</p>
+        <p class="insight-note" style="margin-top:8px;">CS: clean sheets, for the keeper and defenders (subs too, if given GK or DEF). In games without a saved line-up, they go to anyone who played and usually plays at the back.</p>
+      </div>` : ""}
+
+    ${scoringRuns.length ? `
+      <p class="label section-label">Scoring runs</p>
+      <div class="card">
+        <ul class="partner-list">
+          ${scoringRuns.map(r => `
+            <li>
+              <button type="button" class="team-link" data-player-page="${r.id}">${escapeHtml(tvShortName(r.id))}</button>
+              <span class="num partner-list__count">${r.best}</span>
+            </li>`).join("")}
+        </ul>
+        <p class="insight-note" style="margin-top:8px;">Most games in a row with a goal, counting only the games each player played.</p>
       </div>` : ""}
 
     <p class="label section-label">Partnerships</p>
@@ -1359,6 +1478,12 @@ function wireTeamViewEvents() {
       teamPage = null;
       paintTeamView();
       window.scrollTo(0, 0);
+      return;
+    }
+    const sortBtn = event.target.closest("[data-squad-sort]");
+    if (sortBtn) {
+      teamSquadSort = sortBtn.dataset.squadSort;
+      paintTeamView();
       return;
     }
     const report = event.target.closest("[data-match-report]");
