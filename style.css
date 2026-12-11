@@ -1189,3 +1189,14 @@ body.gym-timer-on { overflow: hidden; }
 /* Squad sort: Apps / Goals / Assists chips above the squad list. */
 .squad-sort { align-items: center; margin-top: var(--s-3); }
 .squad-sort .label { margin-right: var(--s-1); }
+
+/* Sync from Jack's sheet (sheet-sync.js). */
+.sync-open { margin-bottom: var(--s-3); }
+.sync-title { margin: var(--s-3) 0 var(--s-1); font: var(--t-title); letter-spacing: var(--track-tight); }
+.sync-error { margin-top: var(--s-2); color: var(--negative); }
+.sync-name { display: grid; gap: var(--s-1); padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+.sync-name:first-of-type { border-top: 0; }
+.sync-game { padding: var(--s-2) 0; border-top: 1px solid var(--line); }
+.sync-game:first-child { border-top: 0; }
+.sync-game__head { margin: 0; font-weight: 600; }
+.sync-game__line { margin: 2px 0 0; overflow-wrap: anywhere; }

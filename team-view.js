@@ -12,7 +12,7 @@
 let teamViewSeason = null;     // a season's start year, or "all"
 let teamViewSeasonTeamId = null;
 let teamTab = "overview";      // "overview" | "results" | "squad" | "stats" | "awards"
-let teamPage = null;           // null, { kind: "match", id } or { kind: "player", id }
+let teamPage = null;           // null, { kind: "match", id }, { kind: "player", id } or { kind: "sync" }
 let teamSquadQuery = "";
 let teamSquadSort = "apps";    // "apps" | "goals" | "assists"
 let teamEvents = null;         // appearances, goals and names for the open team
@@ -514,7 +514,7 @@ function paintTeamView() {
   const seasons = teamSeasons(team);
   const fixtures = tvPeriodFixtures(team);
   const rec = teamEvents ? tvRecordFor(fixtures) : teamRecord(fixtures);
-  const activeTab = teamPage?.kind === "match" ? "results" : teamPage?.kind === "player" ? "squad" : teamTab;
+  const activeTab = teamPage?.kind === "match" || teamPage?.kind === "sync" ? "results" : teamPage?.kind === "player" ? "squad" : teamTab;
 
   const seasonPicker = seasons.length ? `
     <label class="team-season">
@@ -532,6 +532,9 @@ function paintTeamView() {
     body = tvMatchReportHtml(team, teamPage.id);
   } else if (teamPage?.kind === "player") {
     body = tvPlayerPageHtml(team, teamPage.id);
+  } else if (teamPage?.kind === "sync") {
+    ssWire();
+    body = ssPageHtml(team);
   } else {
     body = {
       overview: tvOverviewHtml,
@@ -675,7 +678,11 @@ function tvOverviewHtml(team, fixtures) {
 // --- Results ------------------------------------------------------------------------
 
 function tvResultsHtml(team, fixtures) {
-  if (!fixtures.length) return `<div class="card"><p class="empty-state" style="padding:8px;">No games in ${tvPeriodLabel()} yet.</p></div>`;
+  // Only once a stats sheet is linked (teams.stats_sheet_url).
+  const sync = team.stats_sheet_url
+    ? `<button type="button" class="btn btn--ghost btn--sm sync-open" data-team-sync>Sync from Jack's sheet</button>`
+    : "";
+  if (!fixtures.length) return `${sync}<div class="card"><p class="empty-state" style="padding:8px;">No games in ${tvPeriodLabel()} yet.</p></div>`;
 
   const months = [];
   fixtures.forEach(f => {
@@ -684,7 +691,7 @@ function tvResultsHtml(team, fixtures) {
     months[months.length - 1].games.push(f);
   });
 
-  return months.map(m => {
+  return sync + months.map(m => {
     const r = teamRecord(m.games);
     const rows = m.games.map(f => {
       const outcome = fixtureOutcome(f);
@@ -1489,6 +1496,12 @@ function wireTeamViewEvents() {
     const report = event.target.closest("[data-match-report]");
     if (report) {
       teamPage = { kind: "match", id: report.dataset.matchReport };
+      paintTeamView();
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (event.target.closest("[data-team-sync]")) {
+      teamPage = { kind: "sync" };
       paintTeamView();
       window.scrollTo(0, 0);
       return;
