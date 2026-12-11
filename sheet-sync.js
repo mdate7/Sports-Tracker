@@ -6,8 +6,8 @@
 // (File → Share → Publish to web), and the link is kept on the team
 // (teams.stats_sheet_url, set by hand in the SQL Editor).
 //
-// The sheet is the source of truth for who scored, who assisted, MOTM and
-// DOTD. This screen reads it, pairs each of Jack's games with the app's game
+// The sheet is the source of truth for who scored, who assisted, MOTM,
+// DOTD, and the season's MOTM/DOTD vote totals (player_season_votes). This screen reads it, pairs each of Jack's games with the app's game
 // (same season, same score, same opponent), and shows what would change.
 // Nothing is written until "Apply". Squads, cards, votes, line-ups and
 // photos are left alone. The sheet has no dates, so a game the app doesn't
@@ -75,6 +75,27 @@ function ssSplitNames(value) {
   if (m && m[1]) v = m[1];
   if (/^everyone$/i.test(v.trim())) return [];
   return v.split(/\s*[\/&]\s*/).map(s => s.trim()).filter(Boolean);
+}
+
+// The season's vote totals ("noms") from the table at the top of the tab:
+// the header row has "MOTM noms" and "DOTD noms" columns, then one row per
+// player until the first blank row. Jack counts votes per game but only
+// keeps the season totals, so that's all the sheet can give. Players with
+// no votes are left out (no need to place names that add nothing).
+// Returns [{ name, motm, dotd }], or null if the columns aren't there.
+function ssParseVotes(rows) {
+  const cell = (r, i) => String(r[i] ?? "").trim();
+  const head = rows.findIndex(r => r.some(c => /^motm noms$/i.test(String(c).trim())));
+  if (head === -1) return null;
+  const mCol = rows[head].findIndex(c => /^motm noms$/i.test(String(c).trim()));
+  const dCol = rows[head].findIndex(c => /^dotd noms$/i.test(String(c).trim()));
+  if (dCol === -1) return null;
+  const out = [];
+  for (let i = head + 1; i < rows.length && cell(rows[i], 0); i++) {
+    const motm = Number(cell(rows[i], mCol)) || 0, dotd = Number(cell(rows[i], dCol)) || 0;
+    if (motm || dotd) out.push({ name: cell(rows[i], 0), motm, dotd });
+  }
+  return out;
 }
 
 // Jack's tab → { seasonStart, games: [{ header, opponent, gf, ga, goals, motm, dotd }] }.
@@ -147,7 +168,9 @@ async function ssBuildPlan(team) {
   if (!team.stats_sheet_url) throw new Error("This team has no stats sheet link yet.");
   const res = await fetch(team.stats_sheet_url, { cache: "no-store" });
   if (!res.ok) throw new Error(`The sheet didn't load (${res.status}). Is it still published?`);
-  const sheet = ssParseSheet(ssParseCsv(await res.text()));
+  const rows = ssParseCsv(await res.text());
+  const sheet = ssParseSheet(rows);
+  const votes = ssParseVotes(rows);
   if (!sheet.games.length) throw new Error("No games found in the sheet. Has the layout changed?");
 
   const { data: players, error: playersError } = await supabaseClient
@@ -170,11 +193,13 @@ async function ssBuildPlan(team) {
   // Fresh rows for the matched games, so the comparison is against what's
   // saved now, not what the team view loaded earlier.
   const ids = [...matchedIds];
-  const [appsRes, goalsRes] = await Promise.all([
+  const [appsRes, goalsRes, votesRes] = await Promise.all([
     selectWhereIn("fixture_appearances", "*", "fixture_id", ids),
-    selectWhereIn("fixture_goals", "fixture_id, position, scorer_player_id, assist_player_id, own_goal", "fixture_id", ids)
+    selectWhereIn("fixture_goals", "fixture_id, position, scorer_player_id, assist_player_id, own_goal", "fixture_id", ids),
+    supabaseClient.from("player_season_votes").select("*").eq("team_id", team.id).eq("season_start", sheet.seasonStart)
   ]);
   if (appsRes.error || goalsRes.error) throw new Error("Couldn't load the app's games to compare.");
+  if (votesRes.error) console.error("Failed to load season votes:", votesRes.error);
 
   const names = new Map();   // raw → resolution
   const nameOf = (raw) => {
@@ -185,6 +210,12 @@ async function ssBuildPlan(team) {
     (g.motm || []).forEach(nameOf);
     (g.dotd || []).forEach(nameOf);
   });
+  (votes || []).forEach(v => nameOf(v.name));
+
+  // Jack's vote totals cover his games, so they count up to the latest of
+  // those the app has. The Awards tab adds per-game votes from app games
+  // after that date (results entered before Jack has caught up).
+  const coveredDates = pairs.filter(p => p.f).map(p => p.f.date).sort();
 
   return {
     seasonStart: sheet.seasonStart,
@@ -193,6 +224,9 @@ async function ssBuildPlan(team) {
     pairs,
     appsByFixture: groupRows(appsRes.data, "fixture_id"),
     goalsByFixture: groupRows(goalsRes.data, "fixture_id"),
+    votes,
+    votesUpTo: coveredDates[coveredDates.length - 1] || null,
+    savedVotes: votesRes.error ? [] : votesRes.data || [],
     appOnly: appGames.filter(f => !matchedIds.has(f.id))
   };
 }
@@ -268,6 +302,46 @@ function ssDiffs(pair) {
   return out;
 }
 
+// Season vote totals as they'd be saved: player id → { motm, dotd }. Two
+// sheet names for one player are added together.
+function ssTargetVotes() {
+  const out = new Map();
+  (ssState.plan.votes || []).forEach(v => {
+    const id = ssIdFor(v.name);
+    if (!id) return;
+    const t = out.get(id) || { motm: 0, dotd: 0 };
+    t.motm += v.motm; t.dotd += v.dotd;
+    out.set(id, t);
+  });
+  return out;
+}
+
+// What changes in the season's vote totals, as lines, or [] if nothing.
+function ssVoteDiffs() {
+  const plan = ssState.plan;
+  if (!plan.votes) return [];
+  const want = ssTargetVotes();
+  const had = new Map(plan.savedVotes.map(v => [v.player_id, v]));
+  const name = (id) => id.startsWith("new:") ? id.slice(4) : tvPlayerName(id);
+  const lines = [];
+  new Set([...want.keys(), ...had.keys()]).forEach(id => {
+    const w = want.get(id) || { motm: 0, dotd: 0 };
+    const h = had.get(id);
+    const hm = h?.motm_votes || 0, hd = h?.dotd_votes || 0;
+    if (w.motm === hm && w.dotd === hd) return;
+    const part = (label, a, b) => a === b ? "" : `${label} ${a}→${b}`;
+    lines.push(`${name(id)}: ${[part("MOTM", hm, w.motm), part("DOTD", hd, w.dotd)].filter(Boolean).join(", ")}`);
+  });
+  lines.sort((a, b) => a.localeCompare(b));
+  // Same totals but now covering more games: the date still needs saving,
+  // or the Awards tab would count those games' app votes on top.
+  const savedUpTo = plan.savedVotes[0]?.votes_up_to || null;
+  if (!lines.length && want.size && savedUpTo !== plan.votesUpTo) {
+    lines.push(`Totals now cover games up to ${plan.votesUpTo ? formatFixtureDate(plan.votesUpTo) : "the end of the season"}`);
+  }
+  return lines;
+}
+
 // --- Writing ---------------------------------------------------------------------
 
 async function ssApply(team) {
@@ -332,7 +406,26 @@ async function ssApply(team) {
     }
   }
 
-  // 3. Teach the app the names matched by hint, surname or by hand, so the
+  // 3. The season's vote totals, replaced whole: Jack's table is the full
+  // list, so anyone missing from it has no votes.
+  let votesSaved = false;
+  if (plan.votes && ssVoteDiffs().length) {
+    const rows = [...ssTargetVotes()].map(([id, t]) => ({
+      team_id: team.id, season_start: plan.seasonStart, player_id: real(id),
+      motm_votes: t.motm, dotd_votes: t.dotd, votes_up_to: plan.votesUpTo
+    })).filter(r => r.player_id);
+    const { error: clearError } = await supabaseClient.from("player_season_votes").delete()
+      .eq("team_id", team.id).eq("season_start", plan.seasonStart);
+    const { error } = clearError ? { error: clearError } : rows.length
+      ? await supabaseClient.from("player_season_votes").insert(rows)
+      : { error: null };
+    if (error) {
+      console.error("Failed to save season votes:", error);
+      failed.push("the vote totals");
+    } else votesSaved = true;
+  }
+
+  // 4. Teach the app the names matched by hint, surname or by hand, so the
   // next sync (and pasted squads) recognise them straight away. Not saving
   // one only means it's worked out again next time.
   const learn = new Map(); // player id → [raw]
@@ -351,7 +444,7 @@ async function ssApply(team) {
     if (error) console.error("Failed to save alias:", error);
   }
 
-  return { updated, failed, newPlayers: newRaws.length };
+  return { updated, failed, newPlayers: newRaws.length, votesSaved };
 }
 
 // --- Screen ------------------------------------------------------------------------
@@ -413,21 +506,30 @@ function ssPageHtml(team) {
   const changed = changes.filter(c => c.diffs.length);
   const same = changes.length - changed.length;
   const missing = plan.pairs.filter(p => !p.f);
+  const voteLines = todo ? [] : ssVoteDiffs();
+  const total = changed.length + (voteLines.length ? 1 : 0);
   const when = (f) => formatFixtureDate(f.date);
 
   return `${back}${intro}
     <p class="team-muted">${seasonLabel(plan.seasonStart)} · ${plan.pairs.length} game${plan.pairs.length === 1 ? "" : "s"} in the sheet</p>
     ${namesHtml}
     ${todo ? `<p class="team-muted" style="margin-top:12px;">Choose ${todo === 1 ? "that name" : `those ${todo} names`} to see the changes.</p>` : `
-      <p class="label section-label">Changes (${changed.length})</p>
+      <p class="label section-label">Games (${changed.length} to change)</p>
       <div class="card">
         ${changed.length ? changed.map(({ p, diffs }) => `
           <div class="sync-game">
             <p class="sync-game__head">${escapeHtml(p.f.opponent || p.g.opponent)} <span class="num">${p.g.gf}–${p.g.ga}</span> <span class="team-muted">· ${when(p.f)}</span></p>
             ${diffs.map(d => `<p class="team-muted sync-game__line">${escapeHtml(d)}</p>`).join("")}
-          </div>`).join("") : `<p class="team-muted">Nothing to change: the app already matches the sheet.</p>`}
+          </div>`).join("") : `<p class="team-muted">Every game already matches the sheet.</p>`}
         ${same && changed.length ? `<p class="insight-note" style="margin-top:8px;">${same} other game${same === 1 ? " already matches" : "s already match"}.</p>` : ""}
       </div>`}
+    ${!todo && plan.votes ? `
+      <p class="label section-label">Votes${voteLines.length ? ` (${voteLines.length} change${voteLines.length === 1 ? "" : "s"})` : ""}</p>
+      <div class="card">
+        ${voteLines.length ? voteLines.map(l => `<p class="sync-game__line">${escapeHtml(l)}</p>`).join("") : `<p class="team-muted">The season's MOTM and DOTD votes already match the sheet.</p>`}
+        <p class="insight-note" style="margin-top:8px;">Jack keeps season totals, not each game's votes. These cover his games up to ${plan.votesUpTo ? formatFixtureDate(plan.votesUpTo) : "the latest one"}; votes entered in the app for later games are added on top.</p>
+      </div>` : ""}
+    ${!todo && !plan.votes ? `<p class="insight-note" style="margin-top:12px;">No "MOTM noms" / "DOTD noms" columns found in the sheet, so votes weren't checked.</p>` : ""}
     ${missing.length ? `
       <p class="label section-label">In the sheet, not in the app (${missing.length})</p>
       <div class="card">
@@ -440,7 +542,7 @@ function ssPageHtml(team) {
         ${plan.appOnly.map(f => `<p class="sync-game__line">${escapeHtml(f.opponent || "Unknown opponent")} <span class="num">${f.goals_for}–${f.goals_against}</span> <span class="team-muted">· ${when(f)}</span></p>`).join("")}
         <p class="insight-note" style="margin-top:8px;">Left alone. If one of these is a game in the sheet, the opponent or score differs between the two.</p>
       </div>` : ""}
-    ${!todo && changed.length ? `<button type="button" class="btn" data-sync-action="apply" style="margin-top:16px;">Apply ${changed.length} change${changed.length === 1 ? "" : "s"}</button>` : ""}
+    ${!todo && total ? `<button type="button" class="btn" data-sync-action="apply" style="margin-top:16px;">Apply ${total} change${total === 1 ? "" : "s"}</button>` : ""}
   `;
 }
 
@@ -481,7 +583,8 @@ function ssWire() {
         const r = await ssApply(team);
         ssState.status = "done";
         ssState.message = `Updated ${r.updated} game${r.updated === 1 ? "" : "s"}` +
-          (r.newPlayers ? `, added ${r.newPlayers} new player${r.newPlayers === 1 ? "" : "s"}` : "") + "." +
+          (r.newPlayers ? `, added ${r.newPlayers} new player${r.newPlayers === 1 ? "" : "s"}` : "") +
+          (r.votesSaved ? " and the season's votes" : "") + "." +
           (r.failed.length ? ` Couldn't save: ${r.failed.join(", ")}. Check again to retry.` : "");
       } catch (err) {
         console.error("Sheet sync apply failed:", err);
