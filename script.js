@@ -108,9 +108,15 @@ function flattenMatchRow(row) {
       holesPlayed: d.holes_played,
       playingHandicap: d.playing_handicap ?? null,
       stablefordPoints: d.stableford_points ?? null,
+      // "Yellow · 6,120 yds", from course search. Empty for typed-in rounds.
+      teeLabel: d.tee_name ? `${d.tee_name}${d.tee_yards ? ` · ${Number(d.tee_yards).toLocaleString("en-GB")} yds` : ""}` : null,
+      teeName: d.tee_name ?? null,
+      teeYards: d.tee_yards ?? null,
+      courseRating: d.course_rating ?? null,
+      slopeRating: d.slope_rating ?? null,
       holes: (row.golf_holes || [])
         .sort((a, b) => a.hole_number - b.hole_number)
-        .map(h => ({ par: h.par, strokes: h.strokes, putts: h.putts, si: h.stroke_index ?? "" }))
+        .map(h => ({ par: h.par, strokes: h.strokes, putts: h.putts, si: h.stroke_index ?? "", yards: h.yardage ?? null }))
     };
   }
 
@@ -177,7 +183,8 @@ const sportFields = {
     { key: "holesPlayed", label: "Holes Played", type: "number" },
     { key: "playedWith", label: "Played With", type: "text", summary: true, autocomplete: true },
     { key: "stablefordPoints", label: "Stableford points", type: "number" },
-    { key: "playingHandicap", label: "Playing handicap", type: "number" }
+    { key: "playingHandicap", label: "Playing handicap", type: "number" },
+    { key: "teeLabel", label: "Tees", type: "text" }
   ],
   gym: [
     { key: "typeLabel", label: "Session Type", type: "text", summary: true },

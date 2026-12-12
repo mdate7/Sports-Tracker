@@ -89,7 +89,16 @@ async function saveCourseProfile(courseName, parPerHole, strokeIndexPerHole = nu
 }
 
 function buildGolfSetup() {
+  pickedCourse = null;
   form.innerHTML = `
+    <div class="field">
+      <label class="label" for="course-search-input">Find your course</label>
+      <div class="course-search">
+        <input type="search" id="course-search-input" placeholder="e.g. Royal Blackheath" autocomplete="off" enterkeyhint="search">
+        <button type="button" id="course-search-btn" class="btn btn--ghost btn--sm">Search</button>
+      </div>
+      <div id="course-search-results" class="course-results"></div>
+    </div>
     <div class="field">
       <label class="label" for="golf-course-name">Course Name</label>
       <input type="text" id="golf-course-name" required>
@@ -109,6 +118,7 @@ function buildGolfSetup() {
     <input type="file" id="golf-scorecard-input" accept="image/*" style="display:none">
   `;
   document.getElementById("golf-start-btn").addEventListener("click", startGolfRound);
+  wireCourseSearch();
 
   document.getElementById("golf-camera-btn").addEventListener("click", () => {
     document.getElementById("golf-scorecard-camera").click();
@@ -125,24 +135,139 @@ function buildGolfSetup() {
   });
 }
 
+// --- Course search ------------------------------------------------------------
+// Find the course and tee before the round, so par, stroke index and yards
+// fill in by themselves. Goes through the golf-courses Edge Function, which
+// keeps the GolfCourseAPI key and caches answers (the free plan allows 35
+// requests a day). Typing the course in by hand still works as before.
+let pickedCourse = null; // { id, name, tee: { label, rating, slope, holes: [{ par, si, yards }] } }
+
+async function golfCoursesCall(body) {
+  const { data, error } = await supabaseClient.functions.invoke("golf-courses", { body });
+  if (error) {
+    // The function's own message (e.g. today's limit reached) is in the response.
+    let message = "Course search isn't working right now. Type the course in instead.";
+    try { message = (await error.context.json()).error || message; } catch (e) { /* keep the default */ }
+    throw new Error(message);
+  }
+  return data;
+}
+
+function wireCourseSearch() {
+  const input = document.getElementById("course-search-input");
+  const box = document.getElementById("course-search-results");
+  if (!input || !box) return;
+  const nameOf = (c) => c.course && c.course !== c.club ? `${c.club} – ${c.course}` : c.club || c.course;
+
+  const search = async () => {
+    const q = input.value.trim();
+    if (q.length < 3) { box.innerHTML = `<p class="tiny course-results__note">Type at least 3 letters.</p>`; return; }
+    box.innerHTML = `<p class="tiny course-results__note">Searching…</p>`;
+    try {
+      const { results } = await golfCoursesCall({ action: "search", query: q });
+      box.innerHTML = results.length
+        ? results.map(c => `
+            <button type="button" class="course-result" data-course-id="${escapeHtml(c.id)}">
+              <span class="course-result__name">${escapeHtml(nameOf(c))}</span>
+              ${c.place ? `<span class="tiny course-result__place">${escapeHtml(c.place)}</span>` : ""}
+            </button>`).join("")
+        : `<p class="tiny course-results__note">No courses found. Try the club's name, or type the course in below.</p>`;
+    } catch (err) {
+      box.innerHTML = `<p class="tiny course-results__note">${escapeHtml(err.message)}</p>`;
+    }
+  };
+  document.getElementById("course-search-btn").addEventListener("click", search);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } });
+
+  // The results box is redrawn as you go, so one delegated listener covers it.
+  box.addEventListener("click", async (e) => {
+    const result = e.target.closest("[data-course-id]");
+    const teeBtn = e.target.closest("[data-tee]");
+    if (result) {
+      box.innerHTML = `<p class="tiny course-results__note">Loading the scorecard…</p>`;
+      try {
+        const { course } = await golfCoursesCall({ action: "course", id: result.dataset.courseId });
+        if (!course.tees.length) {
+          box.innerHTML = `<p class="tiny course-results__note">No scorecard for ${escapeHtml(nameOf(course))} yet. Type the course in below.</p>`;
+          return;
+        }
+        pickedCourse = { id: course.id, name: nameOf(course), tees: course.tees, tee: null };
+        box.innerHTML = `
+          <p class="course-picked">${escapeHtml(pickedCourse.name)}</p>
+          <p class="label">Which tees?</p>
+          <div class="chips course-tees">
+            ${course.tees.map((t, i) => `
+              <button type="button" class="chip" data-tee="${i}" aria-pressed="false">
+                ${escapeHtml(t.name)}${t.gender === "women" ? " (W)" : ""} · <span class="num">${t.yards ? `${Number(t.yards).toLocaleString("en-GB")} yds` : `par ${t.par}`}</span>
+              </button>`).join("")}
+          </div>`;
+      } catch (err) {
+        box.innerHTML = `<p class="tiny course-results__note">${escapeHtml(err.message)}</p>`;
+      }
+      return;
+    }
+    if (teeBtn && pickedCourse) {
+      const t = pickedCourse.tees[Number(teeBtn.dataset.tee)];
+      pickedCourse.tee = { label: t.gender === "women" ? `${t.name} (W)` : t.name, rating: t.rating, slope: t.slope, holes: t.holes };
+      box.querySelectorAll("[data-tee]").forEach(b => b.setAttribute("aria-pressed", String(b === teeBtn)));
+      document.getElementById("golf-course-name").value = pickedCourse.name;
+      document.getElementById("golf-num-holes").value = t.holes.length;
+    }
+  });
+
+  // Typing a different course name by hand drops the picked tee, so a typed
+  // course never gets another course's par and SI.
+  document.getElementById("golf-course-name").addEventListener("input", (e) => {
+    if (pickedCourse && e.target.value.trim() !== pickedCourse.name) {
+      pickedCourse = null;
+      box.innerHTML = "";
+    }
+  });
+}
+
+// The tee columns for golf_details: only when the round came from course
+// search, so editing an older or typed-in round leaves them as they were.
+function teeColumns(round) {
+  if (!round.tee) return {};
+  return {
+    course_api_id: round.tee.apiId || null,
+    tee_name: round.tee.name || null,
+    tee_yards: round.tee.yards || null,
+    course_rating: round.tee.rating ?? null,
+    slope_rating: round.tee.slope ?? null
+  };
+}
+
 async function startGolfRound() {
   const courseName = document.getElementById("golf-course-name").value.trim();
   const numHoles = Number(document.getElementById("golf-num-holes").value);
   if (!courseName || !numHoles) return;
 
   const playingHandicap = readHandicapInput("golf-handicap");
-  const profile = await getCourseProfile(courseName);
+  // A tee picked from course search fills par, SI and yards hole by hole.
+  // Otherwise the course's saved par and SI from earlier rounds, if any.
+  const tee = pickedCourse?.tee || null;
+  const profile = tee ? null : await getCourseProfile(courseName);
   const holes = [];
   for (let i = 0; i < numHoles; i++) {
+    const t = tee?.holes[i];
     holes.push({
-      par: profile && profile.parPerHole[i] ? profile.parPerHole[i] : "",
-      si: profile && profile.strokeIndexPerHole[i] ? profile.strokeIndexPerHole[i] : "",
+      par: t ? t.par ?? "" : profile && profile.parPerHole[i] ? profile.parPerHole[i] : "",
+      si: t ? t.si ?? "" : profile && profile.strokeIndexPerHole[i] ? profile.strokeIndexPerHole[i] : "",
+      yards: t?.yards ?? null,
       strokes: "",
       putts: ""
     });
   }
 
   golfRound = { courseName, numHoles, playingHandicap, holes, holeIndex: 0 };
+  if (tee) {
+    golfRound.tee = {
+      apiId: pickedCourse.id, name: tee.label, rating: tee.rating, slope: tee.slope,
+      // Yards for the holes actually played (front nine of an 18-hole tee, say).
+      yards: holes.reduce((s, h) => s + (h.yards || 0), 0) || null
+    };
+  }
   saveRoundProgress();
   renderHoleStep();
 }
@@ -352,6 +477,7 @@ function renderHoleStep() {
   form.innerHTML = `
     <p class="label" style="text-align:center;">Hole ${holeIndex + 1} of ${numHoles}</p>
     <p class="stat-value" style="text-align:center;font:var(--t-hero);margin:2px 0;">Par ${hole.par || "?"}</p>
+    ${hole.yards ? `<p class="label num" style="text-align:center;">${hole.yards} yds${golfRound.tee?.name ? ` · ${escapeHtml(golfRound.tee.name)}` : ""}</p>` : ""}
 
     <div class="stepper stepper--lg" style="justify-content:center;gap:24px;margin:24px 0 6px;">
       <button type="button" id="strokes-minus">−</button>
@@ -737,7 +863,7 @@ function finishGolfRound() {
 
       const { error: detailError } = await supabaseClient
         .from("golf_details")
-        .update({ course_name: golfRound.courseName, played_with: playedWithValue, strokes: totalStrokes, par: totalPar, holes_played: golfRound.numHoles, playing_handicap: handicapValue, stableford_points: pointsValue })
+        .update({ course_name: golfRound.courseName, played_with: playedWithValue, strokes: totalStrokes, par: totalPar, holes_played: golfRound.numHoles, playing_handicap: handicapValue, stableford_points: pointsValue, ...teeColumns(golfRound) })
         .eq("match_id", matchId);
       // An edit can't be rolled back, so say exactly what didn't save and leave
       // the screen open so they can try again, instead of failing silently.
@@ -756,7 +882,7 @@ function finishGolfRound() {
 
       const holeRows = holes.map((h, index) => ({
         match_id: matchId, hole_number: index + 1, par: h.par, strokes: h.strokes, putts: h.putts,
-        stroke_index: h.si || null
+        stroke_index: h.si || null, yardage: h.yards || null
       }));
       const { error: holesError } = await supabaseClient.from("golf_holes").insert(holeRows);
       if (holesError) {
@@ -779,10 +905,10 @@ function finishGolfRound() {
 
       const { error: detailError } = await supabaseClient
         .from("golf_details")
-        .insert({ match_id: matchRow.id, course_name: golfRound.courseName, played_with: playedWithValue, strokes: totalStrokes, par: totalPar, holes_played: golfRound.numHoles, playing_handicap: handicapValue, stableford_points: pointsValue });
+        .insert({ match_id: matchRow.id, course_name: golfRound.courseName, played_with: playedWithValue, strokes: totalStrokes, par: totalPar, holes_played: golfRound.numHoles, playing_handicap: handicapValue, stableford_points: pointsValue, ...teeColumns(golfRound) });
       const holeRows = holes.map((h, index) => ({
         match_id: matchRow.id, hole_number: index + 1, par: h.par, strokes: h.strokes, putts: h.putts,
-        stroke_index: h.si || null
+        stroke_index: h.si || null, yardage: h.yards || null
       }));
       const { error: holesError } = detailError
         ? { error: null }
