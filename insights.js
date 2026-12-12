@@ -24,6 +24,7 @@ function addDaysIso(s, n) { const d = parseIso(s); d.setDate(d.getDate() + n); r
 const monthKey = (s) => s.slice(0, 7);
 const shortDate = (s) => parseIso(s).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const monthName = (key) => new Date(key + "-01T00:00").toLocaleDateString("en-GB", { month: "short" });
+const monthYear = (s) => parseIso(s.slice(0, 7) + "-01").toLocaleDateString("en-GB", { month: "short", year: "2-digit" });
 
 // Consecutive weeks with at least one activity. The current week counts if it
 // has something; if it doesn't yet, the streak is still alive from last week.
@@ -42,6 +43,65 @@ function weekStreaks(dates) {
     prev = w;
   });
   return { current, best };
+}
+
+// --- period filter -----------------------------------------------------------
+
+// Which stretch of time the tab covers. Saved per device, like the theme.
+const INSIGHT_PERIODS = [
+  { id: "month", label: "This month" },
+  { id: "3m", label: "3 months" },
+  { id: "season", label: "Season" },
+  { id: "year", label: "This year" },
+  { id: "all", label: "All time" },
+  { id: "custom", label: "Custom" }
+];
+function loadInsightsPeriod() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("insightsPeriod") || "null");
+    if (saved && INSIGHT_PERIODS.some(p => p.id === saved.id)) return saved;
+  } catch (err) { /* a bad saved value just falls back to All time */ }
+  return { id: "all" };
+}
+let insightsPeriod = loadInsightsPeriod();
+function saveInsightsPeriod() {
+  try { localStorage.setItem("insightsPeriod", JSON.stringify(insightsPeriod)); } catch (err) { /* private mode */ }
+}
+
+// { from, to, label, short } as ISO dates (inclusive), or null for All time.
+// The season runs August to July, as in the team view.
+function insightsRange(period = insightsPeriod) {
+  const today = todayISODate();
+  const d = parseIso(today);
+  if (period.id === "month") return { from: today.slice(0, 8) + "01", to: today, label: "this month", short: monthName(monthKey(today)) };
+  if (period.id === "3m") {
+    const from = new Date(d); from.setMonth(from.getMonth() - 3); from.setDate(from.getDate() + 1);
+    return { from: isoDate(from), to: today, label: "the last 3 months", short: "3 months" };
+  }
+  if (period.id === "season") {
+    const y = d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1;
+    return { from: `${y}-08-01`, to: today, label: `the ${y}/${String(y + 1).slice(2)} season`, short: `${y}/${String(y + 1).slice(2)}` };
+  }
+  if (period.id === "year") return { from: today.slice(0, 4) + "-01-01", to: today, label: today.slice(0, 4), short: today.slice(0, 4) };
+  if (period.id === "custom" && period.from && period.to) {
+    const [from, to] = period.from <= period.to ? [period.from, period.to] : [period.to, period.from];
+    return { from, to, label: `${shortDate(from)} – ${shortDate(to)}`, short: "this period" };
+  }
+  return null;
+}
+const inRange = (range) => (m) => !range || (m.date.slice(0, 10) >= range.from && m.date.slice(0, 10) <= range.to);
+
+function periodPickerHtml() {
+  const p = insightsPeriod;
+  return `
+    <div class="chips insights-period" role="group" aria-label="Time period">
+      ${INSIGHT_PERIODS.map(o => `<button type="button" class="chip chip--sm" data-insights-period="${o.id}" aria-pressed="${o.id === p.id}">${o.label}</button>`).join("")}
+    </div>
+    ${p.id === "custom" ? `
+      <div class="insights-custom">
+        <div class="field"><label class="label" for="insights-from">From</label><input type="date" id="insights-from" value="${escapeHtml(p.from || "")}" max="${todayISODate()}"></div>
+        <div class="field"><label class="label" for="insights-to">To</label><input type="date" id="insights-to" value="${escapeHtml(p.to || "")}" max="${todayISODate()}"></div>
+      </div>` : ""}`;
 }
 
 // --- small building blocks -------------------------------------------------
@@ -87,7 +147,8 @@ function hideTip() { if (insightsTip) insightsTip.hidden = true; }
 // --- charts ----------------------------------------------------------------
 
 // Stacked columns: weeks × sports. `weeks` = [{ start, counts: {sport: n} }].
-function weeklyColumnsSvg(weeks) {
+// With unit "month", each column is a calendar month starting on `start`.
+function weeklyColumnsSvg(weeks, unit = "week") {
   const W = 340, H = 150, padL = 22, padB = 22, padT = 8;
   const plotW = W - padL, plotH = H - padB - padT;
   const totals = weeks.map(w => INSIGHT_SPORTS.reduce((s, k) => s + (w.counts[k] || 0), 0));
@@ -123,13 +184,13 @@ function weeklyColumnsSvg(weeks) {
     return `
       <g>
         ${segs}
-        ${showDate ? `<text x="${x + barW / 2}" y="${H - 6}" class="chart-tick" text-anchor="middle">${shortDate(w.start)}</text>` : ""}
+        ${showDate ? `<text x="${x + barW / 2}" y="${H - 6}" class="chart-tick" text-anchor="middle">${unit === "month" ? monthYear(w.start) : shortDate(w.start)}</text>` : ""}
         <rect class="chart-hit" x="${padL + band * i}" y="${padT}" width="${band}" height="${plotH}" tabindex="0"
-          data-tip="${escapeHtml(`<strong>w/c ${shortDate(w.start)}</strong><br>${label}`)}"/>
+          data-tip="${escapeHtml(`<strong>${unit === "month" ? monthYear(w.start) : `w/c ${shortDate(w.start)}`}</strong><br>${label}`)}"/>
       </g>`;
   }).join("");
 
-  return `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Activities per week for the last ${weeks.length} weeks, by sport">${grid}${cols}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart-svg" role="img" aria-label="Activities per ${unit} for ${weeks.length} ${unit}s, by sport">${grid}${cols}</svg>`;
 }
 
 // A single-series line with optional zero baseline (e.g. score vs par).
@@ -194,7 +255,10 @@ const tableView = (summary, head, rows) => `
 
 // --- sections ----------------------------------------------------------------
 
-function overviewHtml(all) {
+// `all` is every activity (streaks always count all time: a streak is about
+// now); `list` is the chosen period's.
+function overviewHtml(all, list = all, range = null) {
+  if (range) return periodOverviewHtml(all, list, range);
   const today = todayISODate();
   const thisMonth = monthKey(today);
   const lastMonthDate = parseIso(today); lastMonthDate.setDate(1); lastMonthDate.setMonth(lastMonthDate.getMonth() - 1);
@@ -236,6 +300,60 @@ function overviewHtml(all) {
         ${weeklyColumnsSvg(weeks)}
         ${tableView("Show as table", ["Week of", ...used.map(k => sportNames[k])], weeks.map(w => [shortDate(w.start), ...used.map(k => w.counts[k] || 0)]))}
       ` : `<p class="empty-state" style="padding:12px 8px;">Nothing in the last 12 weeks.</p>`}
+    </div>`;
+}
+
+// Overview for a chosen period: how many, how that compares with the same
+// length of time just before, how many of its weeks had something, and the
+// activity chart across the period (weekly up to 16 weeks, monthly beyond).
+function periodOverviewHtml(all, list, range) {
+  const { current, best } = weekStreaks(all.map(m => m.date));
+  const days = Math.round((parseIso(range.to) - parseIso(range.from)) / 86400000) + 1;
+  const prevTo = addDaysIso(range.from, -1), prevFrom = addDaysIso(range.from, -days);
+  const nPrev = all.filter(inRange({ from: prevFrom, to: prevTo })).length;
+  const diff = list.length - nPrev;
+
+  const firstWeek = weekStartIso(range.from), lastWeek = weekStartIso(range.to);
+  const nWeeks = Math.round((parseIso(lastWeek) - parseIso(firstWeek)) / (7 * 86400000)) + 1;
+  const activeWeeks = new Set(list.map(m => weekStartIso(m.date))).size;
+
+  const unit = nWeeks > 16 ? "month" : "week";
+  const cols = [];
+  if (unit === "week") {
+    for (let w = firstWeek; w <= lastWeek; w = addDaysIso(w, 7)) cols.push({ start: w, counts: {} });
+  } else {
+    const c = parseIso(range.from.slice(0, 7) + "-01");
+    while (isoDate(c) <= range.to) { cols.push({ start: isoDate(c), counts: {} }); c.setMonth(c.getMonth() + 1); }
+  }
+  const keyOf = unit === "week" ? weekStartIso : (s) => s.slice(0, 7) + "-01";
+  const byStart = new Map(cols.map(w => [w.start, w]));
+  list.forEach(m => {
+    const w = byStart.get(keyOf(m.date.slice(0, 10)));
+    if (w && INSIGHT_SPORTS.includes(m.sport)) w.counts[m.sport] = (w.counts[m.sport] || 0) + 1;
+  });
+  const used = INSIGHT_SPORTS.filter(k => cols.some(w => w.counts[k]));
+  const totalsBySport = Object.fromEntries(used.map(k => [k, cols.reduce((s, w) => s + (w.counts[k] || 0), 0)]));
+
+  return `
+    <div class="stat-grid">
+      ${statTile("Activities", list.length, diff === 0 ? "Same as the period before" : `${diff > 0 ? "+" : "−"}${Math.abs(diff)} vs the period before`)}
+      ${statTile("Active weeks", activeWeeks, `of ${nWeeks}`)}
+      ${statTile("Week streak", current, current ? `week${current === 1 ? "" : "s"} in a row` : "Log something to start one")}
+      ${statTile("Best streak", best, `week${best === 1 ? "" : "s"}, all time`)}
+    </div>
+
+    <div class="card chart">
+      <div class="card-head">
+        <p class="label">${unit === "week" ? "By week" : "By month"}</p>
+        <p class="label">Activities</p>
+      </div>
+      ${used.length ? `
+        <div class="chart-legend">
+          ${used.map(k => `<span><i style="background:var(--chart-${k})"></i>${sportNames[k]} <span class="num">${totalsBySport[k]}</span></span>`).join("")}
+        </div>
+        ${weeklyColumnsSvg(cols, unit)}
+        ${tableView("Show as table", [unit === "week" ? "Week of" : "Month", ...used.map(k => sportNames[k])], cols.map(w => [unit === "week" ? shortDate(w.start) : monthYear(w.start), ...used.map(k => w.counts[k] || 0)]))}
+      ` : `<p class="empty-state" style="padding:12px 8px;">Nothing logged in ${escapeHtml(range.label)}.</p>`}
     </div>`;
 }
 
@@ -434,7 +552,9 @@ function renderInsights() {
       <p style="font:var(--t-body);color:var(--muted);margin-top:6px;">Log an activity with the + button and your stats will build up here.</p></div>`;
     return;
   }
-  const bySport = (k) => all.filter(m => m.sport === k);
+  const range = insightsRange();
+  const inPeriod = all.filter(inRange(range));
+  const bySport = (k) => inPeriod.filter(m => m.sport === k);
   const sections = [
     ["football", footballHtml], ["golf", golfHtml], ["gym", gymHtml], ["cricket", cricketHtml]
   ].map(([k, fn]) => {
@@ -443,7 +563,33 @@ function renderInsights() {
     try { return fn(list); } catch (err) { console.error(`Insights: ${k} section failed`, err); return ""; }
   }).join("");
 
-  matchList.innerHTML = `<div class="insights">${overviewHtml(all)}${sections}</div>`;
+  let overview;
+  try { overview = overviewHtml(all, inPeriod, range); } catch (err) { console.error("Insights: overview failed", err); overview = ""; }
+  const empty = range && !inPeriod.length
+    ? `<p class="empty-state" style="padding:12px 8px;">No activities in ${escapeHtml(range.label)}. Try a longer period.</p>` : "";
+  matchList.innerHTML = `<div class="insights">${periodPickerHtml()}${overview}${empty ? "" : sections}</div>`;
+
+  // The picker is redrawn with the tab, so these are fresh elements each
+  // time and can't pick up duplicate listeners.
+  matchList.querySelectorAll("[data-insights-period]").forEach(btn => btn.addEventListener("click", () => {
+    const id = btn.dataset.insightsPeriod;
+    if (id === "custom") {
+      // Start a custom range from whatever was showing, so it isn't blank.
+      const r = insightsRange() || { from: addDaysIso(todayISODate(), -29), to: todayISODate() };
+      insightsPeriod = { id, from: insightsPeriod.from || r.from, to: insightsPeriod.to || r.to };
+    } else insightsPeriod = { ...insightsPeriod, id };
+    saveInsightsPeriod();
+    renderInsights();
+  }));
+  ["from", "to"].forEach(k => {
+    const input = document.getElementById(`insights-${k}`);
+    if (input) input.addEventListener("change", () => {
+      if (!input.value) return;
+      insightsPeriod = { ...insightsPeriod, [k]: input.value };
+      saveInsightsPeriod();
+      renderInsights();
+    });
+  });
 
   // Bigger & clearer: charts start folded behind "Show chart" so the screen
   // leads with a few big numbers.
