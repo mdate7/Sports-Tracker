@@ -1200,3 +1200,7 @@ body.gym-timer-on { overflow: hidden; }
 .sync-game:first-child { border-top: 0; }
 .sync-game__head { margin: 0; font-weight: 600; }
 .sync-game__line { margin: 2px 0 0; overflow-wrap: anywhere; }
+
+/* Insights period picker: chips above the stats, plus From/To when Custom. */
+.insights-period { flex-wrap: wrap; margin-bottom: var(--s-3); }
+.insights-custom { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin-bottom: var(--s-3); }

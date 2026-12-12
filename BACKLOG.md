@@ -11,7 +11,6 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [ ] Snapshot the full database schema into the repo (part of the security check-up).
 - [ ] The CORS origin on both Edge Functions is `*`. Tighten it to `https://myclubhouse.org` (part of the security check-up).
 - [ ] Audit that every table the app writes to has RLS policies covering every operation it performs (part of the security check-up).
-- [ ] Confirm whether the `players.aliases text[]` migration was ever run. It isn't in `supabase/migrations/`.
 
 ## Football
 
@@ -64,7 +63,6 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 - [x] Positions on the player page: games in each position (from saved line-ups, subs by their sub position) for the season, and "Usually plays …" under the name.
 - [ ] "Year in sport": Spotify Wrapped-style screens.
-- [ ] Date filters on Insights: this month, last 3 months, season (Aug–Jul), this year, all time, custom.
 - [ ] Personalise Insights: pick which cards to show and in what order, from a list. *Saved per device at first; to follow you across devices it needs a `profiles` column, which is a DB step.*
 
 ## Profile
@@ -87,6 +85,9 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [ ] Scheduling
 
 ## Done recently
+
+- [x] Date filters on Insights: This month, 3 months, Season (Aug–Jul), This year, All time, Custom; saved per device. The overview shows activities vs the period before, active weeks and a weekly (up to 16 weeks) or monthly chart; streaks stay all time.
+- [x] `players.aliases` recorded as a migration (it was added in the SQL Editor in Oct 2026 and is in use).
 
 - [x] Squad picker (team sheet and "Who played?" on results): the 15 players with the most appearances in the last year are shown first, plus anyone already picked. Everyone else is under "Other squad players (N)" with a search, and picking one moves them up. "+ New player" is a separate step, and it checks the name against the squad first, so typing an existing player's name picks them instead of creating a duplicate.
 - [x] Gym workout timer (⏱ Timer on the sets screen), alongside the rest bar: **Intervals** (work/rest seconds × rounds, optional exercise list where a round is once through the list), **AMRAP** (countdown with a big tap-for-+1-round button) and **Stopwatch** (holds). 5s get-ready, beeps and buzzes on every switch, pause, survives locking the phone. When it ends the work is added as time sets (total time + rounds, e.g. Plank 3:00 · 4 rounds), editable before saving. Time sets now have a Rounds field too.
