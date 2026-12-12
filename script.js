@@ -703,148 +703,148 @@ function renderProfileScreen() {
 });
 }
 
-function renderMatch(match) {
-  const card = document.createElement("div");
-  card.className = "card";
-  card.dataset.sport = match.sport;
+// --- Feed cards ---------------------------------------------------------------
+// One tap target per activity: the whole card opens its detail page, which
+// carries Edit and Delete. Each sport leads with its real result (a score, a
+// score vs par, balls hit, sets), and the line under the title says when and
+// anything worth knowing at a glance.
 
-  const fields = fieldsForMatch(match);
-  const summaryFields = fields.filter(f => f.summary);
-  const detailFields = fields.filter(f => !f.summary);
+// "Today", "Yesterday", "Sat 5 Dec"; the year only when it isn't this year.
+function friendlyDate(iso, { long = false } = {}) {
+  if (!iso) return "";
+  const day = String(iso).slice(0, 10);
+  const today = todayISODate();
+  const d = new Date(day + "T00:00");
+  if (Number.isNaN(d.getTime())) return String(iso);
+  if (!long) {
+    if (day === today) return "Today";
+    const y = new Date(today + "T00:00"); y.setDate(y.getDate() - 1);
+    if (day === `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`) return "Yesterday";
+  }
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
+  // en-GB puts a comma after the weekday once a year is added; drop it.
+  return d.toLocaleDateString("en-GB", {
+    weekday: long ? "long" : "short", day: "numeric", month: long ? "long" : "short",
+    ...(sameYear && !long ? {} : { year: "numeric" })
+  }).replace(",", "");
+}
 
-  const statBlocks = summaryFields.map(f => `
-    <div>
-      <span class="stat-value num">${escapeHtml(match[f.key])}</span>
-      <p class="label">${f.label}</p>
-    </div>
-  `).join("");
+// Small stroke icons, coloured by the card's sport accent (currentColor).
+const FEED_ICONS = {
+  football: '<circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/><path d="M12 3v4M20.5 9.5 16 10M17.5 19l-3-4.5M6.5 19l3-4.5M3.5 9.5 8 10"/>',
+  golf: '<path d="M7 21V3l10 4-10 4"/><path d="M4 21h10"/>',
+  practice: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/>',
+  gym: '<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>',
+  cricket: '<path d="M14.5 3.5l6 6-9 9-6-6z"/><path d="M5.5 12.5 3 15l6 6 2.5-2.5"/><circle cx="18.5" cy="18.5" r="2"/>'
+};
+function feedIconHtml(match) {
+  const key = match.golfKind === "practice" ? "practice" : match.sport;
+  return `<span class="feed-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${FEED_ICONS[key] || FEED_ICONS.gym}</svg></span>`;
+}
 
-  const detailRows = detailFields
-    .filter(f => match[f.key] !== null && match[f.key] !== undefined && match[f.key] !== "")
-    .map(f => `<li>${f.label}: ${escapeHtml(fieldDisplay(f, match))}</li>`).join("");
-  const golfBreakdown = match.sport === "golf" ? renderGolfDetailHtml(match) : "";
-  const gymBreakdown = match.sport === "gym" ? renderGymDetailHtml(match) : "";
+// One coloured tick per hole: birdie or better, par, bogey, double or worse.
+// Only for rounds where every hole has strokes and par.
+function golfStripHtml(match) {
+  const holes = match.holes || [];
+  if (holes.length < 9 || !holes.every(h => Number(h.strokes) > 0 && Number(h.par) > 0)) return "";
+  const kinds = holes.map(h => {
+    const d = Number(h.strokes) - Number(h.par);
+    return d <= -1 ? "birdie" : d === 0 ? "par" : d === 1 ? "bogey" : "double";
+  });
+  const count = (k) => kinds.filter(x => x === k).length;
+  const label = `Hole by hole: ${count("birdie")} birdies or better, ${count("par")} pars, ${count("bogey")} bogeys, ${count("double")} doubles or worse`;
+  return `<span class="golf-strip" style="--holes:${holes.length}" role="img" aria-label="${label}">${kinds.map(k => `<span class="golf-strip__hole golf-strip__hole--${k}"></span>`).join("")}</span>`;
+}
 
-  let hero = "";
+// { result, sub, meta: [..], chips: [..] } for a card.
+function feedCardParts(match) {
+  const n = (v) => Number(v) || 0;
+  const plural = (v, one, many = one + "s") => `${v} ${v === 1 ? one : many}`;
   if (match.sport === "football") {
-    const result = getFootballResult(match);
-    const cls = result === "Loss" ? "verdict--loss" : result === "Draw" ? "verdict--draw" : "";
-    hero = `<span class="verdict ${cls}">${result.toUpperCase()}</span>`;
-  } else if (match.golfKind === "practice") {
-    hero = practiceHeroHtml(match);
-  } else if (match.sport === "golf") {
-    const diff = getGolfScoreVsPar(match);
-    const cls = match.strokes > match.par ? "delta--neg" : "";
-    hero = `<span class="delta num ${cls}">${diff}</span>`;
-  } else if (match.sport === "gym") {
-    // A session that's all time/distance (a run, a row) leads with its time.
+    const scored = Number.isFinite(match.goalsFor) && Number.isFinite(match.goalsAgainst);
+    const r = getFootballResult(match);
+    const cls = r === "Loss" ? "verdict--loss" : r === "Draw" ? "verdict--draw" : "";
+    const chips = [];
+    if (n(match.goals)) chips.push(plural(n(match.goals), "goal"));
+    if (n(match.assists)) chips.push(plural(n(match.assists), "assist"));
+    return {
+      result: scored ? `<span class="feed-result num">${match.goalsFor}–${match.goalsAgainst}</span>` : "",
+      sub: `<span class="verdict ${cls}">${r.toUpperCase()}</span>`,
+      meta: [match.position].filter(Boolean),
+      chips
+    };
+  }
+  if (match.golfKind === "practice") {
+    const clubs = (match.clubs || []).map(c => c.club).filter(Boolean);
+    return {
+      result: Number.isFinite(match.totalBalls) ? `<span class="feed-result num">${match.totalBalls}</span>` : "",
+      sub: Number.isFinite(match.totalBalls) ? `<span class="feed-result__sub">balls</span>` : "",
+      meta: [match.venue, clubs.slice(0, 3).join(", ") + (clubs.length > 3 ? ` +${clubs.length - 3}` : "")].filter(Boolean),
+      chips: []
+    };
+  }
+  if (match.sport === "golf") {
+    const hasScore = Number.isFinite(match.strokes) && Number.isFinite(match.par) && match.par > 0;
+    return {
+      result: hasScore ? `<span class="feed-result feed-result--accent num">${getGolfScoreVsPar(match)}</span>` : "",
+      sub: Number.isFinite(match.strokes) ? `<span class="feed-result__sub">${match.strokes} shots</span>` : "",
+      meta: [match.teeName ? `${match.teeName} tees` : "", Number.isFinite(match.stablefordPoints) ? `${match.stablefordPoints} pts` : "", match.holesPlayed && match.holesPlayed !== 18 ? `${match.holesPlayed} holes` : ""].filter(Boolean),
+      chips: []
+    };
+  }
+  if (match.sport === "gym") {
     const sets = match.sets || [];
     const allTimed = sets.length && sets.every(s => s.measure === "time");
     const seconds = sets.reduce((sum, s) => sum + (Number(s.duration) || 0), 0);
-    hero = allTimed && seconds
-      ? `<span class="delta num">${formatDuration(seconds)}</span>`
-      : `<span class="delta num">${sets.length} set${sets.length === 1 ? "" : "s"}</span>`;
+    // A named session shows its muscle groups as chips; an unnamed one is
+    // already titled by them.
+    const named = String(match.sessionName ?? match.name ?? "").trim();
+    return {
+      result: allTimed && seconds ? `<span class="feed-result num">${formatDuration(seconds)}</span>` : `<span class="feed-result num">${sets.length}</span>`,
+      sub: allTimed && seconds ? "" : `<span class="feed-result__sub">${sets.length === 1 ? "set" : "sets"}</span>`,
+      meta: [typeof gymTypeLabel === "function" ? gymTypeLabel(match.type) : ""].filter(Boolean),
+      chips: named ? gymMuscleGroups(sets).slice(0, 3) : []
+    };
   }
+  if (match.sport === "cricket") {
+    return {
+      result: Number.isFinite(match.runsScored) ? `<span class="feed-result num">${match.runsScored}</span>` : "",
+      sub: Number.isFinite(match.runsScored) ? `<span class="feed-result__sub">runs</span>` : "",
+      meta: [n(match.wicketsTaken) ? plural(n(match.wicketsTaken), "wicket") : "", n(match.catches) ? plural(n(match.catches), "catch", "catches") : ""].filter(Boolean),
+      chips: []
+    };
+  }
+  return { result: "", sub: "", meta: [], chips: [] };
+}
 
-  const title = activityTitle(match);
+function renderMatch(match) {
+  const parts = feedCardParts(match);
+  const title = match.sport === "football" && match.opponent ? `vs ${match.opponent}` : activityTitle(match) || sportNames[match.sport];
+  const meta = [friendlyDate(match.date), ...parts.meta.filter(m => m !== title)].filter(Boolean).join(" · ");
+  const strip = match.sport === "golf" && match.golfKind !== "practice" ? golfStripHtml(match) : "";
 
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = "card feed-card";
+  card.dataset.sport = match.sport;
   card.innerHTML = `
-    <div class="card-head">
-      <div>
-        <p class="eyebrow">${sportNames[match.sport]} · ${escapeHtml(title)}</p>
-        <p class="card-meta">${match.date || ""}</p>
-      </div>
-      ${hero}
-    </div>
-    <div class="stats">${statBlocks}</div>
-    <ul class="card-details">${detailRows}</ul>
-    <p class="likes-line" data-likes-for="${match.id}" hidden></p>
-    <div class="card-actions">
-      <button class="toggle-details-btn">${isClearMode() ? "Open" : "View details"}</button>
-      <button class="edit-btn">Edit</button>
-      <button class="delete-btn">Delete</button>
-    </div>
+    <span class="feed-card__row">
+      ${feedIconHtml(match)}
+      <span class="feed-card__body">
+        <span class="feed-card__title">${escapeHtml(title)}</span>
+        <span class="feed-card__meta">${escapeHtml(meta)}</span>
+        ${parts.chips.length ? `<span class="feed-chips">${parts.chips.map(c => `<span class="feed-chip">${escapeHtml(c)}</span>`).join("")}</span>` : ""}
+      </span>
+      ${parts.result || parts.sub ? `<span class="feed-card__result">${parts.result}${parts.sub}</span>` : ""}
+    </span>
+    ${strip}
+    <span class="likes-line" data-likes-for="${match.id}" hidden></span>
   `;
-
-const toggleBtn = card.querySelector(".toggle-details-btn");
-const detailsList = card.querySelector(".card-details");
-
-// In Bigger & clearer mode the card only shows the headline, so every sport
-// opens the full detail page (which has Edit and Delete) instead of expanding.
-if (match.sport === "golf" || match.sport === "gym" || isClearMode()) {
-  toggleBtn.addEventListener("click", () => {
+  card.addEventListener("click", () => {
     currentDetailMatchId = match.id;
     renderMatchDetailScreen();
   });
-} else {
-  toggleBtn.addEventListener("click", () => {
-    const isExpanded = detailsList.classList.toggle("expanded");
-    toggleBtn.textContent = isExpanded ? "Hide details" : "View details";
-  });
-}
-
-  card.querySelector(".edit-btn").addEventListener("click", () => startEdit(match.id));
-  card.querySelector(".delete-btn").addEventListener("click", () => deleteMatch(match.id));
-
   matchList.appendChild(card);
-}
-
-function renderInProgressCards() {
-  let html = (currentView === "all" || currentView === "golf") ? pendingScorecardCardHtml() : "";
-
-  const golfSaved = localStorage.getItem("inProgressGolfRound");
-  if (golfSaved && (currentView === "all" || currentView === "golf")) {
-    const round = JSON.parse(golfSaved);
-    html += `
-      <div class="card" data-sport="golf" data-resume="golf" style="cursor:pointer;">
-        <div class="card-head">
-          <div>
-            <p class="eyebrow">Golf · ${escapeHtml(round.courseName || "In progress")}</p>
-            <p class="card-meta">Hole ${round.holeIndex + 1} of ${round.numHoles}</p>
-          </div>
-          <div class="resume-actions">
-            <button type="button" class="chip" data-discard="golf">Discard</button>
-            <span class="chip" aria-pressed="true">Resume</span>
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
-  const practiceSaved = localStorage.getItem("inProgressGolfPractice");
-  if (practiceSaved && (currentView === "all" || currentView === "golf")) {
-    const p = JSON.parse(practiceSaved);
-    const balls = practiceTotalBalls(p);
-    html += `
-      <div class="card" data-sport="golf" data-resume="golf-practice" style="cursor:pointer;">
-        <div class="card-head">
-          <div>
-            <p class="eyebrow">Golf practice · ${escapeHtml(golfPracticeTitle(p))}</p>
-            <p class="card-meta">${balls ? `${balls} balls so far` : `${p.clubs.length} club${p.clubs.length === 1 ? "" : "s"} added`}</p>
-          </div>
-          <span class="chip" aria-pressed="true">Resume</span>
-        </div>
-      </div>
-    `;
-  }
-
-  const gymSaved = localStorage.getItem("inProgressGymSession");
-  if (gymSaved && (currentView === "all" || currentView === "gym")) {
-    const session = JSON.parse(gymSaved);
-    html += `
-      <div class="card" data-sport="gym" data-resume="gym" style="cursor:pointer;">
-        <div class="card-head">
-          <div>
-            <p class="eyebrow">Gym · ${escapeHtml(gymSessionTitle(session))}</p>
-            <p class="card-meta">${session.sets.length} set${session.sets.length === 1 ? "" : "s"} logged</p>
-          </div>
-          <span class="chip" aria-pressed="true">Resume</span>
-        </div>
-      </div>
-    `;
-  }
-
-  return html;
 }
 
 function renderList(list) {
@@ -949,7 +949,7 @@ function renderMatchDetailScreen() {
     <div class="card detail-card" data-sport="${match.sport}">
       <button type="button" id="detail-back-btn" class="btn btn--ghost btn--sm" style="margin-bottom:12px;">← Back</button>
       <p class="eyebrow">${sportNames[match.sport]} · ${escapeHtml(title)}</p>
-      <p class="card-meta">${match.date || ""}</p>
+      <p class="card-meta">${escapeHtml(friendlyDate(match.date, { long: true }))}</p>
       <div class="stats" style="margin-top:12px;">${statBlocks}</div>
       ${extraRows ? `<ul class="detail-list">${extraRows}</ul>` : ""}
       ${golfBreakdown}
