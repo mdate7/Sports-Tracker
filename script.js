@@ -847,6 +847,71 @@ function renderMatch(match) {
   matchList.appendChild(card);
 }
 
+// Unfinished round / practice / gym session, as Resume cards at the top of
+// the feed. A draft that won't parse is skipped rather than breaking the feed.
+function readDraft(key) {
+  try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (err) { console.error("Unreadable draft:", key, err); return null; }
+}
+
+function renderInProgressCards() {
+  let html = (currentView === "all" || currentView === "golf") ? pendingScorecardCardHtml() : "";
+
+  const golfSaved = readDraft("inProgressGolfRound");
+  if (golfSaved && (currentView === "all" || currentView === "golf")) {
+    const round = golfSaved;
+    html += `
+      <div class="card" data-sport="golf" data-resume="golf" style="cursor:pointer;">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Golf · ${escapeHtml(round.courseName || "In progress")}</p>
+            <p class="card-meta">Hole ${round.holeIndex + 1} of ${round.numHoles}</p>
+          </div>
+          <div class="resume-actions">
+            <button type="button" class="chip" data-discard="golf">Discard</button>
+            <span class="chip" aria-pressed="true">Resume</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const practiceSaved = readDraft("inProgressGolfPractice");
+  if (practiceSaved && (currentView === "all" || currentView === "golf")) {
+    const p = practiceSaved;
+    const balls = practiceTotalBalls(p);
+    html += `
+      <div class="card" data-sport="golf" data-resume="golf-practice" style="cursor:pointer;">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Golf practice · ${escapeHtml(golfPracticeTitle(p))}</p>
+            <p class="card-meta">${balls ? `${balls} balls so far` : `${p.clubs.length} club${p.clubs.length === 1 ? "" : "s"} added`}</p>
+          </div>
+          <span class="chip" aria-pressed="true">Resume</span>
+        </div>
+      </div>
+    `;
+  }
+
+  const gymSaved = readDraft("inProgressGymSession");
+  if (gymSaved && (currentView === "all" || currentView === "gym")) {
+    const session = gymSaved;
+    html += `
+      <div class="card" data-sport="gym" data-resume="gym" style="cursor:pointer;">
+        <div class="card-head">
+          <div>
+            <p class="eyebrow">Gym · ${escapeHtml(gymSessionTitle(session))}</p>
+            <p class="card-meta">${session.sets.length} set${session.sets.length === 1 ? "" : "s"} logged</p>
+          </div>
+          <span class="chip" aria-pressed="true">Resume</span>
+        </div>
+      </div>
+    `;
+  }
+
+  return html;
+}
+
+
 function renderList(list) {
   const sorted = [...list].sort((a, b) => new Date(b.date) - new Date(a.date));
   const inProgressHtml = renderInProgressCards();
@@ -1148,7 +1213,16 @@ document.addEventListener("click", async (event) => {
 });
 
 function renderView() {
-  const result = renderViewInner();
+  let result;
+  try {
+    result = renderViewInner();
+  } catch (err) {
+    // A tab that fails to draw must not leave the previous tab's content on
+    // screen under this tab's header (it looked like the team view had moved
+    // into the feed). Clear it and say so.
+    console.error("Failed to draw this tab:", err);
+    matchList.innerHTML = `<div class="card"><p class="empty-state" style="padding:8px;">Something went wrong showing this page. Try another tab, or pull to refresh.</p></div>`;
+  }
   if (currentMode !== "teams" && typeof recordNav === "function") recordNav();
   return result;
 }
