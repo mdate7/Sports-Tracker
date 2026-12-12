@@ -85,6 +85,8 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Done recently
 
+- [x] Feed cards redesign (direction A of the Dec 2026 feed mock-ups): the whole card opens the detail page (Edit/Delete live there), a sport icon tile, friendly dates (Today, Yesterday, Sat 5 Dec), and each sport leads with its real result: football score + W/D/L with goal/assist chips, golf vs par + shots with a hole-by-hole strip, practice balls, gym sets or time with muscle-group chips, cricket runs. Direction B (month summaries, weekly rows, photo cards) kept for later.
+
 - [x] Cancel a golf round in progress: "Cancel round" under the hole buttons ("Discard changes" when editing a saved round), and Discard on the feed's Resume card. Also fixed the hole screen's Back button dropping the current hole's entries.
 
 - [x] Date filters on Insights: This month, 3 months, Season (Aug–Jul), This year, All time, Custom; saved per device. The overview shows activities vs the period before, active weeks and a weekly (up to 16 weeks) or monthly chart; streaks stay all time.

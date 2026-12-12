@@ -1218,3 +1218,44 @@ body.gym-timer-on { overflow: hidden; }
 /* Golf: "Cancel round" under the hole buttons; Discard beside Resume on the feed card. */
 .round-cancel { display: block; margin: var(--s-4) auto 0; color: var(--muted); }
 .resume-actions { display: flex; gap: var(--s-2); align-items: center; }
+
+/* ===== Feed cards (renderMatch): the whole card is one button =====
+   Icon tile in the sport's accent, title and "when · what" line, the result
+   on the right; golf rounds add a hole-by-hole strip underneath. */
+.feed-card {
+  display: flex; flex-direction: column; gap: var(--s-3);
+  width: 100%; text-align: left; font: inherit; color: var(--text);
+  cursor: pointer; transition: border-color var(--dur) var(--ease);
+}
+.feed-card:hover { border-color: var(--line-strong); }
+.feed-card:focus-visible { outline: 2px solid var(--sport); outline-offset: 2px; }
+.feed-card__row { display: flex; align-items: center; gap: var(--s-3); }
+.feed-icon {
+  flex: none; width: 44px; height: 44px; border-radius: var(--r-field);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--sport); background: color-mix(in oklab, var(--sport) 16%, transparent);
+}
+.feed-card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.feed-card__title { font: var(--t-card); letter-spacing: -.015em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feed-card__meta { font: 400 .75rem var(--font-ui); color: var(--muted); }
+.feed-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.feed-chip { padding: 3px 8px; border-radius: var(--r-chip); background: var(--raised); font: 600 .625rem var(--font-data); letter-spacing: .06em; text-transform: uppercase; }
+.feed-card__result { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.feed-result { font: 800 1.625rem/1 var(--font-ui); letter-spacing: var(--track-hero); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.feed-result--accent { color: var(--sport); }
+.feed-result__sub { font: 600 .6875rem var(--font-data); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.golf-strip { display: grid; grid-template-columns: repeat(var(--holes), minmax(0, 1fr)); gap: 3px; }
+.golf-strip__hole { height: 12px; border-radius: 3px; }
+.golf-strip__hole--birdie { background: var(--sport); }
+.golf-strip__hole--par    { background: color-mix(in oklab, var(--text) 38%, transparent); }
+.golf-strip__hole--bogey  { background: color-mix(in oklab, var(--text) 14%, transparent); }
+.golf-strip__hole--double { background: var(--negative); }
+.feed-card .likes-line:not([hidden]) { display: block; margin: 0; }
+
+/* OAP mode: bigger words, no chips; the strip stays (it's the round at a glance). */
+[data-size="clear"] .feed-card__title { font-size: 1.25rem; }
+[data-size="clear"] .feed-card__meta { font: var(--t-body); }
+[data-size="clear"] .feed-chips { display: none; }
+[data-size="clear"] .feed-result { font-size: 1.875rem; }
+[data-size="clear"] .feed-icon { width: 52px; height: 52px; }
+[data-size="clear"] .golf-strip__hole { height: 16px; }
