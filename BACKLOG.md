@@ -85,6 +85,8 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Done recently
 
+- [x] Cancel a golf round in progress: "Cancel round" under the hole buttons ("Discard changes" when editing a saved round), and Discard on the feed's Resume card. Also fixed the hole screen's Back button dropping the current hole's entries.
+
 - [x] Date filters on Insights: This month, 3 months, Season (Aug–Jul), This year, All time, Custom; saved per device. The overview shows activities vs the period before, active weeks and a weekly (up to 16 weeks) or monthly chart; streaks stay all time.
 - [x] `players.aliases` recorded as a migration (it was added in the SQL Editor in Oct 2026 and is in use).
 - [x] Golf course search: "Find your course" on the round setup searches GolfCourseAPI (via the `golf-courses` Edge Function, answers cached in `golf_api_cache`), then a tee choice fills par, SI and yards per hole. Rounds save the tee, its yards, rating and slope (`golf_details`) and each hole's yards (`golf_holes.yardage`); the hole screen shows the yardage and the round's details show the tees. Typing a course in still works.

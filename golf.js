@@ -506,6 +506,7 @@ function renderHoleStep() {
       ${holeIndex > 0 ? `<button type="button" id="hole-back-btn" class="btn btn--ghost">Back</button>` : ""}
       <button type="button" id="hole-next-btn" class="btn">${holeIndex === numHoles - 1 ? "Finish Round" : "Next Hole"}</button>
     </div>
+    <button type="button" id="hole-cancel-btn" class="btn btn--ghost btn--sm round-cancel">${golfRound.editingMatchId ? "Discard changes" : "Cancel round"}</button>
   `;
 
   function refreshLabel() {
@@ -539,22 +540,41 @@ function renderHoleStep() {
 
   if (holeIndex > 0) {
     document.getElementById("hole-back-btn").addEventListener("click", () => {
-if (!golfRound.editingMatchId) saveRoundProgress();
-      saveRoundProgress();
+      saveCurrentHoleInputs();
+      if (!golfRound.editingMatchId) saveRoundProgress();
       golfRound.holeIndex--;
       renderHoleStep();
     });
   }
 
+  wireRoundCancel();
+
   document.getElementById("hole-next-btn").addEventListener("click", () => {
     saveCurrentHoleInputs();
-if (!golfRound.editingMatchId) saveRoundProgress();
+    if (!golfRound.editingMatchId) saveRoundProgress();
     if (holeIndex === numHoles - 1) {
       finishGolfRound();
     } else {
       golfRound.holeIndex++;
       renderHoleStep();
     }
+  });
+}
+
+// Leaving with the header's back button keeps the round for later (a Resume
+// card in the feed). Cancel throws it away instead. When editing a saved
+// round it only drops the changes; the saved round is untouched.
+function wireRoundCancel() {
+  const btn = document.getElementById("hole-cancel-btn");
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    const editing = !!golfRound?.editingMatchId;
+    const ok = confirm(editing
+      ? "Discard your changes to this round? The saved round stays as it was."
+      : "Cancel this round? The scores entered so far will be deleted.");
+    if (!ok) return;
+    if (!editing) clearRoundProgress();
+    document.getElementById("screen-back-btn").click();
   });
 }
 
