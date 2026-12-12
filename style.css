@@ -1214,3 +1214,7 @@ body.gym-timer-on { overflow: hidden; }
 .course-result__place { color: var(--muted); }
 .course-picked { font-weight: 600; margin: 0 0 var(--s-1); }
 .course-tees { flex-wrap: wrap; }
+
+/* Golf: "Cancel round" under the hole buttons; Discard beside Resume on the feed card. */
+.round-cancel { display: block; margin: var(--s-4) auto 0; color: var(--muted); }
+.resume-actions { display: flex; gap: var(--s-2); align-items: center; }

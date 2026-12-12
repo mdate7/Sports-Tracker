@@ -802,7 +802,10 @@ function renderInProgressCards() {
             <p class="eyebrow">Golf · ${escapeHtml(round.courseName || "In progress")}</p>
             <p class="card-meta">Hole ${round.holeIndex + 1} of ${round.numHoles}</p>
           </div>
-          <span class="chip" aria-pressed="true">Resume</span>
+          <div class="resume-actions">
+            <button type="button" class="chip" data-discard="golf">Discard</button>
+            <span class="chip" aria-pressed="true">Resume</span>
+          </div>
         </div>
       </div>
     `;
@@ -1281,6 +1284,15 @@ function resumeInProgress(sport) {
 }
 
 matchList.addEventListener("click", (event) => {
+  // Discard sits inside the Resume card, so it's checked first.
+  const discard = event.target.closest("[data-discard]");
+  if (discard) {
+    if (discard.dataset.discard === "golf" && confirm("Delete this unfinished round? The scores entered so far will be lost.")) {
+      clearRoundProgress();
+      renderView();
+    }
+    return;
+  }
   const resumeCard = event.target.closest("[data-resume]");
   if (!resumeCard) return;
   resumeInProgress(resumeCard.dataset.resume);
