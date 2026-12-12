@@ -1204,3 +1204,13 @@ body.gym-timer-on { overflow: hidden; }
 /* Insights period picker: chips above the stats, plus From/To when Custom. */
 .insights-period { flex-wrap: wrap; margin-bottom: var(--s-3); }
 .insights-custom { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin-bottom: var(--s-3); }
+/* Golf course search on the round setup screen (golf.js). */
+.course-search { display: flex; gap: var(--s-2); }
+.course-search input { flex: 1; min-width: 0; }
+.course-results { display: grid; gap: var(--s-1); margin-top: var(--s-2); }
+.course-results:empty { display: none; }
+.course-results__note { color: var(--muted); }
+.course-result { display: grid; gap: 2px; text-align: left; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-badge); background: var(--raised); color: var(--text); font: inherit; cursor: pointer; }
+.course-result__place { color: var(--muted); }
+.course-picked { font-weight: 600; margin: 0 0 var(--s-1); }
+.course-tees { flex-wrap: wrap; }
