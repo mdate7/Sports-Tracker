@@ -64,7 +64,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 - [x] Positions on the player page: games in each position (from saved line-ups, subs by their sub position) for the season, and "Usually plays …" under the name.
 - [x] "Year in sport" (`year-in-sport.js`): a banner at the top of Insights opens Wrapped-style full-screen cards for the year — activities and sports, days active and longest weekly streak, busiest month with a 12-month chart, sport mix, a card per sport (football W–D–L/goals/assists/best game; golf rounds/best round/birdies/Stableford/match record/practice balls; gym sessions/tonnes lifted/favourite exercise; cricket runs/wickets/top score), top-rated moment, and a shareable summary. In January it shows last year.
-- [ ] Personalise Insights: pick which cards to show and in what order, from a list. *Saved per device at first; to follow you across devices it needs a `profiles` column, which is a DB step.*
+- [x] Personalise Insights: "Customise this page" at the bottom of Insights opens a panel to show/hide and reorder the blocks (Year in sport banner, summary tiles, activity chart, each sport), saved per device; "Reset to default". *Following you across devices would need a `profiles` column (DB step), not done.*
 
 ## Profile
 

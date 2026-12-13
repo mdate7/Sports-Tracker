@@ -282,14 +282,16 @@ function overviewHtml(all, list = all, range = null) {
   const used = INSIGHT_SPORTS.filter(k => weeks.some(w => w.counts[k]));
   const totalsBySport = Object.fromEntries(used.map(k => [k, weeks.reduce((s, w) => s + (w.counts[k] || 0), 0)]));
 
-  return `
+  // Two blocks, so Insights can show, hide and order them separately.
+  return {
+    summary: `
     <div class="stat-grid">
       ${statTile("This month", nThis, diff === 0 ? `Same as ${monthName(lastMonth)}` : `${diff > 0 ? "+" : "−"}${Math.abs(diff)} vs ${monthName(lastMonth)}`)}
       ${statTile("Week streak", current, current ? `week${current === 1 ? "" : "s"} in a row` : "Log something to start one")}
       ${statTile("Best streak", best, `week${best === 1 ? "" : "s"}`)}
       ${statTile(`In ${today.slice(0, 4)}`, nYear, `activit${nYear === 1 ? "y" : "ies"}`)}
-    </div>
-
+    </div>`,
+    activity: `
     <div class="card chart">
       <div class="card-head">
         <p class="label">Last 12 weeks</p>
@@ -302,7 +304,8 @@ function overviewHtml(all, list = all, range = null) {
         ${weeklyColumnsSvg(weeks)}
         ${tableView("Show as table", ["Week of", ...used.map(k => sportNames[k])], weeks.map(w => [shortDate(w.start), ...used.map(k => w.counts[k] || 0)]))}
       ` : `<p class="empty-state" style="padding:12px 8px;">Nothing in the last 12 weeks.</p>`}
-    </div>`;
+    </div>`
+  };
 }
 
 // Overview for a chosen period: how many, how that compares with the same
@@ -336,14 +339,16 @@ function periodOverviewHtml(all, list, range) {
   const used = INSIGHT_SPORTS.filter(k => cols.some(w => w.counts[k]));
   const totalsBySport = Object.fromEntries(used.map(k => [k, cols.reduce((s, w) => s + (w.counts[k] || 0), 0)]));
 
-  return `
+  // Two blocks, so Insights can show, hide and order them separately.
+  return {
+    summary: `
     <div class="stat-grid">
       ${statTile("Activities", list.length, diff === 0 ? "Same as the period before" : `${diff > 0 ? "+" : "−"}${Math.abs(diff)} vs the period before`)}
       ${statTile("Active weeks", activeWeeks, `of ${nWeeks}`)}
       ${statTile("Week streak", current, current ? `week${current === 1 ? "" : "s"} in a row` : "Log something to start one")}
       ${statTile("Best streak", best, `week${best === 1 ? "" : "s"}, all time`)}
-    </div>
-
+    </div>`,
+    activity: `
     <div class="card chart">
       <div class="card-head">
         <p class="label">${unit === "week" ? "By week" : "By month"}</p>
@@ -356,7 +361,8 @@ function periodOverviewHtml(all, list, range) {
         ${weeklyColumnsSvg(cols, unit)}
         ${tableView("Show as table", [unit === "week" ? "Week of" : "Month", ...used.map(k => sportNames[k])], cols.map(w => [unit === "week" ? shortDate(w.start) : monthYear(w.start), ...used.map(k => w.counts[k] || 0)]))}
       ` : `<p class="empty-state" style="padding:12px 8px;">Nothing logged in ${escapeHtml(range.label)}.</p>`}
-    </div>`;
+    </div>`
+  };
 }
 
 function footballHtml(list) {
@@ -539,6 +545,114 @@ function cricketHtml(list) {
     </section>`;
 }
 
+// --- Personalise: which blocks show, in what order -------------------------
+//
+// Saved per device (like the period and theme). New blocks added to the app
+// later slot in at the end, shown, so nobody misses them.
+
+const INSIGHT_BLOCKS = [
+  { id: "year", label: "Year in sport banner" },
+  { id: "summary", label: "Summary tiles", hint: "This month, streaks, totals" },
+  { id: "activity", label: "Activity chart", hint: "By week or month, by sport" },
+  { id: "football", label: "Football" },
+  { id: "golf", label: "Golf", hint: "Rounds, Stableford, match play, practice" },
+  { id: "gym", label: "Gym" },
+  { id: "cricket", label: "Cricket" },
+  { id: "squash", label: "Squash" }
+];
+const INSIGHTS_LAYOUT_KEY = "insightsLayout";
+
+function insightsLayout() {
+  const ids = INSIGHT_BLOCKS.map(b => b.id);
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(INSIGHTS_LAYOUT_KEY) || "null"); } catch (_) { /* unreadable: defaults */ }
+  const order = (saved?.order || []).filter(id => ids.includes(id));
+  ids.forEach(id => { if (!order.includes(id)) order.push(id); });
+  const hidden = (saved?.hidden || []).filter(id => ids.includes(id));
+  return { order, hidden };
+}
+function saveInsightsLayout(layout) {
+  try { localStorage.setItem(INSIGHTS_LAYOUT_KEY, JSON.stringify(layout)); } catch (_) { /* storage blocked: this visit only */ }
+}
+
+let insightsSheet = null;
+// `blocks`: what the tab has right now, so blocks with nothing to show yet
+// can say so instead of looking broken when ticked.
+function openInsightsCustomise(blocks) {
+  let layout = insightsLayout();
+  if (!insightsSheet) {
+    insightsSheet = document.createElement("div");
+    insightsSheet.className = "sheet";
+    insightsSheet.hidden = true;
+    insightsSheet.innerHTML = `
+      <div class="sheet__backdrop" data-close-insights-sheet></div>
+      <div class="sheet__panel" role="dialog" aria-modal="true" aria-labelledby="insights-sheet-title">
+        <div class="sheet__head">
+          <h2 id="insights-sheet-title" class="sheet__title">Customise Insights</h2>
+          <button type="button" class="btn btn--sm" data-close-insights-sheet>Done</button>
+        </div>
+        <p class="insight-note" style="margin:0 0 8px;">Tick what to show; move things up or down. Saved on this device.</p>
+        <ul class="ins-layout" role="list"></ul>
+        <button type="button" class="btn btn--ghost btn--sm" data-insights-reset style="margin-top:12px;">Reset to default</button>
+      </div>`;
+    document.body.appendChild(insightsSheet);
+    insightsSheet.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  }
+  const list = insightsSheet.querySelector(".ins-layout");
+  const paint = (focusSel) => {
+    list.innerHTML = layout.order.map((id, i) => {
+      const b = INSIGHT_BLOCKS.find(x => x.id === id);
+      const shown = !layout.hidden.includes(id);
+      const empty = !blocks[id];
+      return `
+        <li class="ins-layout__row${shown ? "" : " is-hidden"}">
+          <label class="ins-layout__label">
+            <input type="checkbox" data-ins-toggle="${id}" ${shown ? "checked" : ""}>
+            <span><span class="ins-layout__name">${b.label}</span>${b.hint || empty ? `<span class="label">${empty ? "Nothing to show yet" : b.hint}</span>` : ""}</span>
+          </label>
+          <button type="button" class="ins-layout__move" data-ins-move="${id}:-1" aria-label="Move ${b.label} up" ${i === 0 ? "disabled" : ""}>↑</button>
+          <button type="button" class="ins-layout__move" data-ins-move="${id}:1" aria-label="Move ${b.label} down" ${i === layout.order.length - 1 ? "disabled" : ""}>↓</button>
+        </li>`;
+    }).join("");
+    if (focusSel) list.querySelector(focusSel)?.focus();
+  };
+  const commit = (focusSel) => { saveInsightsLayout(layout); paint(focusSel); renderInsights(); };
+  const close = () => {
+    insightsSheet.classList.remove("is-open");
+    insightsSheet.hidden = true;
+    matchList.querySelector("[data-insights-customise]")?.focus();
+  };
+  // Fresh handler each open (replacing the last), so taps never double up.
+  insightsSheet.onclick = (event) => {
+    if (event.target.closest("[data-close-insights-sheet]")) { close(); return; }
+    if (event.target.closest("[data-insights-reset]")) {
+      layout = { order: INSIGHT_BLOCKS.map(b => b.id), hidden: [] };
+      commit();
+      return;
+    }
+    const mv = event.target.closest("[data-ins-move]");
+    if (mv) {
+      const [id, d] = mv.dataset.insMove.split(":");
+      const i = layout.order.indexOf(id), j = i + Number(d);
+      if (j < 0 || j >= layout.order.length) return;
+      [layout.order[i], layout.order[j]] = [layout.order[j], layout.order[i]];
+      // Keep focus on the same button as it moves, unless it hit an end.
+      const edge = j === 0 || j === layout.order.length - 1;
+      commit(edge ? `[data-ins-move="${id}:${-Number(d)}"]` : `[data-ins-move="${id}:${d}"]`);
+    }
+  };
+  insightsSheet.onchange = (event) => {
+    const id = event.target.dataset.insToggle;
+    if (!id) return;
+    layout.hidden = event.target.checked ? layout.hidden.filter(x => x !== id) : [...layout.hidden, id];
+    commit(`[data-ins-toggle="${id}"]`);
+  };
+  paint();
+  insightsSheet.hidden = false;
+  requestAnimationFrame(() => insightsSheet.classList.add("is-open"));
+  list.querySelector("input")?.focus();
+}
+
 // Squash: record, win rate, games, and who you play most.
 function squashHtml(list) {
   const ms = [...list].sort((a, b) => a.date.localeCompare(b.date));
@@ -592,22 +706,35 @@ function renderInsights() {
   const range = insightsRange();
   const inPeriod = all.filter(inRange(range));
   const bySport = (k) => inPeriod.filter(m => m.sport === k);
-  const sections = [
-    ["football", footballHtml], ["golf", golfHtml], ["gym", gymHtml], ["cricket", cricketHtml], ["squash", squashHtml]
-  ].map(([k, fn]) => {
+  // Each sport section is a block of its own (see the layout below).
+  const sportBlocks = {};
+  [["football", footballHtml], ["golf", golfHtml], ["gym", gymHtml], ["cricket", cricketHtml], ["squash", squashHtml]].forEach(([k, fn]) => {
     const list = bySport(k);
-    if (!list.length) return "";
-    try { return fn(list); } catch (err) { console.error(`Insights: ${k} section failed`, err); return ""; }
-  }).join("");
+    if (!list.length) return;
+    try { sportBlocks[k] = fn(list); } catch (err) { console.error(`Insights: ${k} section failed`, err); }
+  });
 
-  let overview;
-  try { overview = overviewHtml(all, inPeriod, range); } catch (err) { console.error("Insights: overview failed", err); overview = ""; }
+  let overview = {};
+  try { overview = overviewHtml(all, inPeriod, range); } catch (err) { console.error("Insights: overview failed", err); }
   const empty = range && !inPeriod.length
     ? `<p class="empty-state" style="padding:12px 8px;">No activities in ${escapeHtml(range.label)}. Try a longer period.</p>` : "";
   // "Your 2026 in sport" banner, whatever period is picked (it's about the year).
   let banner = "";
   try { banner = typeof yisBannerHtml === "function" ? yisBannerHtml(all) : ""; } catch (err) { console.error("Insights: year banner failed", err); }
-  matchList.innerHTML = `<div class="insights">${banner}${periodPickerHtml()}${overview}${empty ? "" : sections}</div>`;
+  // Blocks in the order (and with the ones hidden) set under "Customise".
+  const blocks = { year: banner, summary: overview.summary || "", activity: overview.activity || "", ...(empty ? {} : sportBlocks) };
+  const layout = insightsLayout();
+  const body = layout.order.filter(id => !layout.hidden.includes(id) && blocks[id]).map(id => blocks[id]).join("");
+  const hiddenWithData = layout.hidden.filter(id => blocks[id]).length;
+  matchList.innerHTML = `<div class="insights">
+    <div class="insights-top">${periodPickerHtml()}</div>
+    ${body}
+    <div class="insights-customise">
+      <button type="button" class="btn btn--ghost btn--sm" data-insights-customise>Customise this page</button>
+      ${hiddenWithData ? `<p class="insight-note">${hiddenWithData} hidden.</p>` : ""}
+    </div>
+  </div>`;
+  matchList.querySelector("[data-insights-customise]").addEventListener("click", () => openInsightsCustomise(blocks));
 
   // The picker is redrawn with the tab, so these are fresh elements each
   // time and can't pick up duplicate listeners.
