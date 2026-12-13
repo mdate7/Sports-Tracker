@@ -22,7 +22,7 @@ async function loadMatchesFromSupabase() {
 
   const { data, error } = await supabaseClient
     .from("matches")
-    .select("*, football_details(*), cricket_details(*), golf_details(*), golf_holes(*), golf_match_players(*), golf_practice(*), golf_practice_clubs(*), gym_details(*), gym_sets(*)")
+    .select("*, football_details(*), cricket_details(*), squash_details(*), golf_details(*), golf_holes(*), golf_match_players(*), golf_practice(*), golf_practice_clubs(*), gym_details(*), gym_sets(*)")
     .eq("user_id", userId);
 
   if (error) {
@@ -57,6 +57,18 @@ function flattenMatchRow(row) {
       momVotes: d.mom_votes,
       dodVotes: d.dod_votes,
       fixtureId: d.fixture_id
+    };
+  }
+
+  if (row.sport === "squash" && row.squash_details) {
+    const d = row.squash_details;
+    return {
+      ...base,
+      opponent: d.opponent,
+      gamesWon: d.games_won,
+      gamesLost: d.games_lost,
+      venue: d.venue,
+      games: Array.isArray(d.game_scores) ? d.game_scores.filter(g => Array.isArray(g) && g.length === 2) : []
     };
   }
 
@@ -176,6 +188,13 @@ const sportFields = {
     { key: "momVotes", label: "MOM Votes", type: "number" },
     { key: "dodVotes", label: "DOD Votes", type: "number" }
   ],
+  // Squash has its own form (squash.js); these are for the detail page.
+  squash: [
+    { key: "opponent", label: "Opponent", type: "text", summary: true },
+    { key: "gamesWon", label: "Games won", type: "number", summary: true },
+    { key: "gamesLost", label: "Games lost", type: "number", summary: true },
+    { key: "venue", label: "Venue", type: "text" }
+  ],
   cricket: [
     { key: "opponent", label: "Opponent", type: "text", summary: true, autocomplete: true },
     { key: "runsScored", label: "Runs Scored", type: "number", summary: true },
@@ -210,7 +229,7 @@ const sportFields = {
   ]
 };
 
-const sportNames = { football: "Football", cricket: "Cricket", golf: "Golf", gym: "Gym" };
+const sportNames = { football: "Football", cricket: "Cricket", golf: "Golf", gym: "Gym", squash: "Squash" };
 const CURRENT_USER_ID = "me";
 
 const tabBar = document.getElementById("tab-bar");
@@ -371,7 +390,9 @@ function openSportForm(sport) {
         buildGymSetup();
     } 
     } else if (sport === "football") {
-  buildFootballForm();  
+  buildFootballForm();
+  } else if (sport === "squash") {
+    buildSquashForm();
   } else {
     buildForm(sport);
     form.style.display = "flex";
@@ -610,6 +631,7 @@ function renderProfileScreen() {
         <button class="chip" data-sport-option="cricket" data-sport="cricket" aria-pressed="${tracked.includes("cricket")}">🏏 Cricket</button>
         <button class="chip" data-sport-option="golf" data-sport="golf" aria-pressed="${tracked.includes("golf")}">⛳ Golf</button>
         <button class="chip" data-sport-option="gym" data-sport="gym" aria-pressed="${tracked.includes("gym")}">🏋️ Gym</button>
+        <button class="chip" data-sport-option="squash" data-sport="squash" aria-pressed="${tracked.includes("squash")}">🎾 Squash</button>
       </div>
       <button type="button" id="me-save-btn" class="btn" style="margin-top:16px;">Save</button>
       <button type="button" id="me-signout-btn" class="btn btn--ghost" style="margin-top:12px;">Sign out</button>
@@ -748,7 +770,9 @@ const FEED_ICONS = {
   golf: '<path d="M7 21V3l10 4-10 4"/><path d="M4 21h10"/>',
   practice: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/>',
   gym: '<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>',
-  cricket: '<path d="M14.5 3.5l6 6-9 9-6-6z"/><path d="M5.5 12.5 3 15l6 6 2.5-2.5"/><circle cx="18.5" cy="18.5" r="2"/>'
+  cricket: '<path d="M14.5 3.5l6 6-9 9-6-6z"/><path d="M5.5 12.5 3 15l6 6 2.5-2.5"/><circle cx="18.5" cy="18.5" r="2"/>',
+  // A racket: strung oval head, long handle, and the ball.
+  squash: '<ellipse cx="9" cy="8.5" rx="4.6" ry="6" transform="rotate(-45 9 8.5)"/><path d="M6.2 7.4 10.3 11.5M7.6 5.6l4.1 4.1M5.7 10.2l2.9-4.6M7.9 12.1l3.9-5"/><path d="M12.4 12 20 19.6"/><circle cx="19" cy="6" r="1.6"/>'
 };
 function feedIconHtml(match) {
   const key = match.golfKind === "practice" ? "practice" : match.sport;
@@ -819,6 +843,16 @@ function feedCardParts(match) {
       chips: named ? gymMuscleGroups(sets).slice(0, 3) : []
     };
   }
+  if (match.sport === "squash") {
+    const w = Number(match.gamesWon) || 0, l = Number(match.gamesLost) || 0;
+    const r = w > l ? "Win" : w < l ? "Loss" : "Level";
+    return {
+      result: w || l ? `<span class="feed-result num">${w}–${l}</span>` : "",
+      sub: w || l ? `<span class="verdict ${r === "Loss" ? "verdict--loss" : r === "Level" ? "verdict--draw" : ""}">${r.toUpperCase()}</span>` : "",
+      meta: [match.venue].filter(Boolean),
+      chips: (match.games || []).map(g => `${g[0]}–${g[1]}`)
+    };
+  }
   if (match.sport === "cricket") {
     return {
       result: Number.isFinite(match.runsScored) ? `<span class="feed-result num">${match.runsScored}</span>` : "",
@@ -832,7 +866,7 @@ function feedCardParts(match) {
 
 function renderMatch(match) {
   const parts = feedCardParts(match);
-  const title = match.sport === "football" && match.opponent ? `vs ${match.opponent}` : activityTitle(match) || sportNames[match.sport];
+  const title = (match.sport === "football" || match.sport === "squash") && match.opponent ? `vs ${match.opponent}` : activityTitle(match) || sportNames[match.sport];
   const meta = [friendlyDate(match.date), ...parts.meta.filter(m => m !== title)].filter(Boolean).join(" · ");
   const strip = match.sport === "golf" && match.golfKind !== "practice" ? golfStripHtml(match) : "";
 
@@ -1009,7 +1043,8 @@ function renderMatchDetailScreen() {
   `).join("");
 
   const golfBreakdown = match.sport === "golf" ? renderGolfDetailHtml(match) : "";
-  const gymBreakdown = match.sport === "gym" ? renderGymDetailHtml(match) : "";
+  const gymBreakdown = match.sport === "gym" ? renderGymDetailHtml(match)
+    : match.sport === "squash" ? renderSquashDetailHtml(match) : "";
   const title = activityTitle(match);
   // Fields that aren't summary stats (notes, assists, position...), which the
   // feed card keeps behind "View details". Shown here in full.
@@ -1407,7 +1442,8 @@ function openLogSheet() {
     { id: "football", icon: "⚽", name: "Football" },
     { id: "golf", icon: "⛳", name: "Golf" },
     { id: "gym", icon: "🏋️", name: "Gym" },
-    { id: "cricket", icon: "🏏", name: "Cricket" }
+    { id: "cricket", icon: "🏏", name: "Cricket" },
+    { id: "squash", icon: "🎾", name: "Squash" }
   ].sort((a, b) => (tracked.includes(b.id) ? 1 : 0) - (tracked.includes(a.id) ? 1 : 0));
 
   logSheet.querySelector(".sheet__body").innerHTML = `
@@ -1474,6 +1510,7 @@ function startEdit(id) {
   if (match.golfKind === "practice") { editGolfPractice(match); return; }
   if (match.sport === "golf") { editGolfRound(match); return; }
   if (match.sport === "gym") { editGymSession(match); return; }
+  if (match.sport === "squash") { buildSquashForm(match); return; }
 
   editingId = id;
   buildForm(match.sport, match);
@@ -1563,6 +1600,7 @@ form.addEventListener("submit", async function (event) {
 
   if (currentView === "gym") return;
   if (currentView === "football") return;
+  if (currentView === "squash") return; // squash.js has its own submit
 
   const sport = currentView;
   const fields = getFieldsForSport(sport);

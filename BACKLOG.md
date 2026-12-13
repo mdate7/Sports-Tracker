@@ -54,7 +54,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## New sports
 
-- [ ] **Squash:** a new sport (filter chip, log form, feed card, detail page, Insights, chart colour). Likely fields: opponent, games won and lost (e.g. 3–1), points per game, venue, rating, notes. *New details table with follower select policy: DB step. Needs a validated `--chart-squash` colour.*
+- [x] **Squash:** a new sport everywhere: onboarding and Me sport chips, filter chip, Log sheet, its own form (games won/lost, optional points per game that work out the score, opponent and venue suggested from past matches, rating), feed card (score, WIN/LOSS, game chips), detail page, edit, Insights section (record, win rate, games, form, most played), Year in sport card, friends' feed. New `--squash` accent and validated `--chart-squash`. *New `squash_details` table with owner + follower policies: DB step.*
 
 ## Social
 

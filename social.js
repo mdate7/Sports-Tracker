@@ -154,7 +154,7 @@ async function loadFollowingFeed() {
   if (!followingIds.size) return [];
   const { data, error } = await supabaseClient
     .from("matches")
-    .select("*, football_details(*), cricket_details(*), golf_details(*), golf_holes(*), golf_match_players(*), golf_practice(*), golf_practice_clubs(*), gym_details(*), gym_sets(*)")
+    .select("*, football_details(*), cricket_details(*), squash_details(*), golf_details(*), golf_holes(*), golf_match_players(*), golf_practice(*), golf_practice_clubs(*), gym_details(*), gym_sets(*)")
     .in("user_id", [...followingIds])
     .order("date", { ascending: false })
     .limit(60);
@@ -199,7 +199,8 @@ function friendMatchCardHtml(match) {
     .map(f => `<div><span class="stat-value num">${escapeHtml(match[f.key])}</span><p class="label">${f.label.replace(/^Your /, "")}</p></div>`)
     .join("");
   const breakdown = match.sport === "golf" ? renderGolfDetailHtml(match)
-    : match.sport === "gym" ? renderGymDetailHtml(match) : "";
+    : match.sport === "gym" ? renderGymDetailHtml(match)
+    : match.sport === "squash" ? renderSquashDetailHtml(match) : "";
   const title = activityTitle(match);
   return `
     <div class="card friend-card" data-sport="${match.sport}">
