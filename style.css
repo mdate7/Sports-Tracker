@@ -1363,3 +1363,74 @@ body.gym-timer-on { overflow: hidden; }
 .field:has([aria-invalid="true"]) { border-color: var(--negative); box-shadow: 0 0 0 1px var(--negative); }
 :not(.field) > input[aria-invalid="true"] { border-color: var(--negative) !important; box-shadow: 0 0 0 1px var(--negative); }
 .sc-row .field-error, .mp-player .field-error { grid-column: 1 / -1; }
+
+/* --- Year in sport (year-in-sport.js) --- */
+.yis-banner {
+  display: flex; align-items: center; gap: var(--s-3); width: 100%; margin-bottom: var(--s-3);
+  text-align: left; cursor: pointer; color: var(--text);
+  background: linear-gradient(120deg, color-mix(in oklab, var(--chart-football) 30%, var(--surface)), color-mix(in oklab, var(--chart-gym) 30%, var(--surface)));
+  border-color: transparent;
+}
+.yis-banner__year { font: 800 1.75rem/1 var(--font-ui); letter-spacing: -.03em; }
+.yis-banner__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.yis-banner__title { font: var(--t-value); }
+.yis-banner__go { font-size: 1rem; }
+html.yis-open { overflow: hidden; }
+.yis {
+  position: fixed; inset: 0; z-index: 60; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: calc(var(--s-7) + env(safe-area-inset-top)) var(--gutter) calc(var(--s-6) + env(safe-area-inset-bottom));
+  color: var(--text);
+  background:
+    radial-gradient(120% 80% at 100% 0%, color-mix(in oklab, var(--sport, var(--chart-golf)) 45%, transparent), transparent 70%),
+    radial-gradient(100% 70% at 0% 100%, color-mix(in oklab, var(--chart-gym) 30%, transparent), transparent 70%),
+    var(--bg);
+}
+.yis[hidden] { display: none; }
+.yis:not([data-sport]), .yis[data-sport=""] { --sport: var(--chart-golf); }
+.yis__bars { position: absolute; top: calc(var(--s-3) + env(safe-area-inset-top)); left: var(--gutter); right: calc(var(--gutter) + 44px); display: flex; gap: 4px; }
+.yis__bars i { flex: 1; height: 3px; border-radius: 2px; background: color-mix(in oklab, var(--text) 25%, transparent); }
+.yis__bars i.done, .yis__bars i.now { background: var(--text); }
+.yis__close {
+  position: absolute; top: calc(var(--s-1) + env(safe-area-inset-top)); right: var(--s-2); z-index: 2;
+  width: var(--tap-min); height: var(--tap-min); border: 0; background: none; color: var(--text); font-size: 1.25rem; cursor: pointer;
+}
+.yis__card { position: relative; z-index: 1; max-width: var(--app-max); margin: 0 auto; width: 100%; pointer-events: none; }
+.yis__card button, .yis__card .yis-summary { pointer-events: auto; }
+/* Tap zones: left third back, right two-thirds on (like stories). */
+.yis__nav { position: absolute; top: 0; bottom: 0; border: 0; background: none; cursor: pointer; padding: 0; }
+.yis__nav--prev { left: 0; width: 33%; }
+.yis__nav--next { right: 0; width: 67%; }
+.yis__nav:disabled { cursor: default; }
+.yis__nav:focus-visible { outline: 2px solid var(--text); outline-offset: -6px; }
+.yis-kicker { margin: 0 0 var(--s-3); font: var(--t-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--muted); }
+.yis-mega { margin: 0; font: 800 clamp(4.5rem, 26vw, 7.5rem)/0.9 var(--font-ui); letter-spacing: -.05em; color: var(--sport); }
+.yis-out { font-size: .35em; letter-spacing: 0; color: var(--muted); margin-left: 4px; }
+.yis-big { margin: 0; font: 800 clamp(2.25rem, 11vw, 3.25rem)/1.02 var(--font-ui); letter-spacing: -.035em; overflow-wrap: anywhere; }
+.yis-lead { margin: var(--s-3) 0 0; font: 600 1.25rem/1.3 var(--font-ui); }
+.yis-stat { margin: var(--s-3) 0 0; font: var(--t-body); font-size: 1.0625rem; line-height: 1.4; }
+.yis-stat .num, .yis-lead .num { font-weight: 700; }
+.yis-hint { margin: var(--s-6) 0 0; font: var(--t-body); color: var(--muted); }
+.yis-pair { display: flex; gap: var(--s-6); margin-top: var(--s-4); }
+.yis-pair p { margin: 0; display: flex; flex-direction: column; font: var(--t-body); color: var(--muted); }
+.yis-pair .num { font: 800 2.75rem/1 var(--font-ui); color: var(--text); }
+.yis-months { display: flex; align-items: flex-end; gap: 4px; height: 140px; margin-top: var(--s-5); }
+.yis-months__col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.yis-months__col i { width: 100%; border-radius: 4px 4px 2px 2px; background: color-mix(in oklab, var(--text) 30%, transparent); }
+.yis-months__col.is-peak i { background: var(--sport); }
+.yis-months__col b { font: 600 .6875rem var(--font-ui); color: var(--muted); }
+.yis-split { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-5); }
+.yis-split__row { display: grid; grid-template-columns: 5.5rem 1fr 2.5rem; align-items: center; gap: var(--s-2); font: var(--t-value); }
+.yis-split__row .num { text-align: right; }
+.yis-split__bar { height: 14px; border-radius: 7px; background: color-mix(in oklab, var(--text) 12%, transparent); overflow: hidden; }
+.yis-split__bar i { display: block; height: 100%; border-radius: 7px; }
+.yis-summary { margin: var(--s-4) 0 0; padding: var(--s-3); white-space: pre-wrap; font: var(--t-body); background: color-mix(in oklab, var(--text) 8%, transparent); border-radius: var(--r-field); user-select: text; }
+.yis-actions { display: flex; gap: var(--s-2); margin-top: var(--s-4); position: relative; z-index: 3; }
+.yis-actions .btn { flex: 1; }
+[data-size="clear"] .yis-stat { font-size: 1.1875rem; }
+[data-size="clear"] .yis-months__col b { font-size: .8125rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .yis__card { animation: yis-in 240ms var(--ease); }
+  @keyframes yis-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+}
+

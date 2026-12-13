@@ -570,7 +570,10 @@ function renderInsights() {
   try { overview = overviewHtml(all, inPeriod, range); } catch (err) { console.error("Insights: overview failed", err); overview = ""; }
   const empty = range && !inPeriod.length
     ? `<p class="empty-state" style="padding:12px 8px;">No activities in ${escapeHtml(range.label)}. Try a longer period.</p>` : "";
-  matchList.innerHTML = `<div class="insights">${periodPickerHtml()}${overview}${empty ? "" : sections}</div>`;
+  // "Your 2026 in sport" banner, whatever period is picked (it's about the year).
+  let banner = "";
+  try { banner = typeof yisBannerHtml === "function" ? yisBannerHtml(all) : ""; } catch (err) { console.error("Insights: year banner failed", err); }
+  matchList.innerHTML = `<div class="insights">${banner}${periodPickerHtml()}${overview}${empty ? "" : sections}</div>`;
 
   // The picker is redrawn with the tab, so these are fresh elements each
   // time and can't pick up duplicate listeners.
