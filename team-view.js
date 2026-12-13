@@ -12,7 +12,8 @@
 let teamViewSeason = null;     // a season's start year, or "all"
 let teamViewSeasonTeamId = null;
 let teamTab = "overview";      // "overview" | "results" | "squad" | "stats" | "awards"
-let teamPage = null;           // null, { kind: "match", id }, { kind: "player", id } or { kind: "sync" }
+let teamTabRequested = null;  // a bottom-bar section tapped before the team had loaded
+let teamPage = null;         // null, { kind: "match", id }, { kind: "player", id } or { kind: "sync" }
 let teamSquadQuery = "";
 let teamSquadSort = "apps";    // "apps" | "goals" | "assists"
 let teamEvents = null;         // appearances, goals and names for the open team
@@ -482,7 +483,7 @@ function tvUseTeam(team) {
   wireTeamViewEvents();
 
   if (teamViewSeasonTeamId !== team.id) {
-    teamTab = "overview";
+    teamTab = teamTabRequested || "overview";
     teamPage = null;
     teamSquadQuery = "";
     teamSquadSort = "apps";
@@ -511,6 +512,13 @@ function paintTeamView() {
   // just repeat it. renderTeamsScreen and renderView put it back.
   setAppHeaderHidden(true);
 
+  teamTabRequested = null;
+  // "Just my teams": the bottom bar carries the sections, so the header drops
+  // its own tab row and "← Teams" link, and Awards folds into Stats (five
+  // thumb-sized tabs fit a phone; six don't).
+  const teamOnly = getAppMode() === "team";
+  if (teamOnly && teamTab === "awards") teamTab = "stats";
+
   const seasons = teamSeasons(team);
   const fixtures = tvPeriodFixtures(team);
   const rec = teamEvents ? tvRecordFor(fixtures) : teamRecord(fixtures);
@@ -535,6 +543,8 @@ function paintTeamView() {
   } else if (teamPage?.kind === "sync") {
     ssWire();
     body = ssPageHtml(team);
+  } else if (teamOnly && teamTab === "stats") {
+    body = tvStatsAndAwardsHtml(team, fixtures);
   } else {
     body = {
       overview: tvOverviewHtml,
@@ -545,34 +555,146 @@ function paintTeamView() {
     }[teamTab](team, fixtures);
   }
 
+  // Tapping the club name opens the team switcher (which also leads to
+  // joining or creating a team, now that there's no "← Teams" link).
+  const name = teamOnly
+    ? `<button type="button" class="team-hero__switch" data-team-switch aria-haspopup="dialog">${escapeHtml(team.name)}<span class="team-hero__caret" aria-hidden="true">▾</span></button>`
+    : escapeHtml(team.name);
+
   matchList.innerHTML = `
-    <div class="team-view" data-sport="${team.sport}" style="${tvClubStyle(team)}">
+    <div class="team-view${teamOnly ? " team-view--solo" : ""}" data-sport="${team.sport}" style="${tvClubStyle(team)}">
       <div class="team-hero">
+        ${teamOnly ? "" : `
         <div class="team-hero__bar">
           <button type="button" class="team-link" data-team-nav="list">← Teams</button>
           ${seasonPicker}
-        </div>
+        </div>`}
         <div class="team-hero__id">
           ${tvBadgeHtml(team)}
-          <div style="min-width:0;">
+          <div class="team-hero__text">
             <p class="eyebrow">${sportNames[team.sport]}</p>
-            <h2 class="team-hero__name">${escapeHtml(team.name)}</h2>
-            <p class="team-hero__sub">${tvHeroSub(team, rec)}</p>
+            <h2 class="team-hero__name">${name}</h2>
+            ${teamOnly ? `
+            <div class="team-hero__meta">
+              ${seasonPicker}
+              <p class="team-hero__sub">${tvHeroSub(team, rec, false)}</p>
+            </div>` : `<p class="team-hero__sub">${tvHeroSub(team, rec)}</p>`}
           </div>
         </div>
+        ${teamOnly ? "" : `
         <nav class="team-tabs" aria-label="Team sections">
           ${TEAM_TABS.map(t => `<button type="button" class="team-tab" data-team-tab="${t.id}" ${t.id === activeTab ? `aria-current="page"` : ""}>${t.label}</button>`).join("")}
-        </nav>
+        </nav>`}
       </div>
       <div class="team-body">${body}</div>
     </div>
   `;
+  tvMarkBottomBar(team, teamOnly ? activeTab : null);
   recordNav();
 }
 
+// Highlights the open section in the bottom bar, in the club's colour.
+function tvMarkBottomBar(team, section) {
+  const bar = document.getElementById("tab-bar");
+  if (!bar) return;
+  bar.querySelectorAll("[data-team-section]").forEach(link => {
+    if (link.dataset.teamSection === section) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  if (!section) return;
+  bar.dataset.sport = team.sport;
+  bar.setAttribute("style", tvClubStyle(team));
+}
+
+// Stats, then Awards underneath, for "Just my teams" (no Awards tab there).
+function tvStatsAndAwardsHtml(team, fixtures) {
+  const stats = tvStatsHtml(team, fixtures);
+  const { played } = tvAwardsFor(fixtures);
+  // Both would say "No results yet": once is enough.
+  if (!played.length && !tvPeriodOfficialYears().length) return stats;
+  return `${stats}<h3 class="team-section-head">Awards</h3>${tvAwardsHtml(team, fixtures)}`;
+}
+
+// --- Team switcher ("Just my teams") -------------------------------------------------
+
+let teamSwitchSheet = null;
+let teamSwitchReturnFocus = null;
+
+function tvOpenTeamSwitcher() {
+  if (!teamSwitchSheet) {
+    // Same slide-up panel as the Log sheet, built once and reused.
+    teamSwitchSheet = document.createElement("div");
+    teamSwitchSheet.className = "sheet";
+    teamSwitchSheet.hidden = true;
+    teamSwitchSheet.innerHTML = `
+      <div class="sheet__backdrop" data-close-team-switch></div>
+      <div class="sheet__panel" role="dialog" aria-modal="true" aria-labelledby="team-switch-title">
+        <div class="sheet__head">
+          <h2 id="team-switch-title" class="sheet__title">Your teams</h2>
+          <button type="button" class="btn btn--ghost btn--sm" data-close-team-switch>Close</button>
+        </div>
+        <div class="sheet-list"></div>
+      </div>`;
+    document.body.appendChild(teamSwitchSheet);
+    teamSwitchSheet.addEventListener("click", (event) => {
+      if (event.target.closest("[data-close-team-switch]")) { tvCloseTeamSwitcher(); return; }
+      const pick = event.target.closest("[data-switch-team]");
+      if (!pick) return;
+      tvCloseTeamSwitcher();
+      if (pick.dataset.switchTeam === "list") {
+        currentTeamId = null;
+        currentTeamDetail = null;
+        teamPage = null;
+        renderTeamsScreen();
+        tvMarkBottomBar(null, null);
+        return;
+      }
+      if (pick.dataset.switchTeam === currentTeamId) return;
+      currentTeamId = pick.dataset.switchTeam;
+      teamPage = null;
+      window.scrollTo(0, 0);
+      renderTeamDetail();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !teamSwitchSheet.hidden) tvCloseTeamSwitcher();
+    });
+  }
+
+  // userTeams has no crest or colour; use the loaded copy where there is one.
+  const rows = userTeams.map(t => {
+    const full = teamViewCache.get(t.id)?.team || t;
+    const here = t.id === currentTeamId;
+    return `
+      <button type="button" class="sheet-row" data-switch-team="${t.id}" data-sport="${t.sport}" style="${tvClubStyle(full)}" ${here ? `aria-current="true"` : ""}>
+        ${tvBadgeHtml(full, "team-badge--sm")}
+        <span class="sheet-row__main"><span class="sheet-row__title">${escapeHtml(t.name)}</span>
+        <span class="label">${sportNames[t.sport]}</span></span>
+        ${here ? `<span class="chip" aria-hidden="true">Open</span>` : ""}
+      </button>`;
+  }).join("");
+  teamSwitchSheet.querySelector(".sheet-list").innerHTML = `${rows}
+    <button type="button" class="sheet-row" data-switch-team="list">
+      <span class="sheet-row__icon" aria-hidden="true">＋</span>
+      <span class="sheet-row__main"><span class="sheet-row__title">Join or create a team</span></span>
+    </button>`;
+
+  teamSwitchReturnFocus = document.activeElement;
+  teamSwitchSheet.hidden = false;
+  requestAnimationFrame(() => teamSwitchSheet.classList.add("is-open"));
+  teamSwitchSheet.querySelector(".sheet-row")?.focus();
+}
+
+function tvCloseTeamSwitcher() {
+  if (!teamSwitchSheet || teamSwitchSheet.hidden) return;
+  teamSwitchSheet.classList.remove("is-open");
+  teamSwitchSheet.hidden = true;
+  teamSwitchReturnFocus?.focus?.();
+}
+
 // Under the team name: the season's record, or the squad size before any results.
-function tvHeroSub(team, rec) {
-  if (rec.p) return `${tvPeriodLabel()} · <span class="num">${recordText(rec)}</span> W–D–L`;
+// `withSeason`: false when the season picker sits right next to it.
+function tvHeroSub(team, rec, withSeason = true) {
+  if (rec.p) return `${withSeason ? `${tvPeriodLabel()} · ` : ""}<span class="nowrap"><span class="num">${recordText(rec)}</span> W–D–L</span>`;
   return `${team.members.length} member${team.members.length === 1 ? "" : "s"}`;
 }
 
@@ -1477,6 +1599,10 @@ function wireTeamViewEvents() {
     }
     if (event.target.closest("[data-league-shot-remove]")) {
       await tvRemoveLeagueShot(team);
+      return;
+    }
+    if (event.target.closest("[data-team-switch]")) {
+      tvOpenTeamSwitcher();
       return;
     }
     const tab = event.target.closest("[data-team-tab]");

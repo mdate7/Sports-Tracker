@@ -390,6 +390,30 @@
   color: var(--muted); font: 500 .875rem var(--font-ui); border-bottom: 3px solid transparent;
 }
 .team-tab[aria-current="page"] { color: var(--text); font-weight: 700; border-bottom-color: var(--sport); }
+/* "Just my teams": no tab row or "← Teams" in the header (the bottom bar has
+   the sections), so the season picker sits beside the club name instead. */
+.team-hero__text { min-width: 0; flex: 1; }
+.team-view--solo .team-hero { padding: var(--s-5) var(--gutter) var(--s-4); }
+.team-view--solo .team-hero__id { margin-top: 0; }
+.team-hero__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-top: var(--s-2); }
+.team-hero__meta .team-hero__sub { margin: 0; }
+.nowrap { white-space: nowrap; }
+.team-hero__switch {
+  border: 0; background: none; padding: 0; margin: 0; cursor: pointer;
+  font: inherit; letter-spacing: inherit; color: var(--text); text-align: left;
+  min-height: var(--tap-min); overflow-wrap: anywhere;
+}
+.team-hero__caret { margin-left: 6px; font-size: .6em; color: var(--muted); vertical-align: middle; }
+.team-section-head { margin: var(--s-4) 0 0; font: var(--t-card); }
+.sheet-row[aria-current="true"] .sheet-row__title { color: var(--text); font-weight: 700; }
+.sheet-row .team-badge--sm { width: 36px; height: 36px; border-radius: 12px; font-size: .875rem; }
+/* The open section in the bottom bar: a bar in the club's colour along its top. */
+.tabs a[data-team-section] { position: relative; }
+.tabs a[data-team-section][aria-current="page"]::before {
+  content: ""; position: absolute; left: 24%; right: 24%;
+  top: calc(-1 * var(--s-3) - 1px); height: 3px; border-radius: 0 0 3px 3px;
+  background: var(--sport, var(--text));
+}
 .team-body { display: flex; flex-direction: column; gap: var(--s-3); padding-top: var(--s-4); }
 .team-body > .section-label { margin-bottom: calc(-1 * var(--s-1)); }
 .team-card { display: flex; flex-direction: column; gap: var(--s-2); }

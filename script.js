@@ -1302,7 +1302,16 @@ function homeMode() {
 function applyAppMode() {
   const m = getAppMode();
   document.documentElement.dataset.appMode = m;
-  document.querySelectorAll("#tab-bar [data-mode]").forEach(tab => { tab.hidden = !modeAllowed(tab.dataset.mode, m); });
+  // In "Just my teams" the bar becomes the team's own sections (Home, Results,
+  // Squad, Stats) instead of a lone Teams tab: the team IS the app for these
+  // people, so its sections sit under their thumb rather than in a second row
+  // of tabs at the top.
+  document.querySelectorAll("#tab-bar [data-mode]").forEach(tab => {
+    const section = !!tab.dataset.teamSection;
+    const swapped = m === "team" ? tab.dataset.mode === "teams" && !section : section;
+    tab.hidden = !modeAllowed(tab.dataset.mode, m) || swapped;
+  });
+  if (m !== "team") { tabBar.removeAttribute("style"); delete tabBar.dataset.sport; }
   addMatchBtn.hidden = m === "team";
 }
 async function setAppMode(m) {
@@ -1321,7 +1330,8 @@ applyAppMode();
 function setModeChrome(mode) {
   currentMode = mode;
   document.querySelectorAll(".tabs a").forEach(link => {
-    if (link.dataset.mode === mode) link.setAttribute("aria-current", "page");
+    // Team sections are marked by paintTeamView, which knows the open tab.
+    if (link.dataset.mode === mode && !link.dataset.teamSection) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
   sportRail.style.display = mode === "feed" ? "flex" : "none";
@@ -1490,7 +1500,13 @@ tabBar.addEventListener("click", (event) => {
   // set meSubView themselves before switching.
   meSubView = null;
   currentDetailMatchId = null;
-  if (link.dataset.mode === "teams") {
+  if (link.dataset.teamSection) {
+    if (!currentTeamId) currentTeamId = navPreferredTeamId();
+    teamTab = link.dataset.teamSection;
+    teamTabRequested = teamTab; // survives the reset when a team first opens
+    teamPage = null;
+    window.scrollTo(0, 0);
+  } else if (link.dataset.mode === "teams") {
     if (currentMode === "teams" && currentTeamId) {
       // Tapping Teams while in a team goes back to its Overview.
       teamTab = "overview";
