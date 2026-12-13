@@ -393,8 +393,9 @@ function golfHtml(list) {
   // Team scores (foursomes, scramble) would skew your own averages.
   const rounds = list.filter(m => m.golfKind !== "practice" && !m.teamScore && Number.isFinite(m.strokes) && Number.isFinite(m.par) && m.par > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
+  const matchHtml = typeof golfMatchInsightsHtml === "function" ? golfMatchInsightsHtml(list) : "";
   if (!rounds.length) {
-    return practiceHtml ? `<section class="insight-section" data-sport="golf"><p class="eyebrow">Golf</p>${practiceHtml}</section>` : "";
+    return practiceHtml || matchHtml ? `<section class="insight-section" data-sport="golf"><p class="eyebrow">Golf</p>${matchHtml}${practiceHtml}</section>` : "";
   }
   const vs = (m) => m.strokes - m.par;
   const fmt = (v) => (v === 0 ? "E" : v > 0 ? `+${v}` : `${v}`);
@@ -425,6 +426,7 @@ function golfHtml(list) {
           ${tableView("Show as table", ["Date", "Course", "Score", "vs par"], [...recent].reverse().map(m => [shortDate(m.date), escapeHtml(m.courseName || ""), m.strokes, fmt(vs(m))]))}
         </div>` : ""}
       ${withHoles ? `<p class="insight-note">${birdies} birdie${birdies === 1 ? "" : "s"} or better across ${withHoles} round${withHoles === 1 ? "" : "s"} with hole-by-hole scores.</p>` : ""}
+      ${matchHtml}
       ${practiceHtml}
     </section>`;
 }

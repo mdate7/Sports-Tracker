@@ -959,6 +959,24 @@ div.team-leader { cursor: default; }
 }
 .mp-finish { display: flex; flex-direction: column; gap: var(--s-2); margin: var(--s-4) 0; }
 #finish-match p { margin: 4px 0 0; }
+.mp-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0 0 var(--s-4); }
+.mp-actions .btn { width: auto; flex: 1; }
+#mp-add-panel { display: flex; flex-direction: column; gap: var(--s-2); margin-bottom: var(--s-4); }
+#mp-add-panel[hidden] { display: none; }
+#mp-add-panel .mp-setup { margin-bottom: var(--s-2); }
+/* Everyone's scores after the round: a paper-card grid, one row per hole. */
+.mp-grid { width: 100%; border-collapse: collapse; margin-top: var(--s-3); font: var(--t-body); }
+.mp-grid th { font: var(--t-label); letter-spacing: var(--track-label); text-transform: uppercase; color: var(--muted); padding: 0 4px var(--s-2); text-align: center; white-space: nowrap; max-width: 6rem; overflow: hidden; text-overflow: ellipsis; }
+.mp-grid td { padding: 4px; border-top: 1px solid var(--line); text-align: center; }
+.mp-grid td:nth-child(3) { font-weight: 700; }
+.mp-grid__input {
+  width: 3rem; min-height: 40px; padding: 0; text-align: center; box-sizing: border-box;
+  border-radius: var(--r-field); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: var(--t-value);
+}
+.mp-grid__res { min-width: 26px; }
+.mp-grid__res .form-pip + .form-pip { margin-left: 2px; }
+#mp-grid-summary p { margin: 6px 0 0; }
+[data-size="clear"] .mp-grid__input { width: 3.5rem; min-height: 48px; border-width: 2px; }
 .mp-detail__sub { margin: 2px 0 0; font: var(--t-body); color: var(--muted); }
 [data-size="clear"] .mp-player { grid-template-columns: minmax(0, 1fr) 6.5rem; }
 [data-size="clear"] .mp-player input, [data-size="clear"] .mp-allowance input { min-height: 56px; font: 600 1.125rem var(--font-ui); border-width: 2px; }

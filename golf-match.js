@@ -583,3 +583,159 @@ function golfMatchDetailHtml(match) {
       </div>`;
   }).join("");
 }
+
+// --- Adding or editing a match after the round ------------------------------------
+//
+// A round from a scorecard photo (or one saved without a match) can have a
+// match added on the finish screen; a round with one can have everyone's
+// scores edited. The others' scores go in on one scorecard-style grid
+// rather than hole by hole, since your own are already in.
+
+function matchFinishActionsHtml(match) {
+  if (match) {
+    return `
+      <div class="mp-actions">
+        ${matchStepperPlayers(match).length ? `<button type="button" class="btn btn--ghost btn--sm" id="mp-edit-scores">Edit everyone's scores</button>` : ""}
+        <button type="button" class="btn btn--ghost btn--sm" id="mp-remove">Remove match</button>
+      </div>`;
+  }
+  return `
+    <button type="button" class="btn btn--ghost" id="mp-add-btn" style="margin-bottom:12px;">Add a match</button>
+    <div id="mp-add-panel" class="card" hidden>
+      ${matchSetupHtml()}
+      <button type="button" class="btn" id="mp-add-continue">Enter their scores</button>
+      <button type="button" class="btn btn--ghost btn--sm" id="mp-add-cancel" style="margin-top:8px;">Cancel</button>
+    </div>`;
+}
+
+// `stash` keeps what's been typed on the finish screen; `back` redraws it.
+function wireMatchFinishActions(round, stash, back) {
+  document.getElementById("mp-add-btn")?.addEventListener("click", (event) => {
+    event.currentTarget.hidden = true;
+    document.getElementById("mp-add-panel").hidden = false;
+    wireMatchSetup();
+    document.querySelector("#mp-add-panel [data-match-format='singles']")?.click();
+  });
+  document.getElementById("mp-add-cancel")?.addEventListener("click", () => {
+    document.getElementById("mp-add-panel").hidden = true;
+    document.getElementById("mp-add-btn").hidden = false;
+  });
+  document.getElementById("mp-add-continue")?.addEventListener("click", () => {
+    const m = readMatchSetup(round.numHoles);
+    if (!m) return;
+    if (m.missing) { m.missing.focus(); return; }
+    round.match = m;
+    stash();
+    if (matchStepperPlayers(m).length) renderMatchScoresGrid(round, back);
+    else back(); // scramble: only the team's score, which is the round's
+  });
+  document.getElementById("mp-edit-scores")?.addEventListener("click", () => {
+    stash();
+    renderMatchScoresGrid(round, back);
+  });
+  document.getElementById("mp-remove")?.addEventListener("click", () => {
+    if (!confirm("Remove the match from this round? Your own score stays.")) return;
+    round.match = null;
+    stash();
+    back();
+  });
+}
+
+function renderMatchScoresGrid(round, back) {
+  const match = round.match;
+  const f = matchFormat(match.format);
+  const cols = matchStepperPlayers(match);
+  const holes = round.holes;
+  const nines = holes.length > 9 ? [[0, 9, "Out"], [9, holes.length, "In"]] : [[0, holes.length, "Total"]];
+  const youLabel = f.id === "foursomes" ? "Us" : "You";
+  form.dataset.sport = "golf";
+  form.innerHTML = `
+    <p class="label">${f.label} · everyone's scores</p>
+    <p class="sc-note" style="margin-top:4px;">Your ${f.id === "foursomes" ? "side's " : ""}scores are from the round. Fill in the others; leave a box empty for a hole someone picked up on.</p>
+    ${nines.map(([from, to]) => `
+      <div class="table-scroll">
+        <table class="mp-grid">
+          <thead><tr><th>Hole</th><th>Par</th><th>${youLabel}</th>${cols.map(c => `<th>${escapeHtml(c.label)}</th>`).join("")}<th aria-label="Result"></th></tr></thead>
+          <tbody>
+            ${holes.slice(from, to).map((h, j) => {
+              const i = from + j;
+              return `<tr>
+                <td class="num">${i + 1}</td>
+                <td class="num">${h.par || "–"}</td>
+                <td class="num">${h.strokes || "–"}</td>
+                ${cols.map(c => `<td><input type="number" inputmode="numeric" min="1" max="20" class="mp-grid__input" data-mp-grid="${c.i}:${i}" value="${match.players[c.i].strokes?.[i] ?? ""}" aria-label="${escapeHtml(c.label)}, hole ${i + 1}"></td>`).join("")}
+                <td class="mp-grid__res" data-mp-res="${i}"></td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>`).join("")}
+    <div id="mp-grid-summary" class="mp-result"></div>
+    <button type="button" class="btn" id="mp-grid-done" style="margin-top:12px;">Done</button>`;
+
+  const paint = () => {
+    const contests = matchContests(holes, round.playingHandicap, match);
+    holes.forEach((_, i) => {
+      const cell = form.querySelector(`[data-mp-res="${i}"]`);
+      cell.innerHTML = contests.map(c => {
+        const r = c.perHole[i];
+        return r === null ? "" : `<span class="form-pip" data-outcome="${r === 1 ? "W" : r === -1 ? "L" : "D"}">${r === 1 ? "W" : r === -1 ? "L" : "H"}</span>`;
+      }).join("");
+    });
+    document.getElementById("mp-grid-summary").innerHTML = matchSummaryLines(holes, round.playingHandicap, match)
+      .map(line => `<p>${escapeHtml(line)}</p>`).join("");
+  };
+  form.querySelectorAll("[data-mp-grid]").forEach(input => input.addEventListener("input", () => {
+    const [p, i] = input.dataset.mpGrid.split(":").map(Number);
+    const v = Math.round(Number(input.value));
+    match.players[p].strokes[i] = v >= 1 && v <= 20 ? v : null;
+    paint();
+  }));
+  paint();
+  document.getElementById("mp-grid-done").addEventListener("click", back);
+}
+
+// --- Insights: your match-play record ----------------------------------------------
+
+// Every finished match across your rounds (three-ball counts twice), from
+// your side. Scramble is stroke play, so it isn't a match here.
+function golfMatchRecord(list) {
+  const out = [];
+  list.filter(m => m.sport === "golf" && m.golfMatch && m.golfMatch.format !== "scramble").forEach(m => {
+    const g = m.golfMatch, f = matchFormat(g.format);
+    try {
+      if (g.result && f.id !== "threeball") {
+        out.push({ result: g.result, margin: g.margin, label: g.players.filter(p => p.side === "opponent").map(p => p.name).join(" & "), date: m.date, format: f.id });
+      } else {
+        matchContests(m.holes || [], m.playingHandicap, g).filter(c => c.finished)
+          .forEach(c => out.push({ result: c.result, margin: c.margin, label: c.label, date: m.date, format: f.id }));
+      }
+    } catch (e) { console.error("Skipped a match in Insights:", e); } // one bad round mustn't break the tab
+  });
+  return out;
+}
+
+function golfMatchInsightsHtml(list) {
+  const all = golfMatchRecord(list);
+  if (!all.length) return "";
+  const count = (r) => all.filter(x => x.result === r).length;
+  const w = count("won"), h = count("halved"), l = count("lost");
+  // "6&5" is 6 up, "2 up" is 2: the size of the win.
+  const upOf = (x) => Number(String(x.margin || "").match(/^\d+/)?.[0] || 0);
+  const best = all.filter(x => x.result === "won").sort((a, b) => upOf(b) - upOf(a) || b.date.localeCompare(a.date))[0];
+  const byOpp = new Map();
+  all.forEach(x => {
+    const r = byOpp.get(x.label) || { label: x.label, w: 0, h: 0, l: 0 };
+    r[x.result === "won" ? "w" : x.result === "lost" ? "l" : "h"]++;
+    byOpp.set(x.label, r);
+  });
+  const rivals = [...byOpp.values()].sort((a, b) => (b.w + b.h + b.l) - (a.w + a.h + a.l)).slice(0, 3);
+  return `
+      <p class="label" style="margin-top:16px;">Match play</p>
+      <div class="stat-grid">
+        ${statTile("Record", `${w}–${h}–${l}`, `W–H–L · ${all.length} match${all.length === 1 ? "" : "es"}`)}
+        ${statTile("Win rate", `${Math.round((w / all.length) * 100)}%`, h ? `halves count as not won` : "")}
+        ${best ? statTile("Biggest win", best.margin, `v ${escapeHtml(best.label)} · ${shortDate(best.date)}`) : ""}
+      </div>
+      ${rivals.length ? `<p class="insight-note">Most played: ${rivals.map(r => `${escapeHtml(r.label)} ${r.w}–${r.h}–${r.l}`).join(" · ")}.</p>` : ""}`;
+}
