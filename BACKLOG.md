@@ -66,6 +66,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Profile
 
+- [x] Stats tab: tap a column heading in the Players or Opponents table to sort by it (tap again to flip).
 - [x] "Use The Clubhouse for" on Me: Me and my teams / Just me (no Teams tab) / Just my teams (no Feed, Insights or Log), saved on the profile (`profiles.app_mode`).
 - [ ] Sport-specific user attributes
 - [x] ~~Delete or cancel matches waiting to be logged on your profile~~: the "waiting to be logged" prompts are gone. Team games reach personal records only from the team side (result entry → "Add this to my personal record").
