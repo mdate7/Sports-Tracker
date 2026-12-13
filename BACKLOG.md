@@ -40,7 +40,8 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Golf
 
-- [ ] Multi-person scores and match play: record a match alongside the individual score, in four-ball, foursomes, scramble, three-ball and two-ball formats.
+- [x] Match play, singles: pick "Singles (1 v 1)" when starting a round, enter the opponent's score each hole; handicap shots (full difference, by SI), live "2 UP" / dormie, result like "Won 3&2" on the finish screen, feed card and detail page (W/H/L per hole). *New table `golf_match_players` + `golf_details.match_*`: DB step.*
+- [ ] Match play, more formats, one at a time: four-ball / better ball, foursomes, three-ball, scramble. (The data already allows them: `match_format`, and partners as `side = 'partner'`.) Also: add a match to a scorecard-photo round, and a match record (W–H–L) in Insights.
 - [x] **Practice sessions:** a new golf session type. Free practice (total balls) or planned (balls per club), plus a name or focus ("Wedges inside 100"), a rating and notes. *New tables: DB step.* Built: type (range / short game / putting / sim), focus, where, clubs with ball counts logged as you go, rating, notes; practice tiles in Insights.
 - [ ] **Club distance tracker:** record carry distances per club during a practice session to get an average for each club. Re-test every few months and chart the progress per club. Builds on practice sessions.
 - [ ] **Distance to the pin (GPS):** live yards to the green as you play, from the phone's location. *Trickier: needs green coordinates per hole (from a course data source, or tapped in once on a map and saved per course), the screen kept on, and battery care. Works in a web app over HTTPS.* Builds on course search.
