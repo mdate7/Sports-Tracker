@@ -239,6 +239,8 @@ function tvPeriodFixtures(team) {
     .sort((x, y) => y.date.localeCompare(x.date));
 }
 function tvPeriodLabel() {
+  // A team with no games yet has no season at all.
+  if (teamViewSeason === null || teamViewSeason === undefined) return "this season";
   return teamViewSeason === "all" ? "All time" : seasonLabel(teamViewSeason);
 }
 

@@ -811,6 +811,9 @@ function finishGolfRound() {
 
   const existing = golfRound.editingMatchId ? matches.find(m => m.id === golfRound.editingMatchId) : null;
   const teamScore = matchIsTeamScore(golfRound.match);
+  // What was typed here before going off to add a match or its scores.
+  const draft = golfRound.finishDraft || {};
+  const names = (golfRound.match?.players || []).map(p => p.name).join(", ");
 
   form.dataset.sport = "golf";
   form.innerHTML = `
@@ -836,21 +839,22 @@ function finishGolfRound() {
       <input type="text" inputmode="numeric" id="golf-finish-handicap" value="${escapeHtml(handicapLabel(golfRound.playingHandicap ?? ""))}" placeholder="e.g. 18, or +2">
     </div>
     ${matchFinishFieldsHtml(golfRound.match)}
+    ${matchFinishActionsHtml(golfRound.match)}
     <div class="field">
       <label class="label" for="golf-date">Date</label>
-      <input type="date" id="golf-date" value="${existing ? existing.date : todayISODate()}" required>
+      <input type="date" id="golf-date" value="${draft.date ?? (existing ? existing.date : todayISODate())}" required>
     </div>
     <div class="field">
       <label class="label" for="golf-rating">Rating</label>
-      <input type="number" id="golf-rating" value="${existing ? existing.matchRating ?? "" : ""}" required>
+      <input type="number" id="golf-rating" value="${escapeHtml(draft.rating ?? (existing ? existing.matchRating ?? "" : ""))}" required>
     </div>
     <div class="field">
       <label class="label" for="golf-played-with">Played With (optional)</label>
-      <input type="text" id="golf-played-with" value="${escapeHtml(existing ? existing.playedWith : (golfRound.match?.players || []).map(p => p.name).join(", "))}">
+      <input type="text" id="golf-played-with" value="${escapeHtml(draft.playedWith || (existing ? existing.playedWith : "") || names)}">
     </div>
     <div class="field">
       <label class="label" for="golf-notes">Notes (optional)</label>
-      <input type="text" id="golf-notes" value="${escapeHtml(existing?.notes)}">
+      <input type="text" id="golf-notes" value="${escapeHtml(draft.notes ?? existing?.notes)}">
     </div>
     <button type="button" id="golf-save-btn" class="btn" style="margin-top:8px;">${existing ? "Save Changes" : "Save Round"}</button>
   `;
@@ -879,6 +883,20 @@ function finishGolfRound() {
   form.querySelector(".mp-finish")?.addEventListener("input", paintMatch);
   document.getElementById("golf-finish-handicap").addEventListener("input", paintMatch);
   paintMatch();
+
+  // Adding a match (or editing everyone's scores) leaves this screen and
+  // comes back to it, so keep what's been typed and the round in progress.
+  wireMatchFinishActions(golfRound, () => {
+    golfRound.playingHandicap = readHandicapInput("golf-finish-handicap");
+    readMatchFinish(golfRound.match);
+    golfRound.finishDraft = {
+      date: document.getElementById("golf-date").value,
+      rating: document.getElementById("golf-rating").value,
+      playedWith: document.getElementById("golf-played-with").value,
+      notes: document.getElementById("golf-notes").value
+    };
+    if (!golfRound.editingMatchId) saveRoundProgress();
+  }, () => { finishGolfRound(); window.scrollTo(0, 0); });
 
   document.getElementById("golf-save-btn").addEventListener("click", async () => {
     const userId = await ensureSignedIn();
