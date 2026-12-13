@@ -36,103 +36,6 @@ function stablefordFor(holes, playingHandicap) {
   return { shots, perHole, total: perHole.reduce((a, b) => a + b, 0) };
 }
 
-// --- Match play ------------------------------------------------------------
-// A round can also be a match. Everyone's score is entered hole by hole (your
-// own score is the round's usual one), and the app works out each hole with
-// handicap shots, the running state ("2 UP") and how it finished ("3&2").
-// Singles for now; the data (golf_details.match_format plus a row per other
-// player in golf_match_players) already allows the team formats.
-
-const MATCH_FORMATS = [
-  { id: "singles", label: "Singles (1 v 1)" }
-];
-
-// Singles allowance (WHS): the higher handicap gets the whole difference,
-// placed by stroke index like Stableford shots; the lower plays off scratch.
-// Without both handicaps the match is played level. A hole's entry is null
-// when shots are due but its SI isn't known yet.
-function matchShots(holes, myPH, oppPH) {
-  const zero = holes.map(() => 0);
-  const mine = Number.isFinite(myPH) ? myPH : null, theirs = Number.isFinite(oppPH) ? oppPH : null;
-  if (mine === null || theirs === null || mine === theirs) return { me: zero, opp: zero };
-  const diff = Math.abs(theirs - mine);
-  let given;
-  if (holes.every(h => Number(h.si))) {
-    given = shotsReceived(holes, diff);
-  } else if (holes.length === 18) {
-    // SIs typed in as the round goes: on a full card SI 1–18 ranks itself,
-    // so each hole can be worked out on its own (a shot where SI <= the
-    // difference, a second where SI <= difference - 18).
-    given = holes.map(h => (Number(h.si) ? Math.floor(diff / 18) + (Number(h.si) <= diff % 18 ? 1 : 0) : null));
-  } else {
-    given = holes.map(() => null); // 9 holes: needs every SI to rank them
-  }
-  return theirs > mine ? { me: zero, opp: given } : { me: given, opp: zero };
-}
-
-// The whole match from your side: each hole's result (1 won, 0 halved, -1
-// lost, null not played or after the match was decided), the lead, and the
-// result once it's settled. Holes without both scores don't count yet.
-function matchPlayState(holes, myPH, match) {
-  const opp = match?.players?.find(p => p.side === "opponent");
-  if (!opp) return null;
-  const n = holes.length;
-  const shots = matchShots(holes, myPH, opp.playingHandicap);
-  // A played hole whose shots can't be placed is scored level, and flagged.
-  let noSi = false;
-  let lead = 0, thru = 0, decidedAt = null;
-  const perHole = holes.map((h, i) => {
-    const mine = Number(h.strokes), theirs = Number(opp.strokes?.[i]);
-    if (decidedAt !== null || !mine || !theirs) return null;
-    if (shots.me[i] === null || shots.opp[i] === null) noSi = true;
-    const r = Math.sign((theirs - (shots.opp[i] || 0)) - (mine - (shots.me[i] || 0)));
-    lead += r;
-    thru = i + 1;
-    // More holes up than are left to play: it's over.
-    if (Math.abs(lead) > n - thru) decidedAt = thru;
-    return r;
-  });
-  const remaining = n - thru;
-  const allIn = perHole.every((r, i) => r !== null || (decidedAt !== null && i >= decidedAt));
-  const finished = decidedAt !== null || (allIn && thru === n);
-  const up = Math.abs(lead);
-  return {
-    opponent: opp, perHole, shots, noSi, lead, thru, remaining, finished,
-    dormie: !finished && up > 0 && up === remaining,
-    result: finished ? (lead > 0 ? "won" : lead < 0 ? "lost" : "halved") : null,
-    margin: finished ? (lead === 0 ? "AS" : remaining ? `${up}&${remaining}` : `${up} up`) : null
-  };
-}
-
-// "2 UP", "1 DOWN", "All square": the running state from your side.
-function matchStateText(st) {
-  if (!st.thru) return "Not started";
-  const up = Math.abs(st.lead);
-  return st.lead === 0 ? "All square" : `${up} ${st.lead > 0 ? "UP" : "DOWN"}`;
-}
-
-// "Won 3&2 v Dave", "Halved v Dave", "Lost 1 up v Dave".
-function matchResultText(result, margin, name) {
-  const v = name ? ` v ${name}` : "";
-  if (result === "won") return `Won ${margin}${v}`;
-  if (result === "lost") return `Lost ${margin}${v}`;
-  if (result === "halved") return `Halved${v}`;
-  return "";
-}
-
-// Names (and the handicap they last played off) from earlier matches, to
-// suggest when typing an opponent.
-function pastMatchOpponents() {
-  const byName = new Map();
-  matches
-    .filter(m => m.sport === "golf" && m.golfMatch)
-    .sort((a, b) => (a.date || "").localeCompare(b.date || ""))
-    .forEach(m => m.golfMatch.players.forEach(p => {
-      if (p.side === "opponent" && p.name) byName.set(p.name.toLowerCase(), { name: p.name, playingHandicap: p.playingHandicap });
-    }));
-  return [...byName.values()];
-}
-
 // The playing handicap used last time, to pre-fill the next round. "" if none.
 function lastPlayingHandicap() {
   const last = matches
@@ -209,22 +112,7 @@ function buildGolfSetup() {
       <label class="label" for="golf-handicap">Playing handicap (optional, for Stableford)</label>
       <input type="text" inputmode="numeric" id="golf-handicap" value="${escapeHtml(handicapLabel(lastPlayingHandicap()))}" placeholder="e.g. 18, or +2">
     </div>
-    <p class="label">Playing a match?</p>
-    <div class="rail" id="golf-match-format" role="group" aria-label="Match" style="flex-wrap:wrap;margin-top:8px;">
-      <button type="button" class="chip" data-match-format="" aria-pressed="true">No match</button>
-      ${MATCH_FORMATS.map(f => `<button type="button" class="chip" data-match-format="${f.id}" aria-pressed="false">${f.label}</button>`).join("")}
-    </div>
-    <div id="golf-match-fields" hidden>
-      <div class="field">
-        <label class="label" for="golf-opp-name">Opponent</label>
-        <input type="text" id="golf-opp-name" maxlength="60" list="golf-opp-names" autocomplete="off" placeholder="Their name">
-        <datalist id="golf-opp-names">${pastMatchOpponents().map(o => `<option value="${escapeHtml(o.name)}"></option>`).join("")}</datalist>
-      </div>
-      <div class="field">
-        <label class="label" for="golf-opp-handicap">Their playing handicap (for shots)</label>
-        <input type="text" inputmode="numeric" id="golf-opp-handicap" placeholder="e.g. 12, or +1">
-      </div>
-    </div>
+    ${matchSetupHtml()}
     <button type="button" id="golf-start-btn" class="btn">Start Round</button>
     <button type="button" id="golf-camera-btn" class="btn btn--ghost" style="margin-top:8px;">📷 Take Scorecard Photo</button>
     <button type="button" id="golf-upload-btn" class="btn btn--ghost" style="margin-top:8px;">🖼️ Choose from Library</button>
@@ -248,34 +136,6 @@ function buildGolfSetup() {
   document.getElementById("golf-scorecard-input").addEventListener("change", (e) => {
     if (e.target.files[0]) handleScorecardUpload(e.target.files[0]);
   });
-}
-
-function wireMatchSetup() {
-  const rail = document.getElementById("golf-match-format");
-  rail.addEventListener("click", (event) => {
-    const chip = event.target.closest("[data-match-format]");
-    if (!chip) return;
-    rail.querySelectorAll("[data-match-format]").forEach(c => c.setAttribute("aria-pressed", String(c === chip)));
-    const on = !!chip.dataset.matchFormat;
-    document.getElementById("golf-match-fields").hidden = !on;
-    if (on) document.getElementById("golf-opp-name").focus();
-  });
-  // Someone you've played before: bring back the handicap they played off.
-  document.getElementById("golf-opp-name").addEventListener("change", (event) => {
-    const hcp = document.getElementById("golf-opp-handicap");
-    const known = pastMatchOpponents().find(o => o.name.toLowerCase() === event.target.value.trim().toLowerCase());
-    if (known && !hcp.value) hcp.value = handicapLabel(known.playingHandicap);
-  });
-}
-
-// The match picked on the setup screen, or null. "missing" when a match was
-// picked but the opponent's name is still empty.
-function readMatchSetup() {
-  const format = document.querySelector("#golf-match-format [aria-pressed='true']")?.dataset.matchFormat;
-  if (!format) return null;
-  const name = document.getElementById("golf-opp-name").value.trim();
-  if (!name) return "missing";
-  return { format, players: [{ name, side: "opponent", playingHandicap: readHandicapInput("golf-opp-handicap"), strokes: [] }] };
 }
 
 // --- Course search ------------------------------------------------------------
@@ -387,9 +247,9 @@ async function startGolfRound() {
   if (!courseName || !numHoles) return;
 
   const playingHandicap = readHandicapInput("golf-handicap");
-  const match = readMatchSetup();
-  if (match === "missing") {
-    document.getElementById("golf-opp-name").focus();
+  const match = readMatchSetup(numHoles);
+  if (match?.missing) {
+    match.missing.focus();
     return;
   }
   // A tee picked from course search fills par, SI and yards hole by hole.
@@ -409,10 +269,7 @@ async function startGolfRound() {
   }
 
   golfRound = { courseName, numHoles, playingHandicap, holes, holeIndex: 0 };
-  if (match) {
-    match.players.forEach(p => { p.strokes = holes.map(() => null); });
-    golfRound.match = match;
-  }
+  if (match) golfRound.match = match;
   if (tee) {
     golfRound.tee = {
       apiId: pickedCourse.id, name: tee.label, rating: tee.rating, slope: tee.slope,
@@ -631,14 +488,15 @@ function renderHoleStep() {
     <p class="stat-value" style="text-align:center;font:var(--t-hero);margin:2px 0;">Par ${hole.par || "?"}</p>
     ${hole.yards ? `<p class="label num" style="text-align:center;">${hole.yards} yds${golfRound.tee?.name ? ` · ${escapeHtml(golfRound.tee.name)}` : ""}</p>` : ""}
 
-    <div class="stepper stepper--lg" style="justify-content:center;gap:24px;margin:24px 0 6px;">
+    ${matchMyScoreLabel(golfRound.match)}
+    <div class="stepper stepper--lg" style="justify-content:center;gap:24px;margin:${golfRound.match ? "8px" : "24px"} 0 6px;">
       <button type="button" id="strokes-minus">−</button>
       <output id="strokes-output">${hole.strokes || 0}</output>
       <button type="button" class="plus" id="strokes-plus">+</button>
     </div>
     <p id="stroke-label" class="delta num ${label.cls}" style="text-align:center;">${label.text}</p>
     <p id="hole-points" class="label" style="text-align:center;margin-top:4px;"></p>
-    ${matchHoleHtml()}
+    ${matchHoleHtml(golfRound.match, holeIndex)}
 
     <div style="display:flex;gap:8px;margin-top:20px;">
       <div class="field" style="flex:1;">
@@ -673,9 +531,10 @@ function renderHoleStep() {
     const ptsEl = document.getElementById("hole-points");
     const si = Number(document.getElementById("hole-si").value) || "";
     const holesNow = golfRound.holes.map((h, i) => (i === holeIndex ? { ...h, par, si, strokes } : h));
-    const r = strokes ? stablefordFor(holesNow, golfRound.playingHandicap) : null;
+    // A team's score (foursomes, scramble) isn't yours to score Stableford on.
+    const r = strokes && !matchIsTeamScore(golfRound.match) ? stablefordFor(holesNow, golfRound.playingHandicap) : null;
     ptsEl.textContent = r ? `${r.perHole[holeIndex]} Stableford point${r.perHole[holeIndex] === 1 ? "" : "s"}${r.shots[holeIndex] ? ` · ${r.shots[holeIndex] > 0 ? "+" : ""}${r.shots[holeIndex]} shot${Math.abs(r.shots[holeIndex]) === 1 ? "" : "s"}` : ""}` : "";
-    paintMatchHole(holesNow, holeIndex);
+    paintMatchHole(golfRound.match, holesNow, holeIndex, golfRound.playingHandicap);
   }
 
   document.getElementById("strokes-minus").addEventListener("click", () => {
@@ -690,16 +549,7 @@ function renderHoleStep() {
   });
   document.getElementById("hole-par").addEventListener("input", refreshLabel);
   document.getElementById("hole-si").addEventListener("input", refreshLabel);
-  document.getElementById("opp-strokes-minus")?.addEventListener("click", () => {
-    const output = document.getElementById("opp-strokes-output");
-    output.textContent = Math.max(0, Number(output.textContent) - 1);
-    refreshLabel();
-  });
-  document.getElementById("opp-strokes-plus")?.addEventListener("click", () => {
-    const output = document.getElementById("opp-strokes-output");
-    output.textContent = Number(output.textContent) + 1;
-    refreshLabel();
-  });
+  wireMatchHole(refreshLabel);
   refreshLabel();
 
   if (holeIndex > 0) {
@@ -723,55 +573,6 @@ function renderHoleStep() {
       renderHoleStep();
     }
   });
-}
-
-// The match part of the hole screen: the opponent's score for this hole and
-// where the match stands. Empty for a round that isn't a match.
-function matchHoleHtml() {
-  const opp = golfRound.match?.players.find(p => p.side === "opponent");
-  if (!opp) return "";
-  const strokes = opp.strokes[golfRound.holeIndex] || 0;
-  return `
-    <div class="card mp-hole">
-      <div class="mp-hole__row">
-        <div class="mp-hole__who">
-          <p class="mp-hole__name">${escapeHtml(opp.name)}</p>
-          <p class="label" id="mp-shot-note"></p>
-        </div>
-        <div class="stepper">
-          <button type="button" id="opp-strokes-minus" aria-label="One fewer for ${escapeHtml(opp.name)}">−</button>
-          <output id="opp-strokes-output" aria-label="${escapeHtml(opp.name)}'s score">${strokes}</output>
-          <button type="button" class="plus" id="opp-strokes-plus" aria-label="One more for ${escapeHtml(opp.name)}">+</button>
-        </div>
-      </div>
-      <p class="mp-hole__state" id="mp-state" aria-live="polite"></p>
-    </div>`;
-}
-
-// Recomputed on every tap, from this hole's unsaved numbers plus the rest.
-function paintMatchHole(holesNow, i) {
-  if (!golfRound.match) return;
-  const out = document.getElementById("opp-strokes-output");
-  const match = {
-    ...golfRound.match,
-    players: golfRound.match.players.map(p => p.side === "opponent"
-      ? { ...p, strokes: p.strokes.map((v, j) => (j === i ? Number(out.textContent) || null : v)) } : p)
-  };
-  const st = matchPlayState(holesNow, golfRound.playingHandicap, match);
-  if (!st) return;
-  const note = document.getElementById("mp-shot-note");
-  const mine = st.shots.me[i], theirs = st.shots.opp[i];
-  note.textContent = mine === null || theirs === null ? "Add this hole's SI to work out shots"
-    : theirs ? `Gets ${theirs === 1 ? "a shot" : `${theirs} shots`} here`
-    : mine ? `You get ${mine === 1 ? "a shot" : `${mine} shots`} here` : "No shots here";
-  const r = st.perHole[i];
-  const decidedBefore = st.finished && st.thru < i + 1;
-  const hole = r === 1 ? "You win the hole" : r === -1 ? `${st.opponent.name} wins the hole` : r === 0 ? "Hole halved" : "";
-  document.getElementById("mp-state").textContent = decidedBefore
-    ? `Match over: ${matchResultText(st.result, st.margin, "").toLowerCase()} after ${st.thru}`
-    : st.finished ? `${hole} · ${matchResultText(st.result, st.margin, st.opponent.name)}`
-    : r === null ? `${matchStateText(st)}${st.thru ? ` thru ${st.thru}` : ""}`
-    : `${hole} · ${matchStateText(st)}${st.dormie ? " (dormie)" : ""} thru ${st.thru}`;
 }
 
 // Leaving with the header's back button keeps the round for later (a Resume
@@ -801,8 +602,7 @@ function saveCurrentHoleInputs() {
   hole.putts = document.getElementById("hole-putts").value !== ""
     ? Number(document.getElementById("hole-putts").value)
     : null;
-  const opp = golfRound.match?.players.find(p => p.side === "opponent");
-  if (opp) opp.strokes[golfRound.holeIndex] = Number(document.getElementById("opp-strokes-output").textContent) || null;
+  saveMatchHoleInputs(golfRound.match, golfRound.holeIndex);
 }
 
 function getHoleState(hole) {
@@ -1010,15 +810,16 @@ function finishGolfRound() {
   const back = holes.slice(9);
 
   const existing = golfRound.editingMatchId ? matches.find(m => m.id === golfRound.editingMatchId) : null;
-  const finishOpponent = golfRound.match?.players.find(p => p.side === "opponent") || null;
+  const teamScore = matchIsTeamScore(golfRound.match);
 
   form.dataset.sport = "golf";
   form.innerHTML = `
     <p class="label" style="text-align:center;">${existing ? "Review round" : "Round complete"}</p>
     <p class="stat-value" style="text-align:center;font:var(--t-hero-xl);margin:4px 0 0;">${totalStrokes}</p>
     <p class="delta num ${diff > 0 ? "delta--neg" : ""}" style="text-align:center;">${scoreLabel}</p>
+    ${teamScore ? `<p class="label" style="text-align:center;margin-top:4px;">Team score · kept out of your stats</p>` : ""}
     <p id="finish-points" class="finish-points"></p>
-    ${golfRound.match ? `<p id="finish-match" class="mp-result"></p>` : ""}
+    ${golfRound.match ? `<div id="finish-match" class="mp-result"></div>` : ""}
 
     ${front.length ? `<p class="label" style="margin-top:20px;">Front ${front.length}</p><div class="strip">${buildStrip(front)}</div>` : ""}
     ${back.length ? `<p class="label" style="margin-top:12px;">Back ${back.length}</p><div class="strip">${buildStrip(back)}</div>` : ""}
@@ -1034,11 +835,7 @@ function finishGolfRound() {
       <label class="label" for="golf-finish-handicap">Playing handicap (optional, for Stableford)</label>
       <input type="text" inputmode="numeric" id="golf-finish-handicap" value="${escapeHtml(handicapLabel(golfRound.playingHandicap ?? ""))}" placeholder="e.g. 18, or +2">
     </div>
-    ${finishOpponent ? `
-    <div class="field">
-      <label class="label" for="golf-finish-opp-handicap">${escapeHtml(finishOpponent.name)}'s playing handicap (for shots)</label>
-      <input type="text" inputmode="numeric" id="golf-finish-opp-handicap" value="${escapeHtml(handicapLabel(finishOpponent.playingHandicap ?? ""))}" placeholder="e.g. 12, or +1">
-    </div>` : ""}
+    ${matchFinishFieldsHtml(golfRound.match)}
     <div class="field">
       <label class="label" for="golf-date">Date</label>
       <input type="date" id="golf-date" value="${existing ? existing.date : todayISODate()}" required>
@@ -1049,7 +846,7 @@ function finishGolfRound() {
     </div>
     <div class="field">
       <label class="label" for="golf-played-with">Played With (optional)</label>
-      <input type="text" id="golf-played-with" value="${escapeHtml(existing ? existing.playedWith : finishOpponent?.name)}">
+      <input type="text" id="golf-played-with" value="${escapeHtml(existing ? existing.playedWith : (golfRound.match?.players || []).map(p => p.name).join(", "))}">
     </div>
     <div class="field">
       <label class="label" for="golf-notes">Notes (optional)</label>
@@ -1062,28 +859,25 @@ function finishGolfRound() {
   const paintPoints = () => {
     const ph = readHandicapInput("golf-finish-handicap");
     golfRound.playingHandicap = ph;
-    const r = stablefordFor(holes, ph);
+    const r = teamScore ? null : stablefordFor(holes, ph);
     const el = document.getElementById("finish-points");
     const noSi = holes.filter(h => !h.si).length;
     el.textContent = r ? `${r.total} Stableford points`
-      : ph !== "" && noSi ? `Add stroke index on ${noSi} hole${noSi === 1 ? "" : "s"} for Stableford points` : "";
+      : !teamScore && ph !== "" && noSi ? `Add stroke index on ${noSi} hole${noSi === 1 ? "" : "s"} for Stableford points` : "";
     return r;
   };
   document.getElementById("golf-finish-handicap").addEventListener("input", paintPoints);
   paintPoints();
 
-  // The match result, which handicap changes can flip.
+  // The match result(s), which handicap changes can flip.
   const paintMatch = () => {
-    if (!finishOpponent) return null;
-    finishOpponent.playingHandicap = readHandicapInput("golf-finish-opp-handicap");
-    const st = matchPlayState(holes, golfRound.playingHandicap, golfRound.match);
-    document.getElementById("finish-match").textContent = !st ? ""
-      : st.finished ? matchResultText(st.result, st.margin, finishOpponent.name)
-      : `${matchStateText(st)} thru ${st.thru} v ${finishOpponent.name} (not finished)`;
-    return st;
+    if (!golfRound.match) return;
+    readMatchFinish(golfRound.match);
+    document.getElementById("finish-match").innerHTML = matchSummaryLines(holes, golfRound.playingHandicap, golfRound.match)
+      .map(line => `<p>${escapeHtml(line)}</p>`).join("");
   };
+  form.querySelector(".mp-finish")?.addEventListener("input", paintMatch);
   document.getElementById("golf-finish-handicap").addEventListener("input", paintMatch);
-  document.getElementById("golf-finish-opp-handicap")?.addEventListener("input", paintMatch);
   paintMatch();
 
   document.getElementById("golf-save-btn").addEventListener("click", async () => {
@@ -1102,18 +896,10 @@ function finishGolfRound() {
     const stbl = paintPoints();
     const handicapValue = golfRound.playingHandicap === "" ? null : golfRound.playingHandicap;
     const pointsValue = stbl ? stbl.total : null;
-    const mp = paintMatch();
+    paintMatch();
     // Unfinished matches keep their scores but no result.
-    const matchColumns = {
-      match_format: golfRound.match?.format ?? null,
-      match_result: mp?.result ?? null,
-      match_margin: mp?.margin ?? null
-    };
-    const matchPlayerRows = (id) => (golfRound.match?.players || []).map((pl, index) => ({
-      match_id: id, position: index + 1, name: pl.name, side: pl.side,
-      playing_handicap: Number.isFinite(pl.playingHandicap) ? pl.playingHandicap : null,
-      strokes: holes.map((_, i) => Number(pl.strokes?.[i]) || null)
-    }));
+    const matchColumns = matchColumnsFor(holes, golfRound.playingHandicap, golfRound.match);
+    const matchPlayerRows = (id) => matchPlayerRowsFor(id, holes, golfRound.match);
     await saveCourseProfile(golfRound.courseName, parPerHole, holes.map(h => h.si || null));
 
     if (golfRound.editingMatchId) {
@@ -1235,12 +1021,7 @@ function editGolfRound(match) {
     holes: match.holes.map(h => ({ ...h })),
     holeIndex: 0
   };
-  if (match.golfMatch) {
-    golfRound.match = {
-      format: match.golfMatch.format,
-      players: match.golfMatch.players.map(p => ({ ...p, strokes: match.holes.map((_, i) => p.strokes[i] ?? null) }))
-    };
-  }
+  if (match.golfMatch) golfRound.match = matchForEditing(match.golfMatch, match.holes.length);
   openScreen("Edit round");
   renderHoleStep();
 }
