@@ -195,7 +195,8 @@
   <p class="label" id="screen-title" style="margin:0;"></p>
 </div>
    
-    <form id="match-form"></form>
+    <!-- novalidate: validate.js shows its own messages under each field. -->
+    <form id="match-form" novalidate></form>
 
 <div id="log-sheet" class="sheet" hidden>
   <div class="sheet__backdrop" data-close-sheet></div>
@@ -225,6 +226,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="auth.js"></script>
+<script src="validate.js"></script>
 <script src="football.js"></script>
 <script src="golf.js"></script>
 <script src="golf-match.js"></script>

@@ -244,7 +244,12 @@ function teeColumns(round) {
 async function startGolfRound() {
   const courseName = document.getElementById("golf-course-name").value.trim();
   const numHoles = Number(document.getElementById("golf-num-holes").value);
-  if (!courseName || !numHoles) return;
+  if (!validateFields([
+    { id: "golf-course-name", rule: { required: true, label: "Course name" } },
+    { id: "golf-num-holes", rule: "numHoles" }
+  ])) return;
+  if (!validateHandicapField(document.getElementById("golf-handicap"))) return;
+  for (const el of document.querySelectorAll("[data-mp-hcp]")) if (!validateHandicapField(el)) return;
 
   const playingHandicap = readHandicapInput("golf-handicap");
   const match = readMatchSetup(numHoles);
@@ -564,6 +569,12 @@ function renderHoleStep() {
   wireRoundCancel();
 
   document.getElementById("hole-next-btn").addEventListener("click", () => {
+    const strokesNow = Number(document.getElementById("strokes-output").textContent);
+    if (!validateFields([
+      { id: "hole-par", rule: { ...VALIDATION_RULES.holePar, short: true } },
+      { id: "hole-si", rule: { ...VALIDATION_RULES.si, short: true } },
+      { id: "hole-putts", rule: { ...VALIDATION_RULES.putts, short: true, ...(strokesNow ? { max: strokesNow, maxMessage: `More than ${strokesNow} shot${strokesNow === 1 ? "" : "s"}.` } : {}) } }
+    ])) return;
     saveCurrentHoleInputs();
     if (!golfRound.editingMatchId) saveRoundProgress();
     if (holeIndex === numHoles - 1) {
@@ -772,6 +783,13 @@ function buildScorecardReview(parsed) {
   });
 
   document.getElementById("review-confirm-btn").addEventListener("click", () => {
+    if (!validateHandicapField(document.getElementById("review-handicap"))) return;
+    if (!validateFields(holes.flatMap((_, i) => [
+      { el: form.querySelector(`.review-si[data-i="${i}"]`), rule: "si", label: `Hole ${i + 1} SI` },
+      { el: form.querySelector(`.review-par[data-i="${i}"]`), rule: "holePar", label: `Hole ${i + 1} par` },
+      { el: form.querySelector(`.review-strokes[data-i="${i}"]`), rule: { int: true, min: 1, max: 20 }, label: `Hole ${i + 1} score` },
+      { el: form.querySelector(`.review-putts[data-i="${i}"]`), rule: "putts", label: `Hole ${i + 1} putts` }
+    ]))) return;
     const updatedHoles = readHoles();
     const firstMissing = updatedHoles.findIndex(h => h.strokes === "");
     if (firstMissing !== -1) {
@@ -842,11 +860,11 @@ function finishGolfRound() {
     ${matchFinishActionsHtml(golfRound.match)}
     <div class="field">
       <label class="label" for="golf-date">Date</label>
-      <input type="date" id="golf-date" value="${draft.date ?? (existing ? existing.date : todayISODate())}" required>
+      <input type="date" id="golf-date" max="${todayISODate()}" value="${draft.date ?? (existing ? existing.date : todayISODate())}" required>
     </div>
     <div class="field">
-      <label class="label" for="golf-rating">Rating</label>
-      <input type="number" id="golf-rating" value="${escapeHtml(draft.rating ?? (existing ? existing.matchRating ?? "" : ""))}" required>
+      <label class="label" for="golf-rating">Rating (optional, 1–10)</label>
+      <input type="number" inputmode="numeric" min="1" max="10" id="golf-rating" value="${escapeHtml(draft.rating ?? (existing ? existing.matchRating ?? "" : ""))}">
     </div>
     <div class="field">
       <label class="label" for="golf-played-with">Played With (optional)</label>
@@ -899,6 +917,12 @@ function finishGolfRound() {
   }, () => { finishGolfRound(); window.scrollTo(0, 0); });
 
   document.getElementById("golf-save-btn").addEventListener("click", async () => {
+    if (!validateFields([{ id: "golf-date", rule: "date" }, { id: "golf-rating", rule: "rating" }])) return;
+    if (!validateHandicapField(document.getElementById("golf-finish-handicap"))) return;
+    for (const el of form.querySelectorAll("[data-mp-fin-hcp]")) if (!validateHandicapField(el)) return;
+    // Holes with no score are allowed (a round cut short), but say so first.
+    const unscored = holes.map((h, i) => (h.strokes ? null : i + 1)).filter(Boolean);
+    if (unscored.length && !confirm(`Hole${unscored.length === 1 ? "" : "s"} ${unscored.join(", ")} ${unscored.length === 1 ? "has" : "have"} no score. Save the round anyway?`)) return;
     const userId = await ensureSignedIn();
     if (!userId) {
       alert("Couldn't verify your session — try again.");
@@ -906,7 +930,8 @@ function finishGolfRound() {
     }
 
     const dateValue = document.getElementById("golf-date").value;
-    const ratingValue = Number(document.getElementById("golf-rating").value);
+    // An empty rating is "no rating", not 0.
+    const ratingValue = document.getElementById("golf-rating").value.trim() === "" ? null : Number(document.getElementById("golf-rating").value);
     const playedWithValue = document.getElementById("golf-played-with").value || null;
     const notesValue = document.getElementById("golf-notes").value || null;
     const parPerHole = holes.map(h => h.par);
@@ -1209,7 +1234,7 @@ function renderPracticeForm() {
 
       <div class="field" style="margin-top:16px;">
         <label class="label" for="practice-date">Date</label>
-        <input type="date" id="practice-date" value="${escapeHtml(p.date)}" required>
+        <input type="date" id="practice-date" max="${todayISODate()}" value="${escapeHtml(p.date)}" required>
       </div>
       <div class="field">
         <label class="label" for="practice-notes">Notes (optional)</label>
@@ -1304,10 +1329,7 @@ async function saveGolfPractice() {
     alert("Couldn't verify your session — try again.");
     return;
   }
-  if (!p.date) {
-    alert("Add a date for this session.");
-    return;
-  }
+  if (!validateFields([{ id: "practice-date", rule: "date" }])) return;
 
   const clubs = p.clubs.filter(c => c.club.trim());
   const detail = {

@@ -1355,3 +1355,11 @@ body.gym-timer-on { overflow: hidden; }
 [data-size="clear"] .feed-result { font-size: 1.875rem; }
 [data-size="clear"] .feed-icon { width: 52px; height: 52px; }
 [data-size="clear"] .golf-strip__hole { height: 16px; }
+
+/* --- Field validation (validate.js) --- */
+.field-error { margin: 6px 0 0; font: var(--t-body); font-weight: 600; color: var(--negative); }
+/* Inside a .field the box itself goes red; a bare input (scorecard grids,
+   player rows) gets its own red border. */
+.field:has([aria-invalid="true"]) { border-color: var(--negative); box-shadow: 0 0 0 1px var(--negative); }
+:not(.field) > input[aria-invalid="true"] { border-color: var(--negative) !important; box-shadow: 0 0 0 1px var(--negative); }
+.sc-row .field-error, .mp-player .field-error { grid-column: 1 / -1; }

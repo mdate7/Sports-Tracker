@@ -1566,6 +1566,14 @@ form.addEventListener("submit", async function (event) {
 
   const sport = currentView;
   const fields = getFieldsForSport(sport);
+  // Impossible values (a future date, 12 wickets) are pointed out, not saved.
+  // Summary fields (the ones on the card) are required, as before.
+  const ruleFor = (f) => {
+    const key = f.key === "date" ? "date" : f.key === "matchRating" ? "rating" : f.key;
+    const base = VALIDATION_RULES[key] || {};
+    return { ...base, label: base.label || f.label, ...(f.summary ? { required: true } : {}) };
+  };
+  if (!validateFields(fields.filter(f => f.type !== "select-chips").map(f => ({ id: f.key, rule: ruleFor(f) })))) return;
   const values = {};
   fields.forEach(field => {
     const inputEl = document.getElementById(field.key);

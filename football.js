@@ -71,7 +71,7 @@ async function buildFootballForm(existingMatch = null, prefillFixture = null) {
 
     <div class="field" style="margin-top:16px;">
       <label class="label" for="date">Date</label>
-      <input type="date" id="date" value="${existingMatch ? existingMatch.date : (draft?.date || (prefillFixture ? prefillFixture.date : todayISODate()))}" required>
+      <input type="date" id="date" max="${todayISODate()}" value="${existingMatch ? existingMatch.date : (draft?.date || (prefillFixture ? prefillFixture.date : todayISODate()))}" required>
     </div>
     <div class="field">
       <label class="label" for="opponent">Opponent</label>
@@ -113,6 +113,7 @@ async function buildFootballForm(existingMatch = null, prefillFixture = null) {
   footballSubmitting = true;
 
   try {
+  if (!validateFields([{ id: "date", rule: "date" }, { id: "opponent", rule: { required: true, label: "Opponent" } }])) return;
   const userId = await ensureSignedIn();
   if (!userId) {
     alert("Couldn't verify your session — try refreshing and saving again.");
