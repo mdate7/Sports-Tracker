@@ -1449,3 +1449,19 @@ html.yis-open { overflow: hidden; }
 [data-size="clear"] .sq-game { grid-template-columns: 5rem 1fr auto 1fr var(--tap-min); }
 [data-size="clear"] .sq-game input { min-height: 56px; border-width: 2px; }
 [data-size="clear"] .sq-chip { font-size: 1rem; padding: 6px 12px; }
+
+/* --- Personalise Insights --- */
+.insights-customise { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: var(--s-4); }
+.insights-customise .btn { width: auto; }
+.ins-layout { list-style: none; margin: 0; padding: 0; }
+.ins-layout__row { display: grid; grid-template-columns: 1fr var(--tap-min) var(--tap-min); align-items: center; gap: 4px; padding: var(--s-1) 0; border-top: 1px solid var(--line); }
+.ins-layout__row:first-child { border-top: 0; }
+.ins-layout__row.is-hidden .ins-layout__name { color: var(--muted); }
+.ins-layout__label { display: flex; align-items: center; gap: var(--s-3); min-height: var(--tap-min); cursor: pointer; }
+.ins-layout__label > span { display: flex; flex-direction: column; gap: 2px; }
+.ins-layout__label input { width: 22px; height: 22px; accent-color: var(--football); flex: none; }
+.ins-layout__name { font: var(--t-value); }
+.ins-layout__move { width: var(--tap-min); height: var(--tap-min); border: 1px solid var(--line-strong); border-radius: var(--r-field); background: none; color: var(--text); font-size: 1.125rem; cursor: pointer; }
+.ins-layout__move:disabled { opacity: .3; cursor: default; }
+[data-size="clear"] .ins-layout__label input { width: 28px; height: 28px; }
+
