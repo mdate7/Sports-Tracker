@@ -6,7 +6,9 @@
 // distinct under colour-blindness; validated with the dataviz checker).
 // Football and cricket are never adjacent in a stack: they're the closest pair.
 
-const INSIGHT_SPORTS = ["football", "golf", "cricket", "gym"]; // stack order, bottom → top
+// Squash goes on top, next to gym: that pair was validated (ΔE ≥ 8.9 for
+// colour-blind readers, both themes).
+const INSIGHT_SPORTS = ["football", "golf", "cricket", "gym", "squash"]; // stack order, bottom → top
 
 // --- dates (all ISO "YYYY-MM-DD", local time) --------------------------------
 
@@ -537,6 +539,37 @@ function cricketHtml(list) {
     </section>`;
 }
 
+// Squash: record, win rate, games, and who you play most.
+function squashHtml(list) {
+  const ms = [...list].sort((a, b) => a.date.localeCompare(b.date));
+  const w = ms.filter(m => m.gamesWon > m.gamesLost).length;
+  const l = ms.filter(m => m.gamesWon < m.gamesLost).length;
+  const gw = ms.reduce((s, m) => s + (Number(m.gamesWon) || 0), 0);
+  const gl = ms.reduce((s, m) => s + (Number(m.gamesLost) || 0), 0);
+  const form = ms.slice(-5).map(m => (m.gamesWon > m.gamesLost ? "W" : m.gamesWon < m.gamesLost ? "L" : "D"));
+  const byOpp = new Map();
+  ms.forEach(m => {
+    const k = String(m.opponent || "").trim();
+    if (!k) return;
+    const r = byOpp.get(k) || { name: k, w: 0, l: 0 };
+    if (m.gamesWon > m.gamesLost) r.w++; else if (m.gamesWon < m.gamesLost) r.l++;
+    byOpp.set(k, r);
+  });
+  const rivals = [...byOpp.values()].sort((a, b) => (b.w + b.l) - (a.w + a.l)).slice(0, 3);
+  return `
+    <section class="insight-section" data-sport="squash">
+      <p class="eyebrow">Squash</p>
+      <div class="stat-grid">
+        ${statTile("Matches", ms.length)}
+        ${statTile("Record", `${w}–${l}`, "W–L")}
+        ${statTile("Win rate", `${Math.round((w / ms.length) * 100)}%`)}
+        ${statTile("Games", `${gw}–${gl}`, "won–lost")}
+      </div>
+      ${form.length ? `<p class="insight-note">Last ${form.length}: ${form.join(" ")}.</p>` : ""}
+      ${rivals.length ? `<p class="insight-note">Most played: ${rivals.map(r => `${escapeHtml(r.name)} ${r.w}–${r.l}`).join(" · ")}.</p>` : ""}
+    </section>`;
+}
+
 function renderInsights() {
   viewLabel.textContent = "Insights";
   viewTitle.textContent = "Your stats";
@@ -547,6 +580,7 @@ function renderInsights() {
   const hasDetails = (m) =>
     m.sport === "gym" ? Array.isArray(m.sets)
     : m.sport === "golf" ? m.strokes !== undefined || m.golfKind === "practice"
+    : m.sport === "squash" ? m.gamesWon !== undefined
     : m.sport === "football" || m.sport === "cricket" ? m.opponent !== undefined || m.goalsFor !== undefined || m.runsScored !== undefined
     : true;
   const all = matches.filter(m => typeof m.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(m.date) && hasDetails(m));
@@ -559,7 +593,7 @@ function renderInsights() {
   const inPeriod = all.filter(inRange(range));
   const bySport = (k) => inPeriod.filter(m => m.sport === k);
   const sections = [
-    ["football", footballHtml], ["golf", golfHtml], ["gym", gymHtml], ["cricket", cricketHtml]
+    ["football", footballHtml], ["golf", golfHtml], ["gym", gymHtml], ["cricket", cricketHtml], ["squash", squashHtml]
   ].map(([k, fn]) => {
     const list = bySport(k);
     if (!list.length) return "";

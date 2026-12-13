@@ -38,7 +38,7 @@ const yisPlural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${
 
 function yisTitleOf(m) {
   if (m.sport === "football") return m.opponent ? `v ${m.opponent}` : "Football";
-  if (m.sport === "cricket") return m.opponent ? `v ${m.opponent}` : "Cricket";
+  if (m.sport === "cricket" || m.sport === "squash") return m.opponent ? `v ${m.opponent}` : sportNames[m.sport];
   if (m.sport === "golf") return m.golfKind === "practice" ? "Golf practice" : (m.courseName || "Golf");
   if (m.sport === "gym") return m.sessionName || (typeof gymTypeLabel === "function" ? gymTypeLabel(m.type) : "") || "Gym";
   return sportNames[m.sport] || "Activity";
@@ -198,6 +198,28 @@ function yisCards(all, year) {
     });
   }
 
+  const sq = list.filter(m => m.sport === "squash");
+  if (sq.length) {
+    const w = sq.filter(m => m.gamesWon > m.gamesLost).length;
+    const gw = sq.reduce((s, m) => s + (Number(m.gamesWon) || 0), 0);
+    const gl = sq.reduce((s, m) => s + (Number(m.gamesLost) || 0), 0);
+    const opp = new Map();
+    sq.forEach(m => { const k = String(m.opponent || "").trim(); if (k) opp.set(k, (opp.get(k) || 0) + 1); });
+    const rival = [...opp.entries()].sort((a, b) => b[1] - a[1])[0];
+    cards.push({
+      sport: "squash",
+      html: `
+        <p class="yis-kicker">Squash</p>
+        <p class="yis-mega num">${sq.length}</p>
+        <p class="yis-lead">${sq.length === 1 ? "match" : "matches"} · <span class="num">${w}–${sq.length - w}</span> W–L</p>
+        <div class="yis-pair">
+          <p><span class="num">${gw}</span>games won</p>
+          <p><span class="num">${gl}</span>games lost</p>
+        </div>
+        ${rival && rival[1] > 1 ? `<p class="yis-stat">Most played: ${escapeHtml(rival[0])} (${yisPlural(rival[1], "match", "matches")}).</p>` : ""}`
+    });
+  }
+
   // 6. Top moment: the highest-rated activity (latest wins a tie)
   const rated = list.filter(m => Number.isFinite(m.matchRating) && m.matchRating > 0);
   if (rated.length) {
@@ -218,6 +240,7 @@ function yisCards(all, year) {
     .concat(fb.length ? [`⚽ ${yisPlural(fb.length, "game")}, ${yisPlural(fb.reduce((s, m) => s + (Number(m.goals) || 0), 0), "goal")}`] : [])
     .concat(rounds.length ? [`⛳ ${yisPlural(rounds.length, "round")}`] : [])
     .concat(gym.length ? [`🏋️ ${yisPlural(gym.length, "gym session")}`] : [])
+    .concat(sq.length ? [`🎾 ${yisPlural(sq.length, "squash match", "squash matches")}`] : [])
     .concat(cr.length ? [`🏏 ${yisPlural(cr.length, "cricket match", "cricket matches")}`] : [])
     .join("\n");
   cards.push({
