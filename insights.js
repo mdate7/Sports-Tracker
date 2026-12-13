@@ -390,7 +390,8 @@ function golfHtml(list) {
   // Practice sessions have no score, so they never enter round stats; they
   // get their own tiles at the end of the section instead.
   const practiceHtml = golfPracticeTilesHtml(list.filter(m => m.golfKind === "practice"));
-  const rounds = list.filter(m => m.golfKind !== "practice" && Number.isFinite(m.strokes) && Number.isFinite(m.par) && m.par > 0)
+  // Team scores (foursomes, scramble) would skew your own averages.
+  const rounds = list.filter(m => m.golfKind !== "practice" && !m.teamScore && Number.isFinite(m.strokes) && Number.isFinite(m.par) && m.par > 0)
     .sort((a, b) => a.date.localeCompare(b.date));
   if (!rounds.length) {
     return practiceHtml ? `<section class="insight-section" data-sport="golf"><p class="eyebrow">Golf</p>${practiceHtml}</section>` : "";

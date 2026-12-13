@@ -936,6 +936,32 @@ div.team-leader { cursor: default; }
 .mp-pips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--s-2); }
 .mp-pips .form-pip { flex: 1 0 22px; max-width: 30px; }
 [data-size="clear"] .mp-pips .form-pip { height: 30px; font-size: .8125rem; }
+.mp-hole__row + .mp-hole__row { padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.mp-hole__row--partner .mp-hole__name .label { margin-left: 4px; }
+.mp-hole__state + .mp-hole__state { border-top: 0; padding-top: 0; }
+.mp-mine { text-align: center; margin-top: var(--s-4); }
+/* Setup: a name and a handicap per player, side by side. */
+.mp-setup { display: flex; flex-direction: column; gap: var(--s-2); margin: var(--s-3) 0 var(--s-4); }
+.mp-setup > .label { margin-top: var(--s-2); }
+.mp-setup__hint { margin: 0; font: var(--t-body); color: var(--muted); }
+.mp-setup__note { margin: 0; font: var(--t-body); color: var(--muted); }
+.mp-player { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem; gap: var(--s-2); align-items: center; }
+.mp-player input {
+  width: 100%; min-height: var(--tap-min); padding: 0 var(--s-3); box-sizing: border-box;
+  border-radius: var(--r-field); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: var(--t-value);
+}
+.mp-player--readonly label { font: var(--t-value); overflow-wrap: anywhere; }
+.mp-allowance { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-2); }
+.mp-allowance span { display: flex; align-items: center; gap: 6px; font: var(--t-value); }
+.mp-allowance input {
+  width: 4.5rem; min-height: var(--tap-min); padding: 0 var(--s-2); text-align: right; box-sizing: border-box;
+  border-radius: var(--r-field); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: var(--t-value);
+}
+.mp-finish { display: flex; flex-direction: column; gap: var(--s-2); margin: var(--s-4) 0; }
+#finish-match p { margin: 4px 0 0; }
+.mp-detail__sub { margin: 2px 0 0; font: var(--t-body); color: var(--muted); }
+[data-size="clear"] .mp-player { grid-template-columns: minmax(0, 1fr) 6.5rem; }
+[data-size="clear"] .mp-player input, [data-size="clear"] .mp-allowance input { min-height: 56px; font: 600 1.125rem var(--font-ui); border-width: 2px; }
 
 /* --- Log panel: slides up over the feed --- */
 .sheet { position: fixed; inset: 0; z-index: 40; }
