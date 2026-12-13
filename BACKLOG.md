@@ -82,7 +82,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 - [x] Install instructions: "Add to your home screen" steps on the Me tab (for the phone you're on, others folded away; one-tap Install where Chrome allows), and a one-time tip on the feed.
 - [x] Smoother navigation: phone back gesture walks back through screens (with scroll position), Teams tab opens your team directly, the team view draws instantly from the last copy, Me → "Open the app on" (where I left off / my feed / my team), and team sheets and result entry survive the app being closed (restored at the same step).
-- [ ] Field validation
+- [x] Field validation (`validate.js`): impossible values are pointed out under the field instead of saved — future dates, ratings outside 1–10, 12 wickets, 4.7 overs, par 9, SI 25, more putts than shots, holes outside 1–18, bad handicaps, negative or silly gym numbers. Golf warns before saving a round with unscored holes. An empty golf/gym rating now saves as no rating rather than 0.
 - [ ] Entering data on behalf of others
 - [ ] Voice notes
 - [ ] Scheduling

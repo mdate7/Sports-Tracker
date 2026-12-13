@@ -448,6 +448,14 @@ function renderGymSets() {
   });
 
   document.getElementById("gym-finish-btn").addEventListener("click", () => {
+    // Each set's numbers, as far as they're on screen (reps or time mode).
+    const setChecks = gymSession.sets.flatMap((_, i) => [
+      { id: `set-weight-${i}`, rule: "weight", label: `Set ${i + 1} weight` },
+      { id: `set-reps-${i}`, rule: "reps", label: `Set ${i + 1} reps` },
+      { id: `set-rounds-${i}`, rule: "rounds", label: `Set ${i + 1} rounds` },
+      { id: `set-distance-${i}`, rule: "distance", label: `Set ${i + 1} distance` }
+    ]);
+    if (!validateFields(setChecks)) return;
     saveGymSetInputs();
     const unreadable = gymSession.sets.findIndex((s, i) =>
       s.measure === "time" && document.getElementById(`set-duration-${i}`)?.value.trim() && s.duration === "");
@@ -1161,11 +1169,11 @@ function finishGymSession() {
     ${gymReviewHtml()}
     <div class="field">
       <label class="label" for="gym-date">Date</label>
-      <input type="date" id="gym-date" value="${existing ? existing.date : todayISODate()}" required>
+      <input type="date" id="gym-date" max="${todayISODate()}" value="${existing ? existing.date : todayISODate()}" required>
     </div>
     <div class="field">
-      <label class="label" for="gym-rating">Rating</label>
-      <input type="number" id="gym-rating" value="${existing ? existing.matchRating ?? "" : ""}" required>
+      <label class="label" for="gym-rating">Rating (optional, 1–10)</label>
+      <input type="number" inputmode="numeric" min="1" max="10" id="gym-rating" value="${existing ? existing.matchRating ?? "" : ""}">
     </div>
     <div class="field">
       <label class="label" for="gym-notes">Notes (optional)</label>
@@ -1177,6 +1185,7 @@ function finishGymSession() {
   document.getElementById("gym-back-to-sets").addEventListener("click", renderGymSets);
 
   document.getElementById("gym-save-btn").addEventListener("click", async () => {
+    if (!validateFields([{ id: "gym-date", rule: "date" }, { id: "gym-rating", rule: "rating" }])) return;
     const userId = await ensureSignedIn();
     if (!userId) {
       alert("Couldn't verify your session — try again.");
@@ -1184,7 +1193,7 @@ function finishGymSession() {
     }
 
     const dateValue = document.getElementById("gym-date").value;
-    const ratingValue = Number(document.getElementById("gym-rating").value);
+    const ratingValue = document.getElementById("gym-rating").value.trim() === "" ? null : Number(document.getElementById("gym-rating").value);
     const notesValue = document.getElementById("gym-notes").value || null;
 
     if (gymSession.editingMatchId) {
