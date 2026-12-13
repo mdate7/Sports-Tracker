@@ -22,7 +22,7 @@ async function loadMatchesFromSupabase() {
 
   const { data, error } = await supabaseClient
     .from("matches")
-    .select("*, football_details(*), cricket_details(*), golf_details(*), golf_holes(*), golf_practice(*), golf_practice_clubs(*), gym_details(*), gym_sets(*)")
+    .select("*, football_details(*), cricket_details(*), golf_details(*), golf_holes(*), golf_match_players(*), golf_practice(*), golf_practice_clubs(*), gym_details(*), gym_sets(*)")
     .eq("user_id", userId);
 
   if (error) {
@@ -116,7 +116,16 @@ function flattenMatchRow(row) {
       slopeRating: d.slope_rating ?? null,
       holes: (row.golf_holes || [])
         .sort((a, b) => a.hole_number - b.hole_number)
-        .map(h => ({ par: h.par, strokes: h.strokes, putts: h.putts, si: h.stroke_index ?? "", yards: h.yardage ?? null }))
+        .map(h => ({ par: h.par, strokes: h.strokes, putts: h.putts, si: h.stroke_index ?? "", yards: h.yardage ?? null })),
+      // A match against other people, when the round was one.
+      golfMatch: d.match_format ? {
+        format: d.match_format,
+        result: d.match_result ?? null,
+        margin: d.match_margin ?? null,
+        players: (row.golf_match_players || [])
+          .sort((a, b) => a.position - b.position)
+          .map(p => ({ name: p.name, side: p.side, playingHandicap: p.playing_handicap ?? "", strokes: p.strokes || [] }))
+      } : null
     };
   }
 
@@ -427,7 +436,40 @@ function renderGolfDetailHtml(match) {
       <div><span class="stat-value num">${totalPutts}</span><p class="label">Putts</p></div>
       ${Number.isFinite(match.stablefordPoints) ? `<div><span class="stat-value num">${match.stablefordPoints}</span><p class="label">Points</p></div>` : ""}
     </div>
+    ${golfMatchDetailHtml(match)}
   `;
+}
+
+// "Won 3&2 v Dave" as a feed chip, or nothing.
+function golfMatchChip(match) {
+  const g = match.golfMatch;
+  const opp = g?.players.find(p => p.side === "opponent");
+  if (!g || !opp) return [];
+  return [g.result ? matchResultText(g.result, g.margin, opp.name) : `Match v ${opp.name}`];
+}
+
+// The match on the round's detail page: how it finished and each hole's
+// result (W / H / L), worked out again from everyone's scores.
+function golfMatchDetailHtml(match) {
+  const g = match.golfMatch;
+  const opp = g?.players.find(p => p.side === "opponent");
+  if (!g || !opp) return "";
+  const st = matchPlayState(match.holes, match.playingHandicap, g);
+  const pip = (r, i) => {
+    const outcome = r === 1 ? "W" : r === -1 ? "L" : r === 0 ? "D" : "none";
+    const word = r === 1 ? "won" : r === -1 ? "lost" : r === 0 ? "halved" : "not played";
+    return `<span class="form-pip" data-outcome="${outcome}" title="Hole ${i + 1}: ${word}">${r === 1 ? "W" : r === -1 ? "L" : r === 0 ? "H" : "·"}</span>`;
+  };
+  const row = (from, to) => `<div class="mp-pips" role="list" aria-label="Holes ${from + 1} to ${to}">${(st?.perHole || []).slice(from, to).map((r, j) => pip(r, from + j)).join("")}</div>`;
+  const n = match.holes.length;
+  const headline = g.result ? matchResultText(g.result, g.margin, "")
+    : st?.thru ? `${matchStateText(st)} thru ${st.thru} (not finished)` : "Not finished";
+  return `
+    <div class="mp-detail">
+      <p class="label">Singles match v ${escapeHtml(opp.name)}${Number.isFinite(opp.playingHandicap) ? ` (${escapeHtml(handicapLabel(opp.playingHandicap))})` : ""}</p>
+      <p class="mp-result mp-result--left">${escapeHtml(headline)}</p>
+      ${st ? (n > 9 ? row(0, 9) + row(9, n) : row(0, n)) : ""}
+    </div>`;
 }
 
 function renderGymDetailHtml(match) {
@@ -789,7 +831,7 @@ function feedCardParts(match) {
       result: hasScore ? `<span class="feed-result feed-result--accent num">${getGolfScoreVsPar(match)}</span>` : "",
       sub: Number.isFinite(match.strokes) ? `<span class="feed-result__sub">${match.strokes} shots</span>` : "",
       meta: [match.teeName ? `${match.teeName} tees` : "", Number.isFinite(match.stablefordPoints) ? `${match.stablefordPoints} pts` : "", match.holesPlayed && match.holesPlayed !== 18 ? `${match.holesPlayed} holes` : ""].filter(Boolean),
-      chips: []
+      chips: golfMatchChip(match)
     };
   }
   if (match.sport === "gym") {

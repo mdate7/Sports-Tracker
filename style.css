@@ -921,6 +921,22 @@ div.team-leader { cursor: default; }
 [data-size="clear"] .tabs .log { width: 72px; height: 72px; margin-top: -30px; }
 [data-size="clear"] .tabs .log .log__label { font-size: .75rem; text-transform: none; }
 
+/* --- Golf match play --- */
+/* The opponent's score sits under yours on the hole screen, smaller, with
+   where the match stands underneath. */
+.mp-hole { margin-top: var(--s-4); display: flex; flex-direction: column; gap: var(--s-2); }
+.mp-hole__row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+.mp-hole__who { min-width: 0; }
+.mp-hole__name { margin: 0; font: var(--t-value); overflow-wrap: anywhere; }
+.mp-hole__who .label { margin-top: 2px; }
+.mp-hole__state { margin: 0; padding-top: var(--s-2); border-top: 1px solid var(--line); font: var(--t-body); color: var(--text); text-align: center; }
+.mp-result { margin: 6px 0 0; text-align: center; font: var(--t-value); color: var(--text); }
+.mp-result--left { text-align: left; margin-top: 4px; }
+.mp-detail { margin-top: var(--s-4); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.mp-pips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--s-2); }
+.mp-pips .form-pip { flex: 1 0 22px; max-width: 30px; }
+[data-size="clear"] .mp-pips .form-pip { height: 30px; font-size: .8125rem; }
+
 /* --- Log panel: slides up over the feed --- */
 .sheet { position: fixed; inset: 0; z-index: 40; }
 .sheet__backdrop {
