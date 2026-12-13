@@ -16,6 +16,8 @@ let teamTabRequested = null;  // a bottom-bar section tapped before the team had
 let teamPage = null;         // null, { kind: "match", id }, { kind: "player", id } or { kind: "sync" }
 let teamSquadQuery = "";
 let teamSquadSort = "apps";    // "apps" | "goals" | "assists"
+// Stats tab tables, sorted by tapping a column header: { key, dir: "asc" | "desc" }.
+let teamStatsSort = tvDefaultStatsSort();
 let teamEvents = null;         // appearances, goals and names for the open team
 let teamRenderToken = 0;
 
@@ -487,6 +489,7 @@ function tvUseTeam(team) {
     teamPage = null;
     teamSquadQuery = "";
     teamSquadSort = "apps";
+    teamStatsSort = tvDefaultStatsSort();
   }
   const seasons = teamSeasons(team);
   const valid = seasons.includes(teamViewSeason) || (seasons.length > 1 && teamViewSeason === "all");
@@ -1363,9 +1366,11 @@ function tvStatsHtml(team, fixtures) {
     ? `<span><span class="num team-margins__score">${f.goals_for}–${f.goals_against}</span> v ${f.opponent ? escapeHtml(f.opponent) : "unknown opponent"}${allTime ? ` <span class="team-margins__when">· ${seasonLabel(seasonStartYear(f.date))}</span>` : ""}</span>`
     : `<span class="team-margins__when">None yet</span>`;
 
-  const stats = tvPlayerStatsFor(fixtures).sort((x, y) => y.goals - x.goals || y.assists - x.assists || y.apps - x.apps || x.name.localeCompare(y.name));
+  const stats = tvSortRows(tvPlayerStatsFor(fixtures), "players", TV_PLAYER_COLS,
+    (x, y) => y.goals - x.goals || y.assists - x.assists || y.apps - x.apps || x.name.localeCompare(y.name));
   const { pairs, linkedGames } = tvPartnershipsFor(fixtures);
-  const h2h = allTime ? headToHead(played) : [];
+  const h2h = allTime ? tvSortRows(headToHead(played), "opponents", TV_OPP_COLS,
+    (x, y) => y.p - x.p || (y.w - y.l) - (x.w - x.l) || x.name.localeCompare(y.name)) : [];
 
   return `
     ${league}
@@ -1395,9 +1400,9 @@ function tvStatsHtml(team, fixtures) {
       <p class="label section-label">Players</p>
       <div class="card">
         ${officialNote}
-        <div class="table-scroll">
+        <div class="table-scroll" data-scroll-key="players">
           <table class="season-table season-table--wide">
-            <thead><tr><th>Player</th><th>Apps</th><th>G</th><th>A</th><th>MOTM</th><th>DOTD</th><th><abbr title="Clean sheets">CS</abbr></th></tr></thead>
+            <thead>${tvSortHeadHtml("players", TV_PLAYER_COLS)}</thead>
             <tbody>
               ${stats.map(p => `
                 <tr>
@@ -1412,7 +1417,7 @@ function tvStatsHtml(team, fixtures) {
             </tbody>
           </table>
         </div>
-        <p class="insight-note" style="margin-top:8px;">CS: clean sheets, for the keeper and defenders (subs too, if given GK or DEF). In games without a saved line-up, they go to anyone who played and usually plays at the back.</p>
+        <p class="insight-note" style="margin-top:8px;">Tap a heading to sort. CS: clean sheets, for the keeper and defenders (subs too, if given GK or DEF). In games without a saved line-up, they go to anyone who played and usually plays at the back.</p>
       </div>` : ""}
 
     ${scoringRuns.length ? `
@@ -1446,7 +1451,7 @@ function tvStatsHtml(team, fixtures) {
       <p class="label section-label">Opponents</p>
       <div class="card">
         <table class="season-table h2h-table">
-          <thead><tr><th>Opponent</th><th>P</th><th>W–D–L</th><th>GD</th></tr></thead>
+          <thead>${tvSortHeadHtml("opponents", TV_OPP_COLS)}</thead>
           <tbody>
             ${h2h.map(o => `
               <tr>
@@ -1459,6 +1464,57 @@ function tvStatsHtml(team, fixtures) {
         </table>
       </div>` : ""}
   `;
+}
+
+// --- Sortable Stats tables --------------------------------------------------------------
+//
+// Tap a column header to sort by it (biggest first; names A–Z); tap it again
+// to flip. Ties fall back to each table's usual order, so an equal column
+// still reads sensibly.
+
+const TV_PLAYER_COLS = [
+  // By the name as shown in the table (often a surname), not the full name.
+  { id: "name", label: "Player", value: p => tvShortName(p.id) },
+  { id: "apps", label: "Apps", value: p => p.apps },
+  { id: "goals", label: "G", title: "Goals", value: p => p.goals },
+  { id: "assists", label: "A", title: "Assists", value: p => p.assists },
+  { id: "motm", label: "MOTM", title: "Man of the match", value: p => p.motm },
+  { id: "dotd", label: "DOTD", value: p => p.dotd },
+  { id: "cleanSheets", label: "CS", title: "Clean sheets", value: p => p.cleanSheets }
+];
+const TV_OPP_COLS = [
+  { id: "name", label: "Opponent", value: o => o.name },
+  { id: "p", label: "P", title: "Played", value: o => o.p },
+  // W–D–L as a single number: league points, so a win outranks two draws.
+  { id: "record", label: "W–D–L", title: "Won, drawn, lost", value: o => o.w * 3 + o.d },
+  { id: "gd", label: "GD", title: "Goal difference", value: o => o.gf - o.ga }
+];
+
+function tvDefaultStatsSort() {
+  return { players: { key: "goals", dir: "desc" }, opponents: { key: "p", dir: "desc" } };
+}
+
+function tvSortRows(rows, table, cols, tiebreak) {
+  const { key, dir } = teamStatsSort[table];
+  const col = cols.find(c => c.id === key);
+  if (!col) return rows.sort(tiebreak);
+  const sign = dir === "asc" ? 1 : -1;
+  return rows.sort((x, y) => {
+    const a = col.value(x), b = col.value(y);
+    const c = typeof a === "string" ? a.localeCompare(b) : (a || 0) - (b || 0);
+    return c * sign || tiebreak(x, y);
+  });
+}
+
+function tvSortHeadHtml(table, cols) {
+  const { key, dir } = teamStatsSort[table];
+  return `<tr>${cols.map(c => {
+    const on = c.id === key;
+    const label = c.title ? `<abbr title="${c.title}">${c.label}</abbr>` : c.label;
+    return `<th ${on ? `aria-sort="${dir === "asc" ? "ascending" : "descending"}"` : ""}>
+      <button type="button" class="th-sort" data-stats-sort="${table}:${c.id}" aria-label="Sort by ${c.title || c.label}">${label}<span class="th-sort__arrow" aria-hidden="true">${on ? (dir === "asc" ? "▲" : "▼") : ""}</span></button>
+    </th>`;
+  }).join("")}</tr>`;
 }
 
 // --- Awards ---------------------------------------------------------------------------
@@ -1611,6 +1667,25 @@ function wireTeamViewEvents() {
       teamPage = null;
       paintTeamView();
       window.scrollTo(0, 0);
+      return;
+    }
+    const statsSort = event.target.closest("[data-stats-sort]");
+    if (statsSort) {
+      const [table, key] = statsSort.dataset.statsSort.split(":");
+      const cur = teamStatsSort[table];
+      // Same column flips it; a new one starts biggest first (names A–Z).
+      teamStatsSort[table] = cur.key === key
+        ? { key, dir: cur.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: key === "name" ? "asc" : "desc" };
+      // Redraw in place: same scroll, same sideways scroll on the wide
+      // table, and focus back on the header that was tapped.
+      const y = window.scrollY;
+      const sideways = matchList.querySelector(`[data-scroll-key="${table}"]`)?.scrollLeft || 0;
+      paintTeamView();
+      window.scrollTo(0, y);
+      const wrap = matchList.querySelector(`[data-scroll-key="${table}"]`);
+      if (wrap) wrap.scrollLeft = sideways;
+      matchList.querySelector(`[data-stats-sort="${table}:${key}"]`)?.focus({ preventScroll: true });
       return;
     }
     const sortBtn = event.target.closest("[data-squad-sort]");

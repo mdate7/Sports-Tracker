@@ -333,6 +333,18 @@
 .season-table--wide th + th, .season-table--wide td + td { width: 2.35rem; }
 .season-table--wide th { letter-spacing: .06em; }
 .season-table abbr { text-decoration: none; }
+/* Sortable headers (Stats tab): the whole header is the button, so it's an
+   easy target even on the narrow number columns. */
+.season-table th:has(.th-sort) { padding: 0; }
+.th-sort {
+  width: 100%; min-height: var(--tap-min); padding: 0 0 var(--s-2); margin: 0;
+  border: 0; background: none; cursor: pointer;
+  display: inline-flex; align-items: flex-end; justify-content: flex-end; gap: 2px;
+  font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--muted);
+}
+.season-table th:first-child .th-sort { justify-content: flex-start; }
+.season-table th[aria-sort] .th-sort { color: var(--text); }
+.th-sort__arrow { font-size: .7em; line-height: 1.4; min-width: 0; color: var(--sport); }
 
 /* Form card: the current run reads as a headline, then the margins as two quiet lines. */
 .team-run { margin: 0 0 var(--s-2); font: var(--t-card); color: var(--sport); }
