@@ -468,7 +468,7 @@ function renderGymDetailHtml(match) {
   if (!match.sets || match.sets.length === 0) return "";
 
   const focusAreas = [...new Set(match.sets.map(s => s.muscleGroup).filter(Boolean))];
-  const distinctExercises = new Set(match.sets.map(s => s.exercise).filter(Boolean)).size;
+  const counts = gymCounts(match.sets);
 
   // Timer blocks as one card each; everything else grouped by exercise.
   const blocksHtml = gymSetGroups(match.sets).filter(g => g.block).map(g => gymBlockCardHtml(g.block, g.sets)).join("");
@@ -491,8 +491,8 @@ function renderGymDetailHtml(match) {
 
   return `
     <div class="stats" style="margin-top:12px;">
-      <div><span class="stat-value num">${match.sets.length}</span><p class="label">Sets</p></div>
-      <div><span class="stat-value num">${distinctExercises}</span><p class="label">Exercises</p></div>
+      ${counts.sets ? `<div><span class="stat-value num">${counts.sets}</span><p class="label">Sets</p></div>` : ""}
+      ${counts.exercises ? `<div><span class="stat-value num">${counts.exercises}</span><p class="label">Exercises</p></div>` : ""}
       ${totalSeconds ? `<div><span class="stat-value num">${formatDuration(totalSeconds)}</span><p class="label">Time</p></div>` : ""}
       ${totalKm ? `<div><span class="stat-value num">${totalKm.toLocaleString("en-GB", { maximumFractionDigits: 2 })}</span><p class="label">km</p></div>` : ""}
     </div>
@@ -836,10 +836,16 @@ function feedCardParts(match) {
     // A named session shows its muscle groups as chips; an unnamed one is
     // already titled by them.
     const named = String(match.sessionName ?? match.name ?? "").trim();
+    // Sets lead; a timer block is mentioned alongside rather than counted as
+    // one set per exercise. A session that's all timer leads with its time.
+    const counts = gymCounts(sets);
+    const showTime = (allTimed || !counts.sets) && seconds;
+    const lead = counts.sets ? counts.sets : counts.blocks;
+    const leadNoun = counts.sets ? (counts.sets === 1 ? "set" : "sets") : gymBlocksText(counts).replace(/^\d+ /, "");
     return {
-      result: allTimed && seconds ? `<span class="feed-result num">${formatDuration(seconds)}</span>` : `<span class="feed-result num">${sets.length}</span>`,
-      sub: allTimed && seconds ? "" : `<span class="feed-result__sub">${sets.length === 1 ? "set" : "sets"}</span>`,
-      meta: [typeof gymTypeLabel === "function" ? gymTypeLabel(match.type) : ""].filter(Boolean),
+      result: showTime ? `<span class="feed-result num">${formatDuration(seconds)}</span>` : `<span class="feed-result num">${lead}</span>`,
+      sub: showTime ? "" : `<span class="feed-result__sub">${leadNoun}</span>`,
+      meta: [typeof gymTypeLabel === "function" ? gymTypeLabel(match.type) : "", counts.sets && counts.blocks ? `+ ${gymBlocksText(counts)}` : ""].filter(Boolean),
       chips: named ? gymMuscleGroups(sets).slice(0, 3) : []
     };
   }
@@ -947,7 +953,7 @@ function renderInProgressCards() {
         <div class="card-head">
           <div>
             <p class="eyebrow">Gym · ${escapeHtml(gymSessionTitle(session))}</p>
-            <p class="card-meta">${session.sets.length} set${session.sets.length === 1 ? "" : "s"} logged</p>
+            <p class="card-meta">${escapeHtml(gymCountText(session.sets))} logged</p>
           </div>
           <span class="chip" aria-pressed="true">Resume</span>
         </div>

@@ -1270,12 +1270,21 @@ body.gym-timer-on { overflow: hidden; }
 
 /* Gym: a workout-timer run (Intervals / AMRAP) shown as one block. */
 .gym-block { margin-top: var(--s-3); padding: var(--s-3); border-radius: var(--r-card); background: color-mix(in oklab, var(--sport) 12%, transparent); }
-.gym-block__title { margin: 0 0 var(--s-2); font: var(--t-value); color: var(--text); }
+.gym-block__head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-3); }
+.gym-block__title { margin: 0; font: var(--t-value); color: var(--text); }
+.gym-block__total { font: var(--t-value); color: var(--text); flex: none; }
+.gym-block__meta { margin: 2px 0 var(--s-2); font: var(--t-body); color: var(--muted); }
+/* Timer block on the logging screen: one short row per exercise. */
+.gym-block-edit { display: grid; gap: var(--s-2); margin-top: var(--s-3); }
+.gym-block-edit__row { display: flex; gap: var(--s-2); align-items: center; }
+.gym-block-edit__row input:first-child { flex: 1 1 auto; min-width: 0; }
+.gym-block-edit__row input.num { flex: 0 0 5.5rem; min-width: 0; text-align: right; }
+.gym-block-edit__x { flex: none; width: 2.25rem; height: 2.25rem; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font: var(--t-value); cursor: pointer; }
+.gym-block-edit__x:hover { color: var(--text); }
 .gym-block__row { display: flex; justify-content: space-between; gap: var(--s-3); padding: 4px 0; font: var(--t-body); color: var(--text); }
 .gym-block__ex { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gym-block__val { color: var(--muted); flex: none; }
 .gym-set--block { border-left: 0; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sport) 40%, transparent); }
-.gym-set__block { margin: 0 0 var(--s-2); color: var(--text); }
 [data-size="clear"] .season-table--wide { min-width: 27rem; }
 [data-size="clear"] .season-table--wide th + th, [data-size="clear"] .season-table--wide td + td { width: 3rem; }
 /* Names stay put while the numbers scroll sideways. */
@@ -1465,3 +1474,5 @@ html.yis-open { overflow: hidden; }
 .ins-layout__move:disabled { opacity: .3; cursor: default; }
 [data-size="clear"] .ins-layout__label input { width: 28px; height: 28px; }
 
+[data-size="clear"] .gym-block-edit__row input.num { flex-basis: 6.5rem; }
+[data-size="clear"] .gym-block-edit__x { width: 2.75rem; height: 2.75rem; }

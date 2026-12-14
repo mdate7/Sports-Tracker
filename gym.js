@@ -34,12 +34,14 @@ function gymSetGroups(sets) {
   return groups;
 }
 
-// "Intervals · 45s on / 15s off · 4 rounds", "AMRAP 12 min · 5 rounds"
+// One line for a block: "Intervals · 45s on / 15s off · 4 rounds",
+// "Intervals · 60s each · 1 round" (no rest), "AMRAP 12 min · 5 rounds".
 function gymBlockTitle(block) {
   const r = Number(block.rounds) || 0;
   const rounds = r ? ` · ${r} round${r === 1 ? "" : "s"}` : "";
   if (block.kind === "amrap") return `AMRAP ${Math.round((Number(block.work) || 0) / 60)} min${rounds}`;
-  return `Intervals · ${block.work}s on / ${block.rest}s off${rounds}`;
+  const rest = Number(block.rest) || 0;
+  return `Intervals · ${block.work}s ${rest ? `on / ${rest}s off` : "each"}${rounds}`;
 }
 
 // One exercise inside a block: "10 reps × 4", or "3:00 (4 × 45s)".
@@ -54,16 +56,71 @@ function gymBlockLine(s, block) {
   return `${load}${s.reps} reps${n > 1 ? ` × ${n}` : ""}`;
 }
 
+// How long a block took: an AMRAP is its countdown; intervals add up the
+// exercises' times (reps-based intervals have none, so no total is shown).
+function gymBlockSeconds(block, sets) {
+  if (block.kind === "amrap") return Number(block.work) || 0;
+  return sets.reduce((sum, s) => sum + (s.measure === "time" ? Number(s.duration) || 0 : 0), 0);
+}
+
+// A timer run is one block: a title with its total time, then just the
+// exercise names. Each row's value is only shown when they differ, since
+// "1:00" on every line of a 60s-each circuit says nothing the title doesn't.
 function gymBlockCardHtml(block, sets) {
+  const lines = sets.map(s => gymBlockLine(s, block));
+  const showLines = new Set(lines).size > 1 || block.kind === "amrap";
+  const total = gymBlockSeconds(block, sets);
+  const label = block.kind === "amrap" ? "AMRAP" : "Intervals";
+  const r = Number(block.rounds) || 0;
+  const rest = Number(block.rest) || 0;
+  const detail = [
+    block.kind === "amrap" ? "" : `${block.work}s ${rest ? `on / ${rest}s off` : "each"}`,
+    r ? `${r} round${r === 1 ? "" : "s"}` : ""
+  ].filter(Boolean).join(" · ");
   return `
     <div class="gym-block">
-      <p class="gym-block__title">${escapeHtml(gymBlockTitle(block))}</p>
-      ${sets.map(s => `
+      <div class="gym-block__head">
+        <p class="gym-block__title">${label}</p>
+        ${total ? `<span class="num gym-block__total">${formatDuration(total)}</span>` : ""}
+      </div>
+      <p class="gym-block__meta">${escapeHtml([`${sets.length} exercise${sets.length === 1 ? "" : "s"}`, detail].filter(Boolean).join(" · "))}</p>
+      ${sets.map((s, i) => `
         <div class="gym-block__row">
           <span class="gym-block__ex">${escapeHtml(s.exercise || "Unnamed")}</span>
-          <span class="num gym-block__val">${escapeHtml(gymBlockLine(s, block))}</span>
+          ${showLines ? `<span class="num gym-block__val">${escapeHtml(lines[i])}</span>` : ""}
         </div>`).join("")}
     </div>`;
+}
+
+// How a session counts, used everywhere a number of sets is shown. An
+// ordinary row logged "× 3 rounds" is 3 sets. A timer run is one block
+// however many exercises it lists, and isn't counted as sets or exercises.
+function gymCounts(sets) {
+  const list = sets || [];
+  const plain = list.filter(s => !s.block);
+  const blocks = new Map();
+  list.forEach(s => { if (s.block?.id) blocks.set(s.block.id, s.block.kind); });
+  return {
+    sets: plain.reduce((n, s) => n + (Number(s.rounds) || 1), 0),
+    exercises: new Set(plain.map(s => String(s.exercise || "").trim().toLowerCase()).filter(Boolean)).size,
+    blocks: blocks.size,
+    blockKinds: [...new Set(blocks.values())]
+  };
+}
+
+// "1 interval block", "2 AMRAPs", "3 timer blocks" (mixed kinds).
+function gymBlocksText(counts) {
+  const n = counts.blocks;
+  if (!n) return "";
+  const kind = counts.blockKinds.length === 1 ? counts.blockKinds[0] : null;
+  const noun = kind === "amrap" ? "AMRAP" : kind === "intervals" ? "interval block" : "timer block";
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+// "15 sets", "15 sets + 1 interval block", or "1 AMRAP" alone.
+function gymCountText(sets) {
+  const c = gymCounts(sets);
+  return [c.sets ? `${c.sets} set${c.sets === 1 ? "" : "s"}` : "", gymBlocksText(c)].filter(Boolean).join(" + ") || "0 sets";
 }
 
 // "25" → 25 min, "25:30" → 25m30s, "1:05:00" → 1h5m. Returns seconds, or "" if unreadable.
@@ -331,11 +388,13 @@ function renderGymSets() {
         </div>
       </div>`;
 
-  const setsHtml = gymSession.sets.map((set, index) => `
-    <div class="card gym-set ${set.block ? "gym-set--block" : ""}" style="margin-bottom:10px;">
-      ${set.block ? `<p class="gym-set__block label">Part of ${escapeHtml(gymBlockTitle(set.block))}</p>` : ""}
+  // Ordinary sets are numbered on their own, so a timer block doesn't push
+  // "Set 3" to "Set 8".
+  let setNo = 0;
+  const setCardHtml = (set, index) => `
+    <div class="card gym-set" style="margin-bottom:10px;">
       <div class="card-head" style="align-items:center;">
-        <p class="label">Set ${index + 1}</p>
+        <p class="label">Set ${++setNo}</p>
         <div class="chips" role="group" aria-label="Measured by">
           <button type="button" class="chip chip--sm" data-set-measure="reps" data-i="${index}" aria-pressed="${set.measure !== "time"}">Reps</button>
           <button type="button" class="chip chip--sm" data-set-measure="time" data-i="${index}" aria-pressed="${set.measure === "time"}">Time / distance</button>
@@ -344,7 +403,7 @@ function renderGymSets() {
       <div class="field" style="margin-top:10px;">
         <label class="label" for="set-exercise-${index}">Exercise</label>
         <input type="text" id="set-exercise-${index}" data-exercise-i="${index}" value="${escapeHtml(set.exercise)}" list="exercise-options">
-        ${set.exercise && !set.block ? (() => { const h = lastSetHint(lastSetFor(set.exercise, index)); return h ? `<p class="set-hint">${escapeHtml(h)}</p>` : ""; })() : ""}
+        ${set.exercise ? (() => { const h = lastSetHint(lastSetFor(set.exercise, index)); return h ? `<p class="set-hint">${escapeHtml(h)}</p>` : ""; })() : ""}
       </div>
       <div class="field">
         <label class="label" for="set-muscle-${index}">Muscle group</label>
@@ -352,8 +411,35 @@ function renderGymSets() {
       </div>
       ${measureFields(set, index)}
       <button type="button" class="btn btn--ghost btn--sm" data-remove-set="${index}" style="margin-top:8px;">Remove set</button>
-    </div>
-  `).join("");
+    </div>`;
+
+  // A timer run is one card: its title, then a short row per exercise with
+  // just the name and the number that varies (time, or reps). Muscle group,
+  // weight and rounds aren't shown here; saveGymSetInputs skips fields that
+  // aren't on screen, so they keep what the timer filled in.
+  const blockCardHtml = (block, rows) => `
+    <div class="card gym-set gym-set--block" style="margin-bottom:10px;">
+      <div class="card-head" style="align-items:center;">
+        <p class="label">Timer</p>
+        <button type="button" class="btn btn--ghost btn--sm" data-remove-block="${escapeHtml(block.id)}">Remove</button>
+      </div>
+      <p class="gym-block__title" style="margin-top:6px;">${escapeHtml(gymBlockTitle(block))}</p>
+      <div class="gym-block-edit">
+        ${rows.map(({ set, index }) => `
+          <div class="gym-block-edit__row">
+            <input type="text" id="set-exercise-${index}" value="${escapeHtml(set.exercise)}" list="exercise-options" aria-label="Exercise" placeholder="Exercise">
+            ${set.measure === "time"
+              ? `<input type="text" inputmode="decimal" id="set-duration-${index}" class="num" value="${escapeHtml(formatDuration(set.duration))}" aria-label="Time" placeholder="mm:ss">`
+              : `<input type="number" inputmode="numeric" id="set-reps-${index}" class="num" value="${set.reps}" aria-label="Reps" placeholder="reps">`}
+            <button type="button" class="gym-block-edit__x" data-remove-set="${index}" aria-label="Remove ${escapeHtml(set.exercise || "exercise")}">×</button>
+          </div>`).join("")}
+      </div>
+    </div>`;
+
+  const indexed = gymSession.sets.map((set, index) => ({ set, index, block: set.block }));
+  const setsHtml = gymSetGroups(indexed).map(g => g.block
+    ? blockCardHtml(g.block, g.sets)
+    : g.sets.map(({ set, index }) => setCardHtml(set, index)).join("")).join("");
 
   form.dataset.sport = "gym";
   form.innerHTML = `
@@ -403,6 +489,15 @@ function renderGymSets() {
     btn.addEventListener("click", () => {
       saveGymSetInputs();
       gymSession.sets.splice(Number(btn.dataset.removeSet), 1);
+      persist();
+      renderGymSets();
+    });
+  });
+
+  form.querySelectorAll("[data-remove-block]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      saveGymSetInputs();
+      gymSession.sets = gymSession.sets.filter(s => s.block?.id !== btn.dataset.removeBlock);
       persist();
       renderGymSets();
     });
@@ -471,20 +566,23 @@ function renderGymSets() {
 
 function saveGymSetInputs() {
   const val = (id) => document.getElementById(id)?.value ?? "";
-  if (document.getElementById("gym-session-name")) gymSession.name = val("gym-session-name").trim();
+  // Only fields that are on screen are read. Switching a set between reps and
+  // time keeps whatever was typed in the other mode, and a timer block's short
+  // rows (name + one number) leave its muscle group, weight and rounds alone.
+  const shown = (id) => !!document.getElementById(id);
+  if (shown("gym-session-name")) gymSession.name = val("gym-session-name").trim();
   gymSession.sets.forEach((set, index) => {
-    set.exercise = val(`set-exercise-${index}`).trim();
-    set.muscleGroup = val(`set-muscle-${index}`).trim();
-    // Only the visible fields are read, so switching a set between reps and
-    // time keeps whatever was typed in the other mode until it's saved.
+    const id = (f) => `set-${f}-${index}`;
+    if (shown(id("exercise"))) set.exercise = val(id("exercise")).trim();
+    if (shown(id("muscle"))) set.muscleGroup = val(id("muscle")).trim();
     if (set.measure === "time") {
-      set.duration = parseDuration(val(`set-duration-${index}`));
-      set.distance = val(`set-distance-${index}`) !== "" ? Number(val(`set-distance-${index}`)) : "";
+      if (shown(id("duration"))) set.duration = parseDuration(val(id("duration")));
+      if (shown(id("distance"))) set.distance = val(id("distance")) !== "" ? Number(val(id("distance"))) : "";
     } else {
-      set.weight = val(`set-weight-${index}`) !== "" ? Number(val(`set-weight-${index}`)) : "";
-      set.reps = Number(val(`set-reps-${index}`)) || "";
+      if (shown(id("weight"))) set.weight = val(id("weight")) !== "" ? Number(val(id("weight"))) : "";
+      if (shown(id("reps"))) set.reps = Number(val(id("reps"))) || "";
     }
-    set.rounds = Number(val(`set-rounds-${index}`)) || "";
+    if (shown(id("rounds"))) set.rounds = Number(val(id("rounds"))) || "";
   });
 }
 
@@ -1079,7 +1177,7 @@ function summariseGymSession(sets) {
   const problems = [];
   sets.forEach((s, i) => {
     const name = String(s.exercise || "").trim();
-    if (!name) problems.push({ i, text: `Set ${i + 1} has no exercise name` });
+    if (!name) problems.push({ i, text: s.block ? "An exercise in the timer block has no name" : `Set ${i + 1} has no exercise name` });
     // A timer block's sets are complete by definition (an AMRAP exercise
     // can be logged as rounds only), so they're never flagged as empty.
     const empty = !s.block && (s.measure === "time" ? !s.duration && !s.distance : !s.reps);
@@ -1108,12 +1206,14 @@ function shortSetLabel(s) {
 
 function gymReviewHtml() {
   const sum = summariseGymSession(gymSession.sets);
+  const counts = gymCounts(gymSession.sets);
   return `
     <p class="label">${gymSession.editingMatchId ? "Review changes" : "Review session"}</p>
     <h2 class="review-title">${escapeHtml(gymSessionTitle(gymSession))}</h2>
     <div class="stats" style="margin-top:12px;">
-      <div><span class="stat-value num">${gymSession.sets.length}</span><p class="label">Sets</p></div>
-      <div><span class="stat-value num">${sum.byExercise.length}</span><p class="label">Exercises</p></div>
+      ${counts.sets ? `<div><span class="stat-value num">${counts.sets}</span><p class="label">Sets</p></div>` : ""}
+      ${counts.exercises ? `<div><span class="stat-value num">${counts.exercises}</span><p class="label">Exercises</p></div>` : ""}
+      ${counts.blocks ? `<div><span class="stat-value num">${counts.blocks}</span><p class="label">${counts.blocks === 1 ? "Timer block" : "Timer blocks"}</p></div>` : ""}
       ${sum.volume ? `<div><span class="stat-value num">${Math.round(sum.volume).toLocaleString("en-GB")}</span><p class="label">kg lifted</p></div>` : ""}
       ${sum.seconds ? `<div><span class="stat-value num">${formatDuration(sum.seconds)}</span><p class="label">Time</p></div>` : ""}
       ${sum.km ? `<div><span class="stat-value num">${sum.km.toLocaleString("en-GB", { maximumFractionDigits: 2 })}</span><p class="label">km</p></div>` : ""}

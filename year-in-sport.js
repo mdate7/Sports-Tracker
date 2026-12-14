@@ -172,7 +172,7 @@ function yisCards(all, year) {
       html: `
         <p class="yis-kicker">Gym</p>
         <p class="yis-mega num">${gym.length}</p>
-        <p class="yis-lead">${gym.length === 1 ? "session" : "sessions"} · ${yisPlural(sets.length, "set")}</p>
+        <p class="yis-lead">${gym.length === 1 ? "session" : "sessions"} · ${yisPlural(gym.reduce((n, m) => n + gymCounts(m.sets).sets, 0), "set")}</p>
         ${kg ? `<p class="yis-stat">You lifted <span class="num">${tonnes}</span> in total.</p>` : ""}
         ${seconds >= 600 ? `<p class="yis-stat"><span class="num">${Math.round(seconds / 3600 * 10) / 10}</span> hours of timed work.</p>` : ""}
         ${fav ? `<p class="yis-stat">Most done: ${escapeHtml(fav[0])} (${yisPlural(fav[1], "set")}).</p>` : ""}`
