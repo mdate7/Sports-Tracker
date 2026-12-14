@@ -478,8 +478,8 @@ function gymHtml(list) {
   const sets = sessions.flatMap(m => (m.sets || []).map(s => ({ ...s, date: m.date })));
   const thisMonth = monthKey(todayISODate());
   const monthSessions = sessions.filter(m => monthKey(m.date) === thisMonth).length;
-  // Counted the way the session page counts: "× 3 rounds" is 3 sets, and a
-  // timer block isn't sets at all.
+  // Counted the way the session page counts: one per row (rounds don't
+  // multiply it), and a timer block isn't sets at all.
   const setCount = sessions.reduce((n, m) => n + gymCounts(m.sets).sets, 0);
 
   // muscle groups by number of sets (case-insensitive, keeps first spelling)
