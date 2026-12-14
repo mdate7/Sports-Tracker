@@ -478,6 +478,9 @@ function gymHtml(list) {
   const sets = sessions.flatMap(m => (m.sets || []).map(s => ({ ...s, date: m.date })));
   const thisMonth = monthKey(todayISODate());
   const monthSessions = sessions.filter(m => monthKey(m.date) === thisMonth).length;
+  // Counted the way the session page counts: "× 3 rounds" is 3 sets, and a
+  // timer block isn't sets at all.
+  const setCount = sessions.reduce((n, m) => n + gymCounts(m.sets).sets, 0);
 
   // muscle groups by number of sets (case-insensitive, keeps first spelling)
   const groups = new Map();
@@ -512,7 +515,7 @@ function gymHtml(list) {
       <p class="eyebrow">Gym</p>
       <div class="stat-grid">
         ${statTile("Sessions", sessions.length, `${monthSessions} this month`)}
-        ${statTile("Sets", sets.length, sessions.length ? `${(sets.length / sessions.length).toFixed(1)} a session` : "")}
+        ${statTile("Sets", setCount, sessions.length ? `${(setCount / sessions.length).toFixed(1)} a session` : "")}
         ${km ? statTile("Distance", km.toLocaleString("en-GB", { maximumFractionDigits: 1 }), "km logged") : ""}
         ${secs ? statTile("Cardio time", formatDuration(secs)) : ""}
       </div>

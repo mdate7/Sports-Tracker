@@ -182,7 +182,7 @@ function matchHeroHtml(match) {
     const seconds = sets.reduce((sum, s) => sum + (Number(s.duration) || 0), 0);
     return allTimed && seconds
       ? `<span class="delta num">${formatDuration(seconds)}</span>`
-      : `<span class="delta num">${sets.length} set${sets.length === 1 ? "" : "s"}</span>`;
+      : `<span class="delta num">${escapeHtml(gymCountText(sets))}</span>`;
   }
   return "";
 }
