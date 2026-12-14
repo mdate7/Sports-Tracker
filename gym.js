@@ -92,16 +92,17 @@ function gymBlockCardHtml(block, sets) {
     </div>`;
 }
 
-// How a session counts, used everywhere a number of sets is shown. An
-// ordinary row logged "× 3 rounds" is 3 sets. A timer run is one block
-// however many exercises it lists, and isn't counted as sets or exercises.
+// How a session counts, used everywhere a number of sets is shown. Each
+// ordinary row is one set, even when it's logged "× 3 rounds" (Mihir's call:
+// the summary counts what was logged, not every round). A timer run is one
+// block however many exercises it lists, and isn't counted as sets or exercises.
 function gymCounts(sets) {
   const list = sets || [];
   const plain = list.filter(s => !s.block);
   const blocks = new Map();
   list.forEach(s => { if (s.block?.id) blocks.set(s.block.id, s.block.kind); });
   return {
-    sets: plain.reduce((n, s) => n + (Number(s.rounds) || 1), 0),
+    sets: plain.length,
     exercises: new Set(plain.map(s => String(s.exercise || "").trim().toLowerCase()).filter(Boolean)).size,
     blocks: blocks.size,
     blockKinds: [...new Set(blocks.values())]
