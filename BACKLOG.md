@@ -90,7 +90,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Done recently
 
-- [x] Calendar view: a List / Calendar switch on the feed (direction A of the Dec 2026 calendar mock-ups). Week, month and season (Aug–Jul) zooms; Me / Both / team scopes, with a team game you logged shown once; days show the result itself; tap a day for its cards. *Not done: opening it from the team page, and the season lanes idea (direction B) for Insights.*
+- [x] Calendar view: a Calendar button beside the feed's title (direction D of the Dec 2026 calendar mock-ups; the first version had four rows of controls, now one). The sport filters plus your team, where the colours become win/draw/loss. A team game you logged shows once; days show the result itself; tap a day for its cards, or the month's name for the whole season (Aug–Jul). *Not done: opening it from the team page, and the season lanes idea (direction B) for Insights.*
 
 - [x] Feed cards redesign (direction A of the Dec 2026 feed mock-ups): the whole card opens the detail page (Edit/Delete live there), a sport icon tile, friendly dates (Today, Yesterday, Sat 5 Dec), and each sport leads with its real result: football score + W/D/L with goal/assist chips, golf vs par + shots with a hole-by-hole strip, practice balls, gym sets or time with muscle-group chips, cricket runs. Direction B (month summaries, weekly rows, photo cards) kept for later.
 
