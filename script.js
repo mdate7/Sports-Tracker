@@ -870,7 +870,8 @@ function feedCardParts(match) {
   return { result: "", sub: "", meta: [], chips: [] };
 }
 
-function renderMatch(match) {
+// `into`: the calendar puts the same cards under a day instead of in the feed.
+function renderMatch(match, into = matchList) {
   const parts = feedCardParts(match);
   const title = (match.sport === "football" || match.sport === "squash") && match.opponent ? `vs ${match.opponent}` : activityTitle(match) || sportNames[match.sport];
   const meta = [friendlyDate(match.date), ...parts.meta.filter(m => m !== title)].filter(Boolean).join(" · ");
@@ -897,7 +898,7 @@ function renderMatch(match) {
     currentDetailMatchId = match.id;
     renderMatchDetailScreen();
   });
-  matchList.appendChild(card);
+  into.appendChild(card);
 }
 
 // Unfinished round / practice / gym session, as Resume cards at the top of
@@ -1304,10 +1305,18 @@ function renderViewInner() {
     return;
 }
 
+  calSyncSwitch();
   if (feedScope === "following") {
     viewLabel.textContent = currentView === "all" ? "All sports" : sportNames[currentView];
     viewTitle.textContent = "Following";
     renderFollowingFeed();
+    return;
+  }
+
+  if (calIsOn()) {
+    viewLabel.textContent = currentView === "all" ? "All sports" : sportNames[currentView];
+    viewTitle.textContent = "Your calendar";
+    renderCalendar();
     return;
   }
 
@@ -1541,7 +1550,8 @@ async function deleteMatch(id) {
 }
 
 const sportRail = document.getElementById("sport-rail");
-const feedScopeEl = document.getElementById("feed-scope");
+// The whole row: You | Following and List | Calendar, shown and hidden together.
+const feedScopeEl = document.getElementById("feed-controls");
 feedScopeEl.addEventListener("click", (event) => {
   const chip = event.target.closest("[data-feed-scope]");
   if (chip) setFeedScope(chip.dataset.feedScope);

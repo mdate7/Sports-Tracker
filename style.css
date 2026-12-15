@@ -1476,3 +1476,97 @@ html.yis-open { overflow: hidden; }
 
 [data-size="clear"] .gym-block-edit__row input.num { flex-basis: 6.5rem; }
 [data-size="clear"] .gym-block-edit__x { width: 2.75rem; height: 2.75rem; }
+
+/* --- Calendar (calendar.js) --- */
+.feed-controls { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--s-2); }
+.feed-controls .segmented[hidden] { display: none; }
+.feed-controls .segmented .chip { padding-inline: 13px; }
+
+.cal { display: flex; flex-direction: column; gap: var(--s-3); }
+.cal-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; }
+.cal-seg .chip { min-height: 38px; padding-inline: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.cal-nav__mid { text-align: center; }
+.cal-nav__mid h2 { margin: 0; font: var(--t-card); }
+.cal-nav__mid p { margin: 2px 0 0; font: 400 .75rem var(--font-ui); color: var(--muted); }
+.cal-arrow {
+  flex: none; width: var(--tap-min); height: var(--tap-min);
+  display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%;
+  background: var(--surface); color: var(--text); cursor: pointer;
+}
+.cal-today { align-self: center; width: auto; }
+.cal button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-dow { text-align: center; font: 600 .6875rem var(--font-data); color: var(--muted); }
+.cal-day {
+  /* Only as tall as its week needs, so the day's cards start above the tab bar. */
+  min-width: 0; min-height: 48px; padding: 3px;
+  display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+  border: 1.5px solid transparent; border-radius: 10px;
+  background: transparent; color: var(--muted); font: inherit; cursor: pointer;
+}
+.cal-day--on { background: var(--surface); color: var(--text); }
+.cal-day[aria-pressed="true"] { border-color: var(--text); background: var(--surface); }
+.cal-day__n { align-self: center; padding: 0 5px; border-radius: var(--r-chip); font: 600 .75rem/1rem var(--font-ui); }
+.cal-day--today .cal-day__n { background: var(--text); color: var(--bg); }
+.cal-more { text-align: center; font: 600 .6875rem/1 var(--font-ui); color: var(--muted); }
+
+/* One mark, three shapes (a chip, a season square, a legend key): solid is
+   yours, outlined is the team's, dashed has no result yet. --mark is the
+   sport's accent, or the result's colour in the team scope. */
+.cal-chip, .cal-sq, .cal-sq--split > i, .cal-key { --mark: var(--sport); border: 1px solid transparent; }
+.cal-chip[data-outcome="D"], .cal-sq[data-outcome="D"], .cal-sq--split > i[data-outcome="D"], .cal-key[data-outcome="D"],
+.cal-chip[data-outcome="A"], .cal-sq[data-outcome="A"], .cal-sq--split > i[data-outcome="A"] { --mark: color-mix(in oklab, var(--text) 55%, var(--bg)); }
+.cal-chip[data-outcome="L"], .cal-sq[data-outcome="L"], .cal-sq--split > i[data-outcome="L"], .cal-key[data-outcome="L"] { --mark: var(--negative); }
+.cal [data-kind="mine"] { background: var(--mark); border-color: var(--mark); color: var(--on-accent); }
+.cal [data-kind="team"] { border-color: var(--mark); color: var(--text); }
+.cal [data-kind="next"] { border: 1px dashed var(--mark); color: var(--text); }
+.cal-chip {
+  padding: 2px 0; border-radius: 5px; text-align: center;
+  font: 700 .6875rem/.8125rem var(--font-ui); white-space: nowrap; overflow: hidden;
+}
+
+.cal-day-title { margin: var(--s-1) 0 0; font: var(--t-card); }
+.cal-cards { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.cal-cards .card + .card { margin-top: 0; }
+.cal-note { margin: 0; font: var(--t-body); color: var(--muted); }
+
+.cal-week { display: flex; flex-direction: column; gap: var(--s-2); }
+.cal-week__row { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--s-2); align-items: center; min-height: 48px; }
+.cal-week__date { margin: 0; padding: 6px 0; border-radius: var(--r-field); display: flex; flex-direction: column; align-items: center; font: 600 .6875rem var(--font-data); color: var(--muted); }
+.cal-week__date b { font: 700 1.125rem var(--font-ui); color: var(--text); }
+.cal-week__row--today .cal-week__date { background: var(--text); color: var(--bg); }
+.cal-week__row--today .cal-week__date b { color: var(--bg); }
+.cal-week__none { height: 1px; background: var(--line-strong); }
+/* Narrower than the feed: the icon gives way so the name keeps its room. */
+.cal-week .feed-icon { width: 36px; height: 36px; }
+
+.cal-season { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+.cal-mini {
+  display: flex; flex-direction: column; gap: var(--s-2); padding: 10px 8px;
+  border: 1px solid var(--line); border-radius: var(--r-btn);
+  background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.cal-mini__head { display: flex; justify-content: space-between; align-items: baseline; font: 600 .6875rem var(--font-ui); color: var(--muted); }
+.cal-mini__head b { font: 700 .8125rem var(--font-ui); color: var(--text); }
+.cal-mini__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.cal-sq { display: block; aspect-ratio: 1; border-radius: 3px; background: color-mix(in oklab, var(--text) 9%, transparent); }
+.cal-sq--split { display: flex; gap: 1px; background: none; }
+.cal-sq--split > i { flex: 1; border-radius: 2px; }
+
+.cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; font: var(--t-body); color: var(--muted); }
+.cal-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.cal-key { width: 12px; height: 12px; border-radius: 3px; }
+
+[data-size="clear"] .cal-day { min-height: 56px; padding: 3px 1px; }
+[data-size="clear"] .cal-day__n { font-size: 1rem; line-height: 1.375rem; }
+[data-size="clear"] .cal-chip { font-size: .875rem; line-height: 1.125rem; }
+[data-size="clear"] .cal-dow, [data-size="clear"] .cal-more { font-size: .875rem; }
+[data-size="clear"] .cal-nav__mid p { font: var(--t-body); }
+[data-size="clear"] .cal-seg .chip { padding-inline: 4px; }
+[data-size="clear"] .cal-season { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-size="clear"] .cal-mini__head, [data-size="clear"] .cal-mini__head b { font-size: 1rem; }
+[data-size="clear"] .cal-week__row { grid-template-columns: 52px minmax(0, 1fr); }
+[data-size="clear"] .cal-week__date { font-size: .875rem; }
+[data-size="clear"] .cal-week .feed-icon { display: none; }
