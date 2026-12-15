@@ -1,8 +1,8 @@
-// The calendar: the other way to look at your feed (List | Calendar switch).
+// The calendar: the other way to look at your feed (the button by the title).
 //
-// One grid with three zooms (week, month, season) and three scopes: Me (what
-// you've logged), Both, and your team(s). A day shows its results rather than
-// a dot. The sport rail above filters it, exactly as it does the list.
+// One row of filters: the sport rail, plus a chip for each of your teams.
+// A day shows its results rather than a dot. Tapping the month's name zooms
+// out to the season, and tapping a month there goes back in.
 //
 // A team game you logged is ONE event: your activity and the fixture are
 // joined by football_details.fixture_id, so "Both" never shows it twice.
@@ -11,22 +11,17 @@
 // functions. Everything here is prefixed `cal`.
 
 const CAL_PREFS_KEY = "feedCalendar";
-const CAL_ZOOMS = [["week", "Week"], ["month", "Month"], ["season", "Season"]];
-const CAL_SCOPES = ["me", "both", "team"];
 
-// Layout, scope and zoom are remembered on this device; the day is not, so
-// the calendar always opens on today.
-const calState = { layout: "list", scope: "both", zoom: "month", day: null };
+// Only the layout is remembered on this device: the calendar always opens on
+// this month with nothing filtered out. teamId: the team chip that's on.
+const calState = { layout: "list", zoom: "month", day: null, teamId: null };
 try {
-  const saved = JSON.parse(localStorage.getItem(CAL_PREFS_KEY) || "{}") || {};
-  if (saved.layout === "calendar") calState.layout = "calendar";
-  if (CAL_SCOPES.includes(saved.scope)) calState.scope = saved.scope;
-  if (CAL_ZOOMS.some(z => z[0] === saved.zoom)) calState.zoom = saved.zoom;
+  if (JSON.parse(localStorage.getItem(CAL_PREFS_KEY) || "{}")?.layout === "calendar") calState.layout = "calendar";
 } catch (_) { /* unreadable or no storage: the defaults are fine */ }
 
 function calSavePrefs() {
   try {
-    localStorage.setItem(CAL_PREFS_KEY, JSON.stringify({ layout: calState.layout, scope: calState.scope, zoom: calState.zoom }));
+    localStorage.setItem(CAL_PREFS_KEY, JSON.stringify({ layout: calState.layout }));
   } catch (_) { /* still applies for this visit */ }
 }
 
@@ -39,8 +34,9 @@ let calLoadToken = 0;
 function calTeams() {
   return modeAllowed("teams") ? (userTeams || []).filter(t => t && t.id) : [];
 }
-function calScope() {
-  return calTeams().length ? calState.scope : "me";
+// The team whose chip is on, or null (you and your teams together).
+function calTeam() {
+  return calTeams().find(t => t.id === calState.teamId) || null;
 }
 
 // --- Data ---------------------------------------------------------------------
@@ -120,19 +116,17 @@ function calFixtureFor(m, fixtures) {
 }
 
 function calEvents() {
-  const scope = calScope();
   const fixtures = calFixtures || [];
+  const team = calTeam();
+  if (team) return fixtures.filter(f => f.team_id === team.id).map(calFixtureEvent);
+
   const events = [];
-  if (scope !== "team") {
-    matches.forEach(m => {
-      // One bad row must not take the whole calendar down.
-      try { if (m.date) events.push(calMatchEvent(m)); } catch (err) { console.error("Skipped an activity:", m, err); }
-    });
-  }
-  if (scope !== "me") {
-    const joined = new Set(scope === "both" ? matches.map(m => calFixtureFor(m, fixtures)?.id).filter(Boolean) : []);
-    fixtures.forEach(f => { if (!joined.has(f.id)) events.push(calFixtureEvent(f)); });
-  }
+  matches.forEach(m => {
+    // One bad row must not take the whole calendar down.
+    try { if (m.date) events.push(calMatchEvent(m)); } catch (err) { console.error("Skipped an activity:", m, err); }
+  });
+  const joined = new Set(matches.map(m => calFixtureFor(m, fixtures)?.id).filter(Boolean));
+  fixtures.forEach(f => { if (!joined.has(f.id)) events.push(calFixtureEvent(f)); });
   return events.filter(e => currentView === "all" || e.sport === currentView);
 }
 
@@ -146,14 +140,12 @@ function calAddMonths(iso, n) {
 // [first, last] day showing at the current zoom.
 function calRange() {
   const day = calState.day;
-  if (calState.zoom === "week") { const a = weekStartIso(day); return [a, addDaysIso(a, 6)]; }
   const first = calState.zoom === "month" ? day.slice(0, 7) + "-01" : calSeasonStart(day);
   return [first, addDaysIso(calAddMonths(first, calState.zoom === "month" ? 1 : 12), -1)];
 }
-function calHeading([from, to]) {
-  if (calState.zoom === "month") return parseIso(from).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-  if (calState.zoom === "season") return `${seasonLabel(seasonStartYear(from))} season`;
-  return `${shortDate(from)} – ${shortDate(to)}`;
+function calHeading([from]) {
+  return calState.zoom === "season" ? `${seasonLabel(seasonStartYear(from))} season`
+    : parseIso(from).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 }
 
 // Landing on a month: today if it's this month, else its latest day with
@@ -166,9 +158,11 @@ function calDayInMonth(first, events) {
 }
 
 function calMove(step) {
-  if (calState.zoom === "week") calState.day = addDaysIso(calState.day, 7 * step);
-  else if (calState.zoom === "month") calState.day = calDayInMonth(calAddMonths(calState.day, step), calEvents());
-  else calState.day = calAddMonths(calSeasonStart(calState.day), 12 * step);
+  if (calState.zoom === "month") { calState.day = calDayInMonth(calAddMonths(calState.day, step), calEvents()); return; }
+  // Passing back through this season lands on today, so zooming in does too.
+  const start = calAddMonths(calSeasonStart(calState.day), 12 * step);
+  const today = todayISODate();
+  calState.day = start === calSeasonStart(today) ? today : start;
 }
 
 // --- Drawing --------------------------------------------------------------------
@@ -182,9 +176,9 @@ function calEventLabel(e) {
   return `${sportNames[e.sport] || e.sport} ${e.text === "✓" ? "" : e.text}`.trim();
 }
 
-// In the team scope a chip's colour is the result, not the sport.
+// With a team's chip on, a mark's colour is the result, not the sport.
 function calMarkAttrs(e) {
-  const team = calScope() === "team";
+  const team = !!calTeam();
   return `data-sport="${escapeHtml(e.sport)}" data-kind="${team && e.kind === "team" ? "mine" : e.kind}"${team && e.outcome ? ` data-outcome="${e.outcome}"` : ""}`;
 }
 
@@ -192,11 +186,13 @@ function calSummary(events) {
   const next = events.filter(e => e.kind === "next" && e.date >= todayISODate()).length;
   const done = events.filter(e => e.kind !== "next");
   const toPlay = next ? ` · ${next} to play` : "";
-  if (calScope() === "team") {
+  if (calTeam()) {
     const rec = teamRecord(done.map(e => e.fixture));
     return `W${rec.w} D${rec.d} L${rec.l}${toPlay}`;
   }
-  return `${done.length} ${done.length === 1 ? "activity" : "activities"}${toPlay}`;
+  // Team games you weren't in are on the calendar but aren't your activities.
+  const mine = done.filter(e => e.kind === "mine").length;
+  return `${mine} ${mine === 1 ? "activity" : "activities"}${toPlay}`;
 }
 
 function calMonthHtml([from, to], byDay) {
@@ -224,15 +220,6 @@ function calMonthHtml([from, to], byDay) {
     <div class="cal-cards" data-cal-cards="${calState.day}"></div>`;
 }
 
-function calWeekHtml([from], byDay) {
-  const today = todayISODate();
-  return `<div class="cal-week">${Array.from({ length: 7 }, (_, i) => addDaysIso(from, i)).map(d => `
-    <div class="cal-week__row${d === today ? " cal-week__row--today" : ""}">
-      <p class="cal-week__date"><span>${parseIso(d).toLocaleDateString("en-GB", { weekday: "short" })}</span><b class="num">${Number(d.slice(8))}</b></p>
-      ${byDay.has(d) ? `<div class="cal-cards" data-cal-cards="${d}"></div>` : `<span class="cal-week__none"><span class="sr-only">Nothing on</span></span>`}
-    </div>`).join("")}</div>`;
-}
-
 function calSeasonHtml([from], byDay) {
   return `<div class="cal-season">${Array.from({ length: 12 }, (_, i) => calAddMonths(from, i)).map(first => {
     const last = addDaysIso(calAddMonths(first, 1), -1);
@@ -255,13 +242,13 @@ function calSeasonHtml([from], byDay) {
   }).join("")}</div>`;
 }
 
-function calLegendHtml() {
-  const scope = calScope();
-  if (scope === "me") return "";
-  const items = scope === "team"
-    ? [["Win", `data-kind="mine" data-outcome="W"`], ["Draw", `data-kind="mine" data-outcome="D"`], ["Loss", `data-kind="mine" data-outcome="L"`], ["No result yet", `data-kind="next"`]]
-    : [["You played", `data-kind="mine"`], ["Team only", `data-kind="team"`], ["No result yet", `data-kind="next"`]];
-  return `<p class="cal-legend">${items.map(([label, attrs]) => `<span><i class="cal-key" data-sport="football" ${attrs}></i>${label}</span>`).join("")}</p>`;
+// Only what needs explaining: your own sports on their own need no key.
+function calLegendHtml(events) {
+  const items = calTeam()
+    ? [["Win", `data-kind="mine" data-outcome="W"`], ["Draw", `data-kind="mine" data-outcome="D"`], ["Loss", `data-kind="mine" data-outcome="L"`]]
+    : events.some(e => e.kind === "team") ? [["You played", `data-kind="mine"`], ["You didn't", `data-kind="team"`]] : [];
+  if (events.some(e => e.kind === "next")) items.push(["No result yet", `data-kind="next"`]);
+  return items.length ? `<p class="cal-legend">${items.map(([label, attrs]) => `<span><i class="cal-key" data-sport="football" ${attrs}></i>${label}</span>`).join("")}</p>` : "";
 }
 
 // A team game's card: the same shape as a feed card, opening the team page.
@@ -302,42 +289,34 @@ async function calOpenFixture(f) {
 
 function calPaint() {
   if (!calState.day) calState.day = todayISODate();
-  const scope = calScope();
-  const teams = calTeams();
-  // Your one team by name when it fits the button; otherwise just "Team".
-  const teamLabel = teams.length === 1 && teams[0].name.length <= 10 ? teams[0].name : teams.length > 1 ? "Teams" : "Team";
   const range = calRange();
   const events = calEvents().filter(e => e.date >= range[0] && e.date <= range[1]);
   const byDay = new Map();
   events.forEach(e => { if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); });
-  const chip = (attr, id, label, on) => `<button type="button" class="chip" ${attr}="${id}" aria-pressed="${on}">${escapeHtml(label)}</button>`;
   const arrow = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const today = todayISODate();
-  const note = scope === "me" ? ""
+  const note = !calTeams().length ? ""
     : calFixturesFailed ? `<p class="cal-note">Couldn't load your team's games. Switch tabs to try again.</p>`
     : calFixtures === null ? `<p class="cal-note">Loading team games…</p>` : "";
+  const month = calState.zoom === "month";
 
   matchList.innerHTML = `
     ${renderInProgressCards()}
     <section class="cal" aria-label="Calendar">
-      ${teams.length ? `<div class="segmented cal-seg" role="group" aria-label="Whose activities">
-        ${chip("data-cal-scope", "me", "Me", scope === "me")}${chip("data-cal-scope", "both", "Both", scope === "both")}${chip("data-cal-scope", "team", teamLabel, scope === "team")}
-      </div>` : ""}
-      <div class="segmented cal-seg" role="group" aria-label="Period">
-        ${CAL_ZOOMS.map(([id, label]) => chip("data-cal-zoom", id, label, calState.zoom === id)).join("")}
-      </div>
       <div class="cal-nav">
         <button type="button" class="cal-arrow" data-cal-move="-1" aria-label="Previous ${calState.zoom}">${arrow("M15 5l-7 7 7 7")}</button>
         <div class="cal-nav__mid" aria-live="polite">
-          <h2>${calHeading(range)}</h2>
+          <h2><button type="button" class="cal-zoom" data-cal-zoom="${month ? "season" : "month"}">
+            ${calHeading(range)}<span class="sr-only">. ${month ? "Show the whole season" : "Back to the month"}</span>${arrow(month ? "M5 9l7 7 7-7" : "M5 15l7-7 7 7")}
+          </button></h2>
           <p class="num">${calSummary(events)}</p>
         </div>
         <button type="button" class="cal-arrow" data-cal-move="1" aria-label="Next ${calState.zoom}">${arrow("M9 5l7 7-7 7")}</button>
       </div>
       ${today < range[0] || today > range[1] ? `<button type="button" class="btn btn--ghost btn--sm cal-today" data-cal-today>Back to today</button>` : ""}
       ${note}
-      ${{ week: calWeekHtml, month: calMonthHtml, season: calSeasonHtml }[calState.zoom](range, byDay)}
-      ${calLegendHtml()}
+      ${(month ? calMonthHtml : calSeasonHtml)(range, byDay)}
+      ${calLegendHtml(events)}
     </section>`;
 
   matchList.querySelectorAll("[data-cal-cards]").forEach(box => {
@@ -383,25 +362,48 @@ function calRepaint(focus = null) {
   if (selector) matchList.querySelector(selector)?.focus({ preventScroll: true });
 }
 
-// --- The List | Calendar switch, and taps --------------------------------------------
+// --- The button by the title, and taps --------------------------------------------------
 
 function calIsOn() {
   return calState.layout === "calendar" && feedScope === "mine";
 }
 
-// Following is a list only: the calendar is about you and your teams.
-function calSyncSwitch() {
-  const el = document.getElementById("feed-layout");
-  el.hidden = feedScope !== "mine";
-  el.querySelectorAll("[data-feed-layout]").forEach(c =>
-    c.setAttribute("aria-pressed", c.dataset.feedLayout === calState.layout ? "true" : "false"));
+const CAL_VIEW_ICONS = {
+  list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  calendar: "M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 11h16M8 3v4M16 3v4"
+};
+
+// Puts the feed's controls in step with the layout. The button names the view
+// it leads to. On the calendar, You | Following steps aside (Following is a
+// list only) and the teams join the sports in the one row of filters.
+function calSyncControls() {
+  const onFeed = currentMode === "feed";
+  const on = onFeed && calIsOn();
+  const other = on ? "list" : "calendar";
+  const btn = document.getElementById("feed-layout");
+  btn.hidden = !onFeed || feedScope !== "mine";
+  btn.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${CAL_VIEW_ICONS[other]}"/></svg>${on ? "List" : "Calendar"}`;
+  feedScopeEl.hidden = on;
+
+  const team = on ? calTeam() : null;
+  document.getElementById("rail-teams").innerHTML = on ? calTeams().map(t =>
+    `<button type="button" class="chip" data-team-filter="${escapeHtml(t.id)}" aria-pressed="${t.id === team?.id}">${escapeHtml(t.name)}</button>`).join("") : "";
+  sportRail.querySelectorAll("[data-sport-filter]").forEach(c =>
+    c.setAttribute("aria-pressed", !team && c.dataset.sportFilter === currentView ? "true" : "false"));
 }
 
-document.getElementById("feed-layout").addEventListener("click", (event) => {
-  const chip = event.target.closest("[data-feed-layout]");
-  if (!chip || editingId !== null || chip.dataset.feedLayout === calState.layout) return;
-  calState.layout = chip.dataset.feedLayout;
-  calState.day = null;
+// A team and a sport are one choice, so picking either clears the other.
+function calPickTeam(id) {
+  calState.teamId = id;
+  currentView = "all";
+  currentDetailMatchId = null;
+  renderView();
+}
+
+document.getElementById("feed-layout").addEventListener("click", () => {
+  if (editingId !== null) return;
+  calState.layout = calIsOn() ? "list" : "calendar";
+  Object.assign(calState, { day: null, zoom: "month", teamId: null });
   calSavePrefs();
   currentDetailMatchId = null;
   renderView();
@@ -413,16 +415,14 @@ document.getElementById("match-list").addEventListener("click", (event) => {
   if (!btn) return;
   const d = btn.dataset;
   let focus = null;
-  if (d.calScope) calState.scope = d.calScope;
-  else if (d.calZoom) calState.zoom = d.calZoom;
+  if (d.calZoom) { calState.zoom = d.calZoom; focus = ".cal-zoom"; }
   else if (d.calMove) calMove(Number(d.calMove));
   else if (d.calDay) calState.day = d.calDay;
-  else if ("calToday" in d) { calState.day = todayISODate(); focus = `[data-cal-zoom="${calState.zoom}"]`; }
+  else if ("calToday" in d) { calState.day = todayISODate(); focus = ".cal-zoom"; }
   else if (d.calMonth) {
     calState.zoom = "month";
     calState.day = calDayInMonth(d.calMonth, calEvents());
-    focus = `[data-cal-zoom="month"]`;
+    focus = ".cal-zoom";
   } else return; // a card: it has its own listener
-  calSavePrefs();
   calRepaint(focus);
 });

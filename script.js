@@ -1285,6 +1285,7 @@ function renderView() {
 function renderViewInner() {
   form.style.display = "none";
   setAppHeaderHidden(false); // the team view hides it while open
+  calSyncControls();
 
   if (currentMode === "insights") {
     renderInsights();
@@ -1305,7 +1306,6 @@ function renderViewInner() {
     return;
 }
 
-  calSyncSwitch();
   if (feedScope === "following") {
     viewLabel.textContent = currentView === "all" ? "All sports" : sportNames[currentView];
     viewTitle.textContent = "Following";
@@ -1314,7 +1314,7 @@ function renderViewInner() {
   }
 
   if (calIsOn()) {
-    viewLabel.textContent = currentView === "all" ? "All sports" : sportNames[currentView];
+    viewLabel.textContent = calTeam()?.name || (currentView === "all" ? "All sports" : sportNames[currentView]);
     viewTitle.textContent = "Your calendar";
     renderCalendar();
     return;
@@ -1403,6 +1403,7 @@ function setModeChrome(mode) {
 
 function setView(view) {
   currentView = view;
+  calState.teamId = null; // a sport replaces the calendar's team filter
   document.querySelectorAll("#sport-rail .chip").forEach(chip => {
     chip.setAttribute("aria-pressed", chip.dataset.sportFilter === view ? "true" : "false");
   });
@@ -1550,8 +1551,7 @@ async function deleteMatch(id) {
 }
 
 const sportRail = document.getElementById("sport-rail");
-// The whole row: You | Following and List | Calendar, shown and hidden together.
-const feedScopeEl = document.getElementById("feed-controls");
+const feedScopeEl = document.getElementById("feed-scope");
 feedScopeEl.addEventListener("click", (event) => {
   const chip = event.target.closest("[data-feed-scope]");
   if (chip) setFeedScope(chip.dataset.feedScope);
@@ -1589,7 +1589,8 @@ sportRail.addEventListener("click", (event) => {
   const chip = event.target.closest(".chip");
   if (!chip) return;
   if (editingId !== null) return;
-  setView(chip.dataset.sportFilter);
+  if (chip.dataset.teamFilter) calPickTeam(chip.dataset.teamFilter);
+  else setView(chip.dataset.sportFilter);
 });
 
 addMatchBtn.addEventListener("click", () => {

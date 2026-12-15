@@ -174,21 +174,18 @@
     <header class="app-header">
         <p class="eyebrow" id="view-label">All sports</p>
         <h1 class="title" id="view-title">Your feed</h1>
+        <!-- List or calendar: named for the view it leads to (calendar.js). -->
+        <button type="button" class="chip view-switch" id="feed-layout" hidden></button>
     </header>
 
-<div class="feed-controls" id="feed-controls">
-  <div class="segmented" id="feed-scope" role="group" aria-label="Whose activities">
-    <button class="chip" data-feed-scope="mine" aria-pressed="true">You</button>
-    <button class="chip" data-feed-scope="following" aria-pressed="false">Following</button>
-  </div>
-  <div class="segmented" id="feed-layout" role="group" aria-label="Show as">
-    <button class="chip" data-feed-layout="list" aria-pressed="true">List</button>
-    <button class="chip" data-feed-layout="calendar" aria-pressed="false">Calendar</button>
-  </div>
+<div class="segmented" id="feed-scope" role="group" aria-label="Whose activities">
+  <button class="chip" data-feed-scope="mine" aria-pressed="true">You</button>
+  <button class="chip" data-feed-scope="following" aria-pressed="false">Following</button>
 </div>
 
 <div class="rail" id="sport-rail">
   <button class="chip" data-sport-filter="all" aria-pressed="true">All</button>
+  <span id="rail-teams"></span>
   <button class="chip" data-sport-filter="football" data-sport="football" aria-pressed="false">Football</button>
   <button class="chip" data-sport-filter="cricket" data-sport="cricket" aria-pressed="false">Cricket</button>
   <button class="chip" data-sport-filter="golf" data-sport="golf" aria-pressed="false">Golf</button>

@@ -1478,17 +1478,19 @@ html.yis-open { overflow: hidden; }
 [data-size="clear"] .gym-block-edit__x { width: 2.75rem; height: 2.75rem; }
 
 /* --- Calendar (calendar.js) --- */
-.feed-controls { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--s-2); }
-.feed-controls .segmented[hidden] { display: none; }
-.feed-controls .segmented .chip { padding-inline: 13px; }
+/* List or calendar, level with the screen's title. */
+.app-header { position: relative; }
+.view-switch { position: absolute; right: 0; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--text); cursor: pointer; }
+.view-switch[hidden], .segmented[hidden] { display: none; }
+#rail-teams { display: contents; }
 
 .cal { display: flex; flex-direction: column; gap: var(--s-3); }
-.cal-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; }
-.cal-seg .chip { min-height: 38px; padding-inline: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
 .cal-nav__mid { text-align: center; }
 .cal-nav__mid h2 { margin: 0; font: var(--t-card); }
-.cal-nav__mid p { margin: 2px 0 0; font: 400 .75rem var(--font-ui); color: var(--muted); }
+.cal-zoom { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap-min); padding: 0 8px; white-space: nowrap; border: 0; border-radius: var(--r-badge); background: none; color: inherit; font: inherit; cursor: pointer; }
+.cal-zoom svg { width: 14px; height: 14px; color: var(--muted); }
+.cal-nav__mid p { margin: 0; font: 400 .75rem var(--font-ui); color: var(--muted); }
 .cal-arrow {
   flex: none; width: var(--tap-min); height: var(--tap-min);
   display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%;
@@ -1532,16 +1534,6 @@ html.yis-open { overflow: hidden; }
 .cal-cards .card + .card { margin-top: 0; }
 .cal-note { margin: 0; font: var(--t-body); color: var(--muted); }
 
-.cal-week { display: flex; flex-direction: column; gap: var(--s-2); }
-.cal-week__row { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--s-2); align-items: center; min-height: 48px; }
-.cal-week__date { margin: 0; padding: 6px 0; border-radius: var(--r-field); display: flex; flex-direction: column; align-items: center; font: 600 .6875rem var(--font-data); color: var(--muted); }
-.cal-week__date b { font: 700 1.125rem var(--font-ui); color: var(--text); }
-.cal-week__row--today .cal-week__date { background: var(--text); color: var(--bg); }
-.cal-week__row--today .cal-week__date b { color: var(--bg); }
-.cal-week__none { height: 1px; background: var(--line-strong); }
-/* Narrower than the feed: the icon gives way so the name keeps its room. */
-.cal-week .feed-icon { width: 36px; height: 36px; }
-
 .cal-season { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
 .cal-mini {
   display: flex; flex-direction: column; gap: var(--s-2); padding: 10px 8px;
@@ -1564,9 +1556,6 @@ html.yis-open { overflow: hidden; }
 [data-size="clear"] .cal-chip { font-size: .875rem; line-height: 1.125rem; }
 [data-size="clear"] .cal-dow, [data-size="clear"] .cal-more { font-size: .875rem; }
 [data-size="clear"] .cal-nav__mid p { font: var(--t-body); }
-[data-size="clear"] .cal-seg .chip { padding-inline: 4px; }
+[data-size="clear"] .cal-zoom { padding: 0; font-size: 1.1875rem; }
 [data-size="clear"] .cal-season { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-size="clear"] .cal-mini__head, [data-size="clear"] .cal-mini__head b { font-size: 1rem; }
-[data-size="clear"] .cal-week__row { grid-template-columns: 52px minmax(0, 1fr); }
-[data-size="clear"] .cal-week__date { font-size: .875rem; }
-[data-size="clear"] .cal-week .feed-icon { display: none; }
