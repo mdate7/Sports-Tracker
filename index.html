@@ -176,9 +176,15 @@
         <h1 class="title" id="view-title">Your feed</h1>
     </header>
 
-<div class="segmented" id="feed-scope" role="group" aria-label="Whose activities">
-  <button class="chip" data-feed-scope="mine" aria-pressed="true">You</button>
-  <button class="chip" data-feed-scope="following" aria-pressed="false">Following</button>
+<div class="feed-controls" id="feed-controls">
+  <div class="segmented" id="feed-scope" role="group" aria-label="Whose activities">
+    <button class="chip" data-feed-scope="mine" aria-pressed="true">You</button>
+    <button class="chip" data-feed-scope="following" aria-pressed="false">Following</button>
+  </div>
+  <div class="segmented" id="feed-layout" role="group" aria-label="Show as">
+    <button class="chip" data-feed-layout="list" aria-pressed="true">List</button>
+    <button class="chip" data-feed-layout="calendar" aria-pressed="false">Calendar</button>
+  </div>
 </div>
 
 <div class="rail" id="sport-rail">
@@ -241,6 +247,7 @@
 <script src="social.js"></script>
 <script src="insights.js"></script>
 <script src="year-in-sport.js"></script>
+<script src="calendar.js"></script>
 <script src="nav.js"></script>
 <script src="script.js"></script>
 </body>
