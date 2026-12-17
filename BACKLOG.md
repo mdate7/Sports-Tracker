@@ -4,7 +4,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Next up
 
-- [x] **Garmin import:** Mihir's runs, rides and swims from Garmin Connect into Run / Ride / Swim. A Garmin card on Me previews what's there and imports from a chosen start; after that anything new comes in when the app opens (at most every 3 hours). Nothing comes in twice, hand-logged ones are matched rather than repeated, deleted ones stay deleted, and imports are hidden from followers unless shared one by one. *DB step, a secret, and a function deploy.*
+- [x] **Garmin import:** Mihir's runs, rides and swims from Garmin Connect into Run / Ride / Swim. A script on his Mac (`tools/garmin_sync.py`) checks every 3 hours and sends new ones to the `garmin-sync` function; it started as a cloud import, but Garmin stopped giving tokens to cloud servers on 4 Dec 2026. Nothing comes in twice, hand-logged ones are matched rather than repeated, deleted ones stay deleted, and imports are hidden from followers unless shared one by one. If Garmin lets cloud servers back in, it could move there and stop needing the Mac.
 
 ## Fixes and tidy-ups
 

@@ -670,7 +670,7 @@ function renderProfileScreen() {
         ${userTeams.length && appMode !== "individual" ? `<button type="button" class="chip" data-start-option="team" aria-pressed="${getStartPlace() === "team"}">${userTeams.length === 1 ? escapeHtml(userTeams[0].name) : "My team"}</button>` : ""}
       </div>
     </div>
-    ${appMode !== "team" ? garminCardHtml() : ""}
+    ${appMode !== "team" ? `<div id="garmin-slot" class="card-slot">${garminCardHtml()}</div>` : ""}
     ${installCardHtml()}
     ${appMode !== "team" ? peopleSummaryCardHtml() : ""}
   `;
@@ -1712,7 +1712,7 @@ async function showApp({ teamId = null } = {}) {
   await loadFollows();
   // Otherwise opens on the place chosen under Me → "Open the app on".
   await navStart(teamId ? { mode: "teams", teamId, tab: "overview" } : null);
-  garminAutoSync(); // in the background: the app is already usable
+  garminLoadLink(); // in the background: only the card on Me needs it
 }
 
 async function handleSignedIn(userId) {
