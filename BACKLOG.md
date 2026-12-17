@@ -4,7 +4,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Next up
 
-- [ ] **Garmin import** (see Integrations): Mihir's runs, rides and swims from Garmin Connect, into the Run / Ride / Swim sports.
+- [x] **Garmin import:** Mihir's runs, rides and swims from Garmin Connect into Run / Ride / Swim. A Garmin card on Me previews what's there and imports from a chosen start; after that anything new comes in when the app opens (at most every 3 hours). Nothing comes in twice, hand-logged ones are matched rather than repeated, deleted ones stay deleted, and imports are hidden from followers unless shared one by one. *DB step, a secret, and a function deploy.*
 
 ## Fixes and tidy-ups
 
@@ -80,7 +80,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Integrations
 
-- [ ] **Garmin:** pull in data from Garmin Connect. First step decided (Dec 2026): runs, rides and swims into their own sports. Garmin opened a **Personal API** in Oct 2026: a key from Garmin Connect settings, own data only, pull only, key lasts up to a year. Other people's data needs the business tier. Check the terms on showing it to followers. Skip gym, golf and football at first so nothing appears twice; add an external id to `cardio_details` to avoid importing twice. Later ideas so far: auto-import gym and cardio activities; heart rate and calories on sessions; steps and distance walked on golf rounds; the Garmin scorecard and shot tracking for golf; training load or body battery in Insights. *Two routes: the official Garmin Connect Developer Program (needs an approved developer account and an Edge Function for OAuth and webhooks), or a Garmin MCP connector so Claude can read your data on request. To decide first: which of these you actually want.*
+- [ ] **More from Garmin:** steps and distance walked on golf rounds, heart rate and calories on gym sessions, training load or body battery in Insights. The Personal API has activities and daily health data, but not golf scorecards (business tier only). Teammates linking their own Garmin also needs the business tier.
 
 ## General
 
