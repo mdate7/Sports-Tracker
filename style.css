@@ -1588,3 +1588,6 @@ html.yis-open { overflow: hidden; }
 .garmin-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s-3); margin-top: var(--s-3); font: var(--t-body); color: var(--muted); }
 .garmin-note p { margin: 0; }
 .garmin-note .team-link { min-height: var(--tap-min); }
+/* Filled in later, so it mustn't add a gap when empty or lose the one between cards. */
+.card-slot { display: contents; }
+.card-slot > .card, .card-slot + .card { margin-top: var(--s-3); }
