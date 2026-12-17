@@ -36,7 +36,7 @@ entry → "access_token". It lasts about an hour.
 
 Names the script can't place (nicknames, phone-number senders) go in the
 report. Add them to supabase/scripts/out/name_map.json, e.g.
-  {"Shep": "Harry Shepherd", "+44 7547 867208": "Jake Luff"}
+  {"Shep": "Harry Shepherd", "+44 7700 900123": "Jake Luff"}
 and run again: cached sections aren't re-sent.
 
 Nothing here writes to the database. Only the SQL file does, when you run it.
