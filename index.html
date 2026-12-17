@@ -124,14 +124,9 @@
       <label class="label" for="onboard-name">Your name</label>
       <input type="text" id="onboard-name" maxlength="40" autocomplete="name" placeholder="How teammates know you">
     </div>
-    <p class="label" style="margin-top:8px;">Which sports do you track?</p>
-    <div class="rail" id="onboard-sports" style="flex-wrap:wrap;">
-      <button class="chip" data-sport-option="football" data-sport="football" aria-pressed="false">⚽ Football</button>
-      <button class="chip" data-sport-option="cricket" data-sport="cricket" aria-pressed="false">🏏 Cricket</button>
-      <button class="chip" data-sport-option="golf" data-sport="golf" aria-pressed="false">⛳ Golf</button>
-      <button class="chip" data-sport-option="gym" data-sport="gym" aria-pressed="false">🏋️ Gym</button>
-      <button class="chip" data-sport-option="squash" data-sport="squash" aria-pressed="false">🎾 Squash</button>
-    </div>
+    <p class="label" style="margin-top:8px;">Your favourite sports</p>
+    <p class="tiny" style="font:var(--t-body);color:var(--muted);margin:4px 0 10px;">Pick up to four. You can log any sport, and change these later.</p>
+    <div class="rail" id="onboard-sports" style="flex-wrap:wrap;"></div>
     <button type="button" id="onboard-continue-btn" class="btn" style="margin-top:20px;">Continue</button>
     <p id="onboard-status" class="tiny" style="color:var(--muted);margin-top:12px;"></p>
   </div>
@@ -186,11 +181,7 @@
 <div class="rail" id="sport-rail">
   <button class="chip" data-sport-filter="all" aria-pressed="true">All</button>
   <span id="rail-teams"></span>
-  <button class="chip" data-sport-filter="football" data-sport="football" aria-pressed="false">Football</button>
-  <button class="chip" data-sport-filter="cricket" data-sport="cricket" aria-pressed="false">Cricket</button>
-  <button class="chip" data-sport-filter="golf" data-sport="golf" aria-pressed="false">Golf</button>
-  <button class="chip" data-sport-filter="gym" data-sport="gym" aria-pressed="false">Gym</button>
-  <button class="chip" data-sport-filter="squash" data-sport="squash" aria-pressed="false">Squash</button>
+  <span id="rail-sports"></span>
 </div>
 
 <div id="match-list"></div>
@@ -230,6 +221,7 @@
   </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="sports.js"></script>
 <script src="auth.js"></script>
 <script src="validate.js"></script>
 <script src="football.js"></script>

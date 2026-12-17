@@ -1567,3 +1567,7 @@ html.yis-open { overflow: hidden; }
 .history-entry__game { display: block; min-height: var(--tap-min); text-align: left; }
 .history-entry__lines { margin: var(--s-2) 0 0; padding-left: 1.1rem; font: var(--t-body); overflow-wrap: anywhere; }
 .history-entry__more summary { min-height: var(--tap-min); display: flex; align-items: center; font: var(--t-body); color: var(--muted); cursor: pointer; }
+
+/* --- Favourite sports (sports.js) --- */
+#rail-sports { display: contents; }
+.rail-more { border-style: dashed; color: var(--muted); }

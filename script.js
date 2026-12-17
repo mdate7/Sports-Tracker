@@ -229,7 +229,6 @@ const sportFields = {
   ]
 };
 
-const sportNames = { football: "Football", cricket: "Cricket", golf: "Golf", gym: "Gym", squash: "Squash" };
 const CURRENT_USER_ID = "me";
 
 const tabBar = document.getElementById("tab-bar");
@@ -603,7 +602,6 @@ function buildForm(sport, existingMatch = null) {
 }
 
 function renderProfileScreen() {
-  const tracked = userProfile ? userProfile.sports_tracked : [];
   const themePref = getThemePref();
   const sizePref = getTextSizePref();
   const appMode = getAppMode();
@@ -625,13 +623,11 @@ function renderProfileScreen() {
       <p class="tiny" style="font:var(--t-body);color:var(--muted);margin:8px 0 0;">${APP_MODE_OPTIONS.find(o => o[0] === appMode)[2]}</p>
     </div>
     <div class="card">
-      <p class="label" ${appMode === "team" ? "hidden" : ""}>Sports you track</p>
-      <div class="rail" id="me-sports" style="flex-wrap:wrap;margin-top:10px;" ${appMode === "team" ? "hidden" : ""}>
-        <button class="chip" data-sport-option="football" data-sport="football" aria-pressed="${tracked.includes("football")}">⚽ Football</button>
-        <button class="chip" data-sport-option="cricket" data-sport="cricket" aria-pressed="${tracked.includes("cricket")}">🏏 Cricket</button>
-        <button class="chip" data-sport-option="golf" data-sport="golf" aria-pressed="${tracked.includes("golf")}">⛳ Golf</button>
-        <button class="chip" data-sport-option="gym" data-sport="gym" aria-pressed="${tracked.includes("gym")}">🏋️ Gym</button>
-        <button class="chip" data-sport-option="squash" data-sport="squash" aria-pressed="${tracked.includes("squash")}">🎾 Squash</button>
+      <div ${appMode === "team" ? "hidden" : ""}>
+        <p class="label">Favourite sports</p>
+        <p class="tiny" style="font:var(--t-body);color:var(--muted);margin:4px 0 0;">Up to four. These are your filters; the rest are under More.</p>
+        <div class="rail" id="me-sports" style="flex-wrap:wrap;margin-top:10px;"></div>
+        <p class="tiny" id="me-sports-note" role="status" style="font:var(--t-body);color:var(--text);margin:0;"></p>
       </div>
       <button type="button" id="me-save-btn" class="btn" style="margin-top:16px;">Save</button>
       <button type="button" id="me-signout-btn" class="btn btn--ghost" style="margin-top:12px;">Sign out</button>
@@ -699,16 +695,10 @@ function renderProfileScreen() {
     });
   });
 
-  document.getElementById("me-sports").addEventListener("click", (event) => {
-    const chip = event.target.closest(".chip");
-    if (!chip) return;
-    const isPressed = chip.getAttribute("aria-pressed") === "true";
-    chip.setAttribute("aria-pressed", isPressed ? "false" : "true");
-  });
+  const pickedSports = mountSportPicker(document.getElementById("me-sports"), document.getElementById("me-sports-note"), favouriteSports());
 
   document.getElementById("me-save-btn").addEventListener("click", async () => {
-    const selected = Array.from(document.querySelectorAll('#me-sports .chip[aria-pressed="true"]'))
-      .map(chip => chip.dataset.sportOption);
+    const selected = pickedSports();
     const statusEl = document.getElementById("me-status");
     const name = document.getElementById("me-display-name").value.trim();
     // Search and the Following feed rely on a name, so it can be changed but not removed.
@@ -1404,10 +1394,8 @@ function setModeChrome(mode) {
 function setView(view) {
   currentView = view;
   calState.teamId = null; // a sport replaces the calendar's team filter
-  document.querySelectorAll("#sport-rail .chip").forEach(chip => {
-    chip.setAttribute("aria-pressed", chip.dataset.sportFilter === view ? "true" : "false");
-  });
-  renderView();
+  railMoreOpen = false;
+  renderView(); // redraws the rail too (calSyncControls)
 }
 
 function resumeInProgress(sport) {
@@ -1453,14 +1441,10 @@ const logSheet = document.getElementById("log-sheet");
 let logSheetReturnFocus = null;
 
 function openLogSheet() {
-  const tracked = userProfile?.sports_tracked || [];
-  const sports = [
-    { id: "football", icon: "⚽", name: "Football" },
-    { id: "golf", icon: "⛳", name: "Golf" },
-    { id: "gym", icon: "🏋️", name: "Gym" },
-    { id: "cricket", icon: "🏏", name: "Cricket" },
-    { id: "squash", icon: "🎾", name: "Squash" }
-  ].sort((a, b) => (tracked.includes(b.id) ? 1 : 0) - (tracked.includes(a.id) ? 1 : 0));
+  const favourites = favouriteSports();
+  // Favourites first, in your order.
+  const rank = (id) => (favourites.includes(id) ? favourites.indexOf(id) : favourites.length);
+  const sports = [...SPORTS].sort((a, b) => rank(a.id) - rank(b.id));
 
   logSheet.querySelector(".sheet__body").innerHTML = `
     <p class="label">What did you play?</p>
@@ -1589,6 +1573,15 @@ sportRail.addEventListener("click", (event) => {
   const chip = event.target.closest(".chip");
   if (!chip) return;
   if (editingId !== null) return;
+  if ("railMore" in chip.dataset) {
+    railMoreOpen = !railMoreOpen;
+    calSyncControls();
+    const more = sportRail.querySelector("[data-rail-more]");
+    more.focus({ preventScroll: true });
+    // Bring the sports that just appeared into view.
+    sportRail.scrollTo({ left: railMoreOpen ? sportRail.scrollWidth : 0, behavior: "smooth" });
+    return;
+  }
   if (chip.dataset.teamFilter) calPickTeam(chip.dataset.teamFilter);
   else setView(chip.dataset.sportFilter);
 });
