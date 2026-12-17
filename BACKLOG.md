@@ -70,6 +70,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Profile
 
+- [x] **Favourite sports (up to four):** the feed and calendar show only your favourites as filters, in the order you picked them, with the rest behind "More". They lead the Log panel too. Anyone with more than four from before gets their four most-logged until they choose. Uses the existing `profiles.sports_tracked`, so no DB step.
 - [x] Stats tab: tap a column heading in the Players or Opponents table to sort by it (tap again to flip).
 - [x] "Use The Clubhouse for" on Me: Me and my teams / Just me (no Teams tab) / Just my teams (no Feed, Insights or Log), saved on the profile (`profiles.app_mode`).
 - [x] "Just my teams" gets its own layout: the bottom bar becomes the team's sections (Home, Results, Squad, Stats, Me) in the club colour, the header loses its tab row and "← Teams" link, Awards sits under Stats, and tapping the club name switches team (or joins/creates one).

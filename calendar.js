@@ -388,8 +388,7 @@ function calSyncControls() {
   const team = on ? calTeam() : null;
   document.getElementById("rail-teams").innerHTML = on ? calTeams().map(t =>
     `<button type="button" class="chip" data-team-filter="${escapeHtml(t.id)}" aria-pressed="${t.id === team?.id}">${escapeHtml(t.name)}</button>`).join("") : "";
-  sportRail.querySelectorAll("[data-sport-filter]").forEach(c =>
-    c.setAttribute("aria-pressed", !team && c.dataset.sportFilter === currentView ? "true" : "false"));
+  paintSportRail(team ? null : currentView);
 }
 
 // A team and a sport are one choice, so picking either clears the other.

@@ -101,16 +101,10 @@ document.getElementById("name-screen-btn").addEventListener("click", async () =>
   await showApp();
 });
 
-document.getElementById("onboard-sports").addEventListener("click", (event) => {
-  const chip = event.target.closest(".chip");
-  if (!chip) return;
-  const isPressed = chip.getAttribute("aria-pressed") === "true";
-  chip.setAttribute("aria-pressed", isPressed ? "false" : "true");
-});
+const onboardPickedSports = mountSportPicker(document.getElementById("onboard-sports"), document.getElementById("onboard-status"));
 
 document.getElementById("onboard-continue-btn").addEventListener("click", async () => {
-  const selected = Array.from(document.querySelectorAll('#onboard-sports .chip[aria-pressed="true"]'))
-    .map(chip => chip.dataset.sportOption);
+  const selected = onboardPickedSports();
 
   const name = document.getElementById("onboard-name").value.trim();
   if (!name) {
