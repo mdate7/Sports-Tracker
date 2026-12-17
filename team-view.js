@@ -1740,9 +1740,11 @@ function wireTeamViewEvents() {
     } else if (action === "leave") {
       if (!confirm(`Leave ${team.name}?`)) return;
       const userId = await ensureSignedIn();
-      const { error } = await supabaseClient.from("team_members").delete().eq("team_id", team.id).eq("user_id", userId);
-      if (error) {
-        console.error("Failed to leave team:", error);
+      // .select() returns the deleted row. A delete that RLS blocks isn't an
+      // error, just zero rows, so without it a failed leave looks like success.
+      const { data: left, error } = await supabaseClient.from("team_members").delete().eq("team_id", team.id).eq("user_id", userId).select("id");
+      if (error || !left?.length) {
+        console.error("Failed to leave team:", error || "no membership row deleted");
         alert("Couldn't leave the team. Try again.");
         return;
       }
