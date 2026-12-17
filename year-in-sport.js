@@ -40,6 +40,7 @@ function yisTitleOf(m) {
   if (m.sport === "football") return m.opponent ? `v ${m.opponent}` : "Football";
   if (m.sport === "cricket" || m.sport === "squash") return m.opponent ? `v ${m.opponent}` : sportNames[m.sport];
   if (m.sport === "golf") return m.golfKind === "practice" ? "Golf practice" : (m.courseName || "Golf");
+  if (isCardio(m.sport)) return cardioTitle(m);
   if (m.sport === "gym") return m.sessionName || (typeof gymTypeLabel === "function" ? gymTypeLabel(m.type) : "") || "Gym";
   return sportNames[m.sport] || "Activity";
 }
@@ -95,7 +96,7 @@ function yisCards(all, year) {
       sport: "",
       html: `
         <p class="yis-kicker">Your mix</p>
-        <p class="yis-big">Mostly ${sportNames[counts[0].s].toLowerCase()}</p>
+        <p class="yis-big">Mostly ${isCardio(counts[0].s) ? CARDIO[counts[0].s].plural : sportNames[counts[0].s].toLowerCase()}</p>
         <div class="yis-split">
           ${counts.map(c => `
             <div class="yis-split__row">
@@ -220,6 +221,9 @@ function yisCards(all, year) {
     });
   }
 
+  const cardio = Object.keys(CARDIO).map(k => [k, list.filter(m => m.sport === k)]).filter(([, l]) => l.length);
+  cardio.forEach(([k, l]) => cards.push(cardioYearCard(k, l)));
+
   // 6. Top moment: the highest-rated activity (latest wins a tie)
   const rated = list.filter(m => Number.isFinite(m.matchRating) && m.matchRating > 0);
   if (rated.length) {
@@ -242,6 +246,7 @@ function yisCards(all, year) {
     .concat(gym.length ? [`🏋️ ${yisPlural(gym.length, "gym session")}`] : [])
     .concat(sq.length ? [`🎾 ${yisPlural(sq.length, "squash match", "squash matches")}`] : [])
     .concat(cr.length ? [`🏏 ${yisPlural(cr.length, "cricket match", "cricket matches")}`] : [])
+    .concat(cardio.map(([k, l]) => `${SPORTS.find(s => s.id === k).icon} ${yisPlural(l.length, CARDIO[k].noun, CARDIO[k].plural)}${cardioTotals(k, l).total ? `, ${cardioTotals(k, l).total}` : ""}`))
     .join("\n");
   cards.push({
     sport: "",

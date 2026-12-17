@@ -13,7 +13,10 @@ const SPORTS = [
   { id: "golf", name: "Golf", icon: "⛳" },
   { id: "gym", name: "Gym", icon: "🏋️" },
   { id: "cricket", name: "Cricket", icon: "🏏" },
-  { id: "squash", name: "Squash", icon: "🎾" }
+  { id: "squash", name: "Squash", icon: "🎾" },
+  { id: "run", name: "Run", icon: "🏃" },
+  { id: "ride", name: "Ride", icon: "🚴" },
+  { id: "swim", name: "Swim", icon: "🏊" }
 ];
 const sportNames = Object.fromEntries(SPORTS.map(s => [s.id, s.name]));
 

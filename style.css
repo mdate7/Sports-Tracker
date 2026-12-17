@@ -1571,3 +1571,15 @@ html.yis-open { overflow: hidden; }
 /* --- Favourite sports (sports.js) --- */
 #rail-sports { display: contents; }
 .rail-more { border-style: dashed; color: var(--muted); }
+
+/* --- Run, Ride, Swim (cardio.js) --- */
+.field input.cd-big { font: 700 1.75rem/1.2 var(--font-ui); font-variant-numeric: tabular-nums; text-align: center; min-height: 60px; }
+/* The browser's up/down arrows push the digits off centre. */
+.cd-big { appearance: textfield; -moz-appearance: textfield; }
+.cd-big::-webkit-inner-spin-button, .cd-big::-webkit-outer-spin-button { appearance: none; -webkit-appearance: none; margin: 0; }
+#match-form .card .field + .field { margin-top: var(--s-2); }
+.cd-time { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-2); }
+.cd-time label { display: flex; flex-direction: column; align-items: center; gap: 4px; font: var(--t-body); color: var(--muted); }
+.cd-time input { width: 100%; }
+.cd-pace { display: flex; justify-content: space-between; align-items: baseline; margin: var(--s-3) 0 0; }
+.cd-pace .num { font: var(--t-card); }

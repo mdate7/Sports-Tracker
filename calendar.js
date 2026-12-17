@@ -81,6 +81,7 @@ function calMatchText(m) {
   if (m.sport === "squash") return m.gamesWon || m.gamesLost ? `${m.gamesWon || 0}–${m.gamesLost || 0}` : "✓";
   if (m.golfKind === "practice") return num(m.totalBalls) ? String(m.totalBalls) : "✓";
   if (m.sport === "golf") return num(m.strokes) ? String(m.strokes) : "✓";
+  if (isCardio(m.sport)) return cardioCalText(m);
   if (m.sport === "cricket") return num(m.runsScored) ? String(m.runsScored) : "✓";
   if (m.sport === "gym") {
     const counts = gymCounts(m.sets);
