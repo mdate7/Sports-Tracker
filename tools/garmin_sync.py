@@ -12,7 +12,7 @@ GPS or location is sent, and the Garmin key never leaves this Mac.
     python3 tools/garmin_sync.py remove   turn it off and delete the key here
 
 Only Python's standard library, and nothing newer than 3.9: that's what comes
-with a Mac's developer tools.
+with a Mac's developer tools. Web requests go through curl (see request()).
 """
 import datetime
 import getpass
@@ -25,9 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 
 PROJECT = "saaiukdzwllatqtdqqhf"
 GARMIN = os.environ.get("CLUBHOUSE_GARMIN_URL", "https://personal.connectapi.garmin.com")
@@ -60,16 +58,38 @@ class Problem(Exception):
         self.code = code
 
 
+curl_path = shutil.which("curl") or "/usr/bin/curl"
+
+
 def request(url, headers, data=None, method="GET"):
-    """(status, body text). Only a failure to connect raises."""
-    req = urllib.request.Request(url, data=data, method=method, headers=dict({"User-Agent": "TheClubhouse-GarminSync/1.0"}, **headers))
+    """(status, body text). Only a failure to connect raises.
+
+    Uses curl, not Python's own urllib: the Python that comes with a Mac is
+    built on an old LibreSSL that Garmin's servers refuse to talk to.
+    """
+    # The headers hold the key or token, so they go to curl down a pipe. On
+    # its command line, any program on the Mac could read them.
+    def quoted(text):
+        return '"%s"' % text.replace("\\", "\\\\").replace('"', '\\"')
+    everything = dict({"User-Agent": "TheClubhouse-GarminSync/1.0"}, **headers)
+    config = "".join("header = %s\n" % quoted("%s: %s" % h) for h in everything.items())
+    read_end, write_end = os.pipe()
     try:
-        with urllib.request.urlopen(req, timeout=60) as res:
-            return res.status, res.read().decode("utf-8", "replace").strip()
-    except urllib.error.HTTPError as err:
-        return err.code, err.read().decode("utf-8", "replace").strip()
-    except (urllib.error.URLError, OSError) as err:
-        raise Problem("Couldn't connect (%s). Are you online?" % getattr(err, "reason", err))
+        with os.fdopen(write_end, "wb") as f:
+            f.write(config.encode())  # a few KB at most, so it fits in the pipe
+        # -q: ignore any ~/.curlrc.
+        command = [curl_path, "-q", "-sS", "--max-time", "60", "-X", method, "-K", "/dev/fd/%d" % read_end, "-w", "\n%{http_code}"]
+        if data is not None:
+            command += ["--data-binary", "@-"]
+        result = subprocess.run(command + [url], input=data or b"", stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=(read_end,))
+    except OSError as err:
+        raise Problem("Couldn't run curl (%s)." % err)
+    finally:
+        os.close(read_end)
+    if result.returncode:
+        raise Problem("Couldn't connect (%s). Are you online?" % result.stderr.decode("utf-8", "replace").strip())
+    body, _, status = result.stdout.decode("utf-8", "replace").rpartition("\n")
+    return int(status), body.strip()
 
 
 # --- Garmin -----------------------------------------------------------------
@@ -161,9 +181,13 @@ def in_words(added):
 # --- Settings and schedule -------------------------------------------------------
 
 def load_settings():
+    global curl_path
     try:
         with open(SETTINGS) as f:
-            return json.load(f)
+            settings = json.load(f)
+        if os.path.exists(settings.get("curl") or ""):
+            curl_path = settings["curl"]
+        return settings
     except (OSError, ValueError):
         raise Problem("This Mac isn't set up yet. Run: python3 tools/garmin_sync.py setup")
 
@@ -276,7 +300,8 @@ def setup():
         raise Problem("Stopped. Nothing was imported, and the key wasn't saved.")
 
     done = send(token, "import", since, activities)
-    save_settings({"key": key, "token": token})
+    # The same curl that just worked: the schedule has a shorter PATH.
+    save_settings({"key": key, "token": token, "curl": curl_path})
     schedule()
     print("\nDone. Added %s." % (in_words(done["added"]) or "nothing yet"))
     if done["failed"]:
