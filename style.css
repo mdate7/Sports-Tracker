@@ -1583,3 +1583,8 @@ html.yis-open { overflow: hidden; }
 .cd-time input { width: 100%; }
 .cd-pace { display: flex; justify-content: space-between; align-items: baseline; margin: var(--s-3) 0 0; }
 .cd-pace .num { font: var(--t-card); }
+
+/* --- Garmin import (garmin.js) --- */
+.garmin-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s-3); margin-top: var(--s-3); font: var(--t-body); color: var(--muted); }
+.garmin-note p { margin: 0; }
+.garmin-note .team-link { min-height: var(--tap-min); }

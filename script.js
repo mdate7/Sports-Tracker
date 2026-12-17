@@ -40,7 +40,9 @@ function flattenMatchRow(row) {
     userId: row.user_id,
     date: row.date,
     matchRating: row.match_rating,
-    notes: row.notes
+    notes: row.notes,
+    source: row.source ?? null,
+    onlyMe: !!row.only_me
   };
 
   if (row.sport === "football" && row.football_details) {
@@ -668,6 +670,7 @@ function renderProfileScreen() {
         ${userTeams.length && appMode !== "individual" ? `<button type="button" class="chip" data-start-option="team" aria-pressed="${getStartPlace() === "team"}">${userTeams.length === 1 ? escapeHtml(userTeams[0].name) : "My team"}</button>` : ""}
       </div>
     </div>
+    ${appMode !== "team" ? garminCardHtml() : ""}
     ${installCardHtml()}
     ${appMode !== "team" ? peopleSummaryCardHtml() : ""}
   `;
@@ -1079,6 +1082,7 @@ function renderMatchDetailScreen() {
       ${extraRows ? `<ul class="detail-list">${extraRows}</ul>` : ""}
       ${golfBreakdown}
       ${gymBreakdown}
+      ${garminDetailHtml(match)}
       ${editButton}
     </div>
   `;
@@ -1708,6 +1712,7 @@ async function showApp({ teamId = null } = {}) {
   await loadFollows();
   // Otherwise opens on the place chosen under Me → "Open the app on".
   await navStart(teamId ? { mode: "teams", teamId, tab: "overview" } : null);
+  garminAutoSync(); // in the background: the app is already usable
 }
 
 async function handleSignedIn(userId) {
