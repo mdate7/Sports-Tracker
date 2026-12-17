@@ -11,7 +11,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [x] **Security check-up (Dec 2026):** audited every RLS policy, grant and Edge Function against what the app does. Fixed: "Leave team" did nothing (no delete policy), self-assigned owner role, any member could delete players, signed-out visitors had table privileges. Edge Functions only accept browser calls from myclubhouse.org. Full schema in `supabase/schema.sql`. *DB step, and the functions need redeploying.*
 - [ ] Limit `parse-scorecard` per person per day: anyone who signs up can call it as often as they like, and each call costs money.
 - [ ] Undeploy `parse-team-chat` and `league-table`: the app no longer calls either.
-- [ ] Decide who can edit a team: anyone can join any team from search, and every member can edit results, squads and votes.
+- [x] **Change history for teams:** who changed what, and when, for results, squads, votes, team sheets, players and members. Open it from the bottom of Results (everything) or a match report (that game). Written by database triggers to `team_change_log`, so nobody can change or clear it from the app. *DB step.* Any member can still edit a team (Mihir's call, Dec 2026); revisit if it's ever abused.
 
 ## Football
 

@@ -1559,3 +1559,11 @@ html.yis-open { overflow: hidden; }
 [data-size="clear"] .cal-zoom { padding: 0; font-size: 1.1875rem; }
 [data-size="clear"] .cal-season { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-size="clear"] .cal-mini__head, [data-size="clear"] .cal-mini__head b { font-size: 1rem; }
+
+/* --- Change history (team-history.js) --- */
+.history-open { align-self: center; min-height: var(--tap-min); }
+.history-entry p { margin: 0; }
+.history-entry__who { font: var(--t-value); }
+.history-entry__game { display: block; min-height: var(--tap-min); text-align: left; }
+.history-entry__lines { margin: var(--s-2) 0 0; padding-left: 1.1rem; font: var(--t-body); overflow-wrap: anywhere; }
+.history-entry__more summary { min-height: var(--tap-min); display: flex; align-items: center; font: var(--t-body); color: var(--muted); cursor: pointer; }
