@@ -527,7 +527,7 @@ function paintTeamView() {
   const seasons = teamSeasons(team);
   const fixtures = tvPeriodFixtures(team);
   const rec = teamEvents ? tvRecordFor(fixtures) : teamRecord(fixtures);
-  const activeTab = teamPage?.kind === "match" || teamPage?.kind === "sync" ? "results" : teamPage?.kind === "player" ? "squad" : teamTab;
+  const activeTab = ["match", "sync", "history"].includes(teamPage?.kind) ? "results" : teamPage?.kind === "player" ? "squad" : teamTab;
 
   const seasonPicker = seasons.length ? `
     <label class="team-season">
@@ -548,6 +548,8 @@ function paintTeamView() {
   } else if (teamPage?.kind === "sync") {
     ssWire();
     body = ssPageHtml(team);
+  } else if (teamPage?.kind === "history") {
+    body = thPageHtml(team, teamPage.fixtureId);
   } else if (teamOnly && teamTab === "stats") {
     body = tvStatsAndAwardsHtml(team, fixtures);
   } else {
@@ -809,7 +811,8 @@ function tvResultsHtml(team, fixtures) {
   const sync = team.stats_sheet_url
     ? `<button type="button" class="btn btn--ghost btn--sm sync-open" data-team-sync>Sync from Jack's sheet</button>`
     : "";
-  if (!fixtures.length) return `${sync}<div class="card"><p class="empty-state" style="padding:8px;">No games in ${tvPeriodLabel()} yet.</p></div>`;
+  const history = `<button type="button" class="team-link team-link--small history-open" data-team-history>Change history</button>`;
+  if (!fixtures.length) return `${sync}<div class="card"><p class="empty-state" style="padding:8px;">No games in ${tvPeriodLabel()} yet.</p></div>${history}`;
 
   const months = [];
   fixtures.forEach(f => {
@@ -842,7 +845,7 @@ function tvResultsHtml(team, fixtures) {
         </div>
         <div class="card" style="padding-top:4px;padding-bottom:4px;">${rows}</div>
       </div>`;
-  }).join("");
+  }).join("") + history;
 }
 
 // --- Match report ----------------------------------------------------------------------
@@ -926,6 +929,7 @@ function tvMatchReportHtml(team, fixtureId) {
     ${mxReportHtml(team, f)}
     ${extras ? `<p class="team-muted">${extras}</p>` : ""}
     <button type="button" class="btn btn--ghost" data-add-result-fixture="${f.id}">Edit result</button>
+    <button type="button" class="team-link team-link--small history-open" data-team-history="${f.id}">Change history</button>
   `;
 }
 
