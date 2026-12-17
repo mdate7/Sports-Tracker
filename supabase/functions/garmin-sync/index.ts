@@ -12,7 +12,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { mapActivity } from "./map.ts";
 
-const GARMIN_KEY = (Deno.env.get("GARMIN_PERSONAL_API_KEY") ?? "").trim();
+// Forgiving about how it was pasted: quotes, or the "ApiKey " from Garmin's example.
+const GARMIN_KEY = (Deno.env.get("GARMIN_PERSONAL_API_KEY") ?? "").trim().replace(/^["']|["']$/g, "").replace(/^ApiKey\s+/i, "").trim();
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -33,22 +34,33 @@ const json = (body: unknown, status = 200) =>
 
 const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
-// code is stored in garmin_links.last_error and shown on the Me screen.
-const garminError = (status: number) =>
-  status === 401 || status === 403 ? { code: "key", message: "Garmin didn't accept the key. It may have expired or been deleted." }
+// code is stored in garmin_links.last_error and shown on the Me screen. The
+// step and status are in the message so a screenshot says what went wrong.
+const garminError = (status: number, step: string) =>
+  status === 401 || status === 403 ? { code: "key", message: `Garmin didn't accept the key (${step}, ${status}). It may have expired or been deleted.` }
   : status === 429 ? { code: "limit", message: "Garmin is asking us to slow down. Try again later." }
-  : { code: "garmin", message: "Garmin isn't responding properly. Try again later." };
+  : { code: "garmin", message: `Garmin sent back an error (${step}, ${status}). Try again later.` };
+
+// One more go after a server hiccup, so a single bad moment isn't a failure.
+async function garminFetch(path: string, init: RequestInit) {
+  const res = await fetch(`${GARMIN}${path}`, init);
+  if (res.status < 500) return res;
+  await res.body?.cancel();
+  await new Promise((r) => setTimeout(r, 1000));
+  return fetch(`${GARMIN}${path}`, init);
+}
 
 async function garminToken() {
   if (!GARMIN_KEY) throw { code: "key", message: "There's no Garmin key saved yet." };
-  const res = await fetch(`${GARMIN}/personalapitoken-service/personal-api/personal-api-key/token`, {
+  const res = await garminFetch("/personalapitoken-service/personal-api/personal-api-key/token", {
     method: "POST",
     headers: { Authorization: `ApiKey ${GARMIN_KEY}`, Accept: "*/*" },
   });
   const body = (await res.text()).trim();
   if (!res.ok) {
-    console.error("Garmin token request failed:", res.status);
-    throw garminError(res.status);
+    // The body is Garmin's reason. It never contains the key.
+    console.error("Garmin token request failed:", res.status, body.slice(0, 300));
+    throw garminError(res.status, "signing in");
   }
   // Normally the bare token; a quoted string or { access_token } also works.
   try {
@@ -66,17 +78,20 @@ async function garminActivities(from: string) {
   // works whatever page size Garmin actually allows.
   for (let request = 0; request < MAX_REQUESTS; request++) {
     const q = new URLSearchParams({ start: String(all.length), limit: String(PAGE), startDate: from });
-    const res = await fetch(`${GARMIN}/activitylist-service/activities/search/activities?${q}`, {
+    const res = await garminFetch(`/activitylist-service/activities/search/activities?${q}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
     });
+    const body = (await res.text()).trim();
     if (!res.ok) {
-      console.error("Garmin activity list failed:", res.status, (await res.text()).slice(0, 300));
-      throw garminError(res.status);
+      console.error("Garmin activity list failed:", res.status, "start", all.length, body.slice(0, 300));
+      throw garminError(res.status, "reading activities");
     }
-    const list = await res.json();
+    let list: any;
+    try { list = body ? JSON.parse(body) : []; } catch { list = undefined; }
+    if (list === null) list = []; // "nothing (more)" isn't always an empty list
     if (!Array.isArray(list)) {
-      console.error("Unexpected answer from Garmin. Keys:", Object.keys(list ?? {}));
-      throw garminError(500);
+      console.error("Unexpected answer from Garmin:", res.status, res.headers.get("content-type"), body.slice(0, 300));
+      throw { code: "garmin", message: "Garmin's answer wasn't a list of activities. The function's log has the details." };
     }
     if (!list.length) return all;
     all.push(...list);
