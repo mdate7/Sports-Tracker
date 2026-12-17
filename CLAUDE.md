@@ -37,13 +37,14 @@ A personal multi-sport tracker (football, golf, gym, cricket, squash, plus teams
 | `supabase/functions/parse-scorecard` | Reads a golf scorecard photo with the vision model and returns per-hole JSON. |
 | `supabase/functions/parse-team-chat` | Text-only sibling. Takes one WhatsApp chat chunk and returns a fixture result as JSON. |
 | `supabase/scripts/` | One-off SQL to run by hand in the Dashboard SQL Editor (e.g. data backfills). Never applied by `db push`. |
-| `supabase/migrations/` | Only the Sept 2026 team/fixture migrations. **This is not the full schema.** |
+| `supabase/migrations/` | Migrations since Sept 2026. **This is not the full schema.** |
+| `supabase/schema.sql` | Reference copy of the full schema and RLS policies (17 Dec 2026). Never run it; check later migrations for anything newer. |
 
 ## Data model (tables the client touches)
 
 `profiles`, `matches` (one row per personal activity), `football_details` / `golf_details` / `gym_details` / `squash_details` (one detail row per match), `golf_holes`, `gym_sets`, `courses`, `teams`, `team_members`, `fixtures`, `team_sheets`, `team_sheet_selections`, `players`, `fixture_appearances`, `fixture_social_players`, `fixture_media`, `follows` (follower_id → followee_id), `likes` (user_id, match_id; visible to anyone who can see the activity), `team_season_records` / `player_season_totals` (the club's official season totals; when a season has a record row, the team view shows these instead of adding up that season's games).
 
-Most of these were created in the Supabase Dashboard before migrations were used, so the SQL for them isn't in the repo. Don't infer a table's columns or RLS policies from `supabase/migrations/`. Read how the code uses the table, or ask Mihir to run `supabase db pull` so the schema can be committed.
+Most of these were created in the Supabase Dashboard before migrations were used, so `supabase/migrations/` alone doesn't describe them. Read `supabase/schema.sql` for columns and RLS policies, plus any migration dated after it.
 
 ## Conventions
 

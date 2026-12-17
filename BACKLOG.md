@@ -4,13 +4,14 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Next up
 
-- [ ] **Security check-up.** Waiting on Mihir to run `schema_export.sql` in the SQL Editor and send the output. Then: audit every RLS policy, check queries for follower-visibility mistakes (like the team-result bug in #10), tighten Edge Function CORS, commit the schema.
+- [ ] **Garmin cardio import** (see Integrations): runs, rides and other cardio from Garmin Connect into the feed and calendar.
 
 ## Fixes and tidy-ups
 
-- [ ] Snapshot the full database schema into the repo (part of the security check-up).
-- [ ] The CORS origin on both Edge Functions is `*`. Tighten it to `https://myclubhouse.org` (part of the security check-up).
-- [ ] Audit that every table the app writes to has RLS policies covering every operation it performs (part of the security check-up).
+- [x] **Security check-up (Dec 2026):** audited every RLS policy, grant and Edge Function against what the app does. Fixed: "Leave team" did nothing (no delete policy), self-assigned owner role, any member could delete players, signed-out visitors had table privileges. Edge Functions only accept browser calls from myclubhouse.org. Full schema in `supabase/schema.sql`. *DB step, and the functions need redeploying.*
+- [ ] Limit `parse-scorecard` per person per day: anyone who signs up can call it as often as they like, and each call costs money.
+- [ ] Undeploy `parse-team-chat` and `league-table`: the app no longer calls either.
+- [ ] Decide who can edit a team: anyone can join any team from search, and every member can edit results, squads and votes.
 
 ## Football
 

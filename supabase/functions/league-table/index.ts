@@ -20,7 +20,7 @@ const CACHE_HOURS = 6;
 const REFRESH_MINUTES = 10;
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*", // tighten to myclubhouse.org with the others
+  "Access-Control-Allow-Origin": "https://myclubhouse.org",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };

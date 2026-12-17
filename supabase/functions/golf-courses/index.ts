@@ -23,7 +23,7 @@ const SEARCH_TTL_DAYS = 7;
 const COURSE_TTL_DAYS = 90;
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*", // tighten to myclubhouse.org with the security check-up
+  "Access-Control-Allow-Origin": "https://myclubhouse.org",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
