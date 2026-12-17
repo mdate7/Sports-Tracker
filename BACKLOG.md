@@ -4,7 +4,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Next up
 
-- [ ] **Garmin cardio import** (see Integrations): runs, rides and other cardio from Garmin Connect into the feed and calendar.
+- [ ] **Garmin import** (see Integrations): Mihir's runs, rides and swims from Garmin Connect, into the Run / Ride / Swim sports.
 
 ## Fixes and tidy-ups
 
@@ -56,6 +56,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## New sports
 
+- [x] **Run, Ride and Swim:** three sports sharing `cardio.js` and one `cardio_details` table. Distance and time with live pace (min/km, km/h or /100m), name, type, climb, heart rate, rating; feed cards, calendar, detail page, edit, friends' feed, Insights sections, Year in sport cards. New accents and validated chart colours. *DB step.*
 - [x] **Squash:** a new sport everywhere: onboarding and Me sport chips, filter chip, Log sheet, its own form (games won/lost, optional points per game that work out the score, opponent and venue suggested from past matches, rating), feed card (score, WIN/LOSS, game chips), detail page, edit, Insights section (record, win rate, games, form, most played), Year in sport card, friends' feed. New `--squash` accent and validated `--chart-squash`. *New `squash_details` table with owner + follower policies: DB step.*
 
 ## Social
@@ -79,7 +80,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Integrations
 
-- [ ] **Garmin:** pull in data from Garmin Connect. Ideas so far: auto-import gym and cardio activities; heart rate and calories on sessions; steps and distance walked on golf rounds; the Garmin scorecard and shot tracking for golf; training load or body battery in Insights. *Two routes: the official Garmin Connect Developer Program (needs an approved developer account and an Edge Function for OAuth and webhooks), or a Garmin MCP connector so Claude can read your data on request. To decide first: which of these you actually want.*
+- [ ] **Garmin:** pull in data from Garmin Connect. First step decided (Dec 2026): runs, rides and swims into their own sports. Garmin opened a **Personal API** in Oct 2026: a key from Garmin Connect settings, own data only, pull only, key lasts up to a year. Other people's data needs the business tier. Check the terms on showing it to followers. Skip gym, golf and football at first so nothing appears twice; add an external id to `cardio_details` to avoid importing twice. Later ideas so far: auto-import gym and cardio activities; heart rate and calories on sessions; steps and distance walked on golf rounds; the Garmin scorecard and shot tracking for golf; training load or body battery in Insights. *Two routes: the official Garmin Connect Developer Program (needs an approved developer account and an Edge Function for OAuth and webhooks), or a Garmin MCP connector so Claude can read your data on request. To decide first: which of these you actually want.*
 
 ## General
 

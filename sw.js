@@ -1,4 +1,4 @@
-const CACHE_NAME = "clubhouse-v36";
+const CACHE_NAME = "clubhouse-v37";
 const CORE_ASSETS = [
   "./",
   "./index.html",

@@ -6,9 +6,10 @@
 // distinct under colour-blindness; validated with the dataviz checker).
 // Football and cricket are never adjacent in a stack: they're the closest pair.
 
-// Squash goes on top, next to gym: that pair was validated (ΔE ≥ 8.9 for
-// colour-blind readers, both themes).
-const INSIGHT_SPORTS = ["football", "golf", "cricket", "gym", "squash"]; // stack order, bottom → top
+// Squash, run, ride and swim go on top. Every pair among gym and those four
+// was validated (ΔE ≥ 8.9 for colour-blind readers, both themes), so they
+// can touch in any combination when some are missing from a week.
+const INSIGHT_SPORTS = ["football", "golf", "cricket", "gym", "squash", "run", "ride", "swim"]; // stack order, bottom → top
 
 // --- dates (all ISO "YYYY-MM-DD", local time) --------------------------------
 
@@ -561,7 +562,10 @@ const INSIGHT_BLOCKS = [
   { id: "golf", label: "Golf", hint: "Rounds, Stableford, match play, practice" },
   { id: "gym", label: "Gym" },
   { id: "cricket", label: "Cricket" },
-  { id: "squash", label: "Squash" }
+  { id: "squash", label: "Squash" },
+  { id: "run", label: "Run" },
+  { id: "ride", label: "Ride" },
+  { id: "swim", label: "Swim" }
 ];
 const INSIGHTS_LAYOUT_KEY = "insightsLayout";
 
@@ -698,6 +702,7 @@ function renderInsights() {
     m.sport === "gym" ? Array.isArray(m.sets)
     : m.sport === "golf" ? m.strokes !== undefined || m.golfKind === "practice"
     : m.sport === "squash" ? m.gamesWon !== undefined
+    : isCardio(m.sport) ? m.durationLabel !== undefined
     : m.sport === "football" || m.sport === "cricket" ? m.opponent !== undefined || m.goalsFor !== undefined || m.runsScored !== undefined
     : true;
   const all = matches.filter(m => typeof m.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(m.date) && hasDetails(m));
@@ -711,7 +716,8 @@ function renderInsights() {
   const bySport = (k) => inPeriod.filter(m => m.sport === k);
   // Each sport section is a block of its own (see the layout below).
   const sportBlocks = {};
-  [["football", footballHtml], ["golf", golfHtml], ["gym", gymHtml], ["cricket", cricketHtml], ["squash", squashHtml]].forEach(([k, fn]) => {
+  [["football", footballHtml], ["golf", golfHtml], ["gym", gymHtml], ["cricket", cricketHtml], ["squash", squashHtml],
+   ...Object.keys(CARDIO).map(k => [k, (l) => cardioInsightsHtml(k, l)])].forEach(([k, fn]) => {
     const list = bySport(k);
     if (!list.length) return;
     try { sportBlocks[k] = fn(list); } catch (err) { console.error(`Insights: ${k} section failed`, err); }

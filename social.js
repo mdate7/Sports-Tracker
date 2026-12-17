@@ -154,7 +154,7 @@ async function loadFollowingFeed() {
   if (!followingIds.size) return [];
   const { data, error } = await supabaseClient
     .from("matches")
-    .select("*, football_details(*), cricket_details(*), squash_details(*), golf_details(*), golf_holes(*), golf_match_players(*), golf_practice(*), golf_practice_clubs(*), gym_details(*), gym_sets(*)")
+    .select("*, football_details(*), cricket_details(*), squash_details(*), cardio_details(*), golf_details(*), golf_holes(*), golf_match_players(*), golf_practice(*), golf_practice_clubs(*), gym_details(*), gym_sets(*)")
     .in("user_id", [...followingIds])
     .order("date", { ascending: false })
     .limit(60);
