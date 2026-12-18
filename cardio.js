@@ -89,14 +89,20 @@ function cardioCardParts(m) {
   };
 }
 
-// The calendar's chip is a few characters wide: "10.2", "1.5k", "45m".
+// The calendar's chip is a few characters wide: "10.2K", "1.5K", or
+// "800m" for a short swim. With no distance it's the time, "45min", so that
+// can't be mistaken for metres.
 function cardioCalText(m) {
   if (m.distanceM) {
-    if (m.sport === "swim") return m.distanceM >= 1000 ? `${Number((m.distanceM / 1000).toFixed(1))}k` : String(m.distanceM);
+    if (m.sport === "swim") return m.distanceM >= 1000 ? `${Number((m.distanceM / 1000).toFixed(1))}K` : `${m.distanceM}m`;
     const km = m.distanceM / 1000;
-    return String(Number(km.toFixed(km < 100 ? 1 : 0)));
+    return `${Number(km.toFixed(km < 100 ? 1 : 0))}K`;
   }
-  return m.durationS ? `${Math.max(1, Math.round(m.durationS / 60))}m` : "✓";
+  if (!m.durationS) return "✓";
+  const mins = Math.max(1, Math.round(m.durationS / 60));
+  if (mins < 100) return `${mins}min`;
+  // "120min" doesn't fit: "2h", "1h45".
+  return `${Math.floor(mins / 60)}h${mins % 60 ? String(mins % 60).padStart(2, "0") : ""}`;
 }
 
 // --- The form ----------------------------------------------------------------------

@@ -1531,6 +1531,9 @@ html.yis-open { overflow: hidden; }
 
 /* The same height as a line of text, so a dumbbell doesn't stretch its week. */
 .cal-chip svg { display: block; margin: 0 auto; height: 1lh; }
+.cal-chip--golf { display: flex; justify-content: center; gap: 2px; }
+.cal-chip--golf svg { margin: 0; flex: none; }
+.cal-chip--golf small { font-size: .8em; font-weight: 600; }
 .cal-day-title { margin: var(--s-1) 0 0; font: var(--t-card); }
 .cal-cards { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
 .cal-cards .card + .card { margin-top: 0; }
@@ -1557,7 +1560,7 @@ html.yis-open { overflow: hidden; }
 [data-size="clear"] .cal-day__n { font-size: 1rem; line-height: 1.375rem; }
 [data-size="clear"] .cal-chip { font-size: .875rem; line-height: 1.125rem; }
 /* "Upper" has to fit a seventh of a narrow phone. */
-[data-size="clear"] .cal-chip--word { font-size: .75rem; letter-spacing: -.02em; }
+[data-size="clear"] .cal-chip--word, [data-size="clear"] .cal-chip--wide { font-size: .75rem; letter-spacing: -.02em; }
 [data-size="clear"] .cal-dow, [data-size="clear"] .cal-more { font-size: .875rem; }
 [data-size="clear"] .cal-nav__mid p { font: var(--t-body); }
 [data-size="clear"] .cal-zoom { padding: 0; font-size: 1.1875rem; }
