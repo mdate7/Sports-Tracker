@@ -176,6 +176,49 @@ function gymSessionTitle(session) {
   return gymTypeLabel(session.type);
 }
 
+// Muscle groups are typed freely, so they're matched on how the word starts.
+// The area names are short enough for a calendar day.
+const GYM_AREAS = [
+  ["Chest", /\b(chest|pec)/],
+  ["Back", /\b(back|lat\b|lats\b|rhomboid|trap|row)/],
+  ["Delts", /\b(shoulder|delt)/],
+  ["Arms", /\b(arm|bi\b|bis\b|tri\b|tris\b|bicep|tricep|forearm|grip)/],
+  ["Legs", /\b(leg|quad|ham|glute|cal[fv]|thigh|hip|adductor|abductor|lower body)/],
+  ["Core", /\b(core|ab\b|abs\b|abdom|oblique|lower back)/],
+  ["Push", /\bpush\b/],
+  ["Pull", /\bpull\b/],
+  ["Upper", /\bupper body|\bupper\b(?! back)/],
+  ["Full", /\b(full|whole|total)[ -]?body/]
+];
+function gymAreasIn(text) {
+  const t = String(text || "").toLowerCase();
+  const found = GYM_AREAS.filter(([, words]) => words.test(t)).map(([area]) => area);
+  // "Lower back" is core work here, not a back day.
+  return /\blower back\b/.test(t) ? found.filter(a => a !== "Back") : found;
+}
+
+// The part of the body a session was mostly about, in one short word, or ""
+// if it doesn't say. The session's name wins if it names one area ("Leg day").
+// Otherwise it's the area with at least half the sets; failing that, "Upper"
+// or "Full".
+function gymFocus(session) {
+  const named = gymAreasIn(session.sessionName ?? session.name);
+  if (named.length === 1) return named[0];
+  const sets = new Map();
+  let total = 0;
+  (session.sets || []).forEach(s => {
+    const areas = gymAreasIn(s.muscleGroup);
+    const n = Math.max(1, Number(s.rounds) || 1);
+    areas.forEach(a => sets.set(a, (sets.get(a) || 0) + n / areas.length));
+    if (areas.length) total += n;
+  });
+  if (!total) return "";
+  const [top, most] = [...sets].sort((a, b) => b[1] - a[1])[0];
+  if (most >= total / 2) return top;
+  // A bit of core at the end doesn't make an upper-body day a full-body one.
+  return sets.has("Legs") || sets.has("Full") ? "Full" : "Upper";
+}
+
 function getDistinctGymValues(key) {
   const values = matches
     .filter(m => m.sport === "gym")
