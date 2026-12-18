@@ -83,14 +83,12 @@ function calMatchText(m) {
   if (m.sport === "golf") return num(m.strokes) ? String(m.strokes) : "✓";
   if (isCardio(m.sport)) return cardioCalText(m);
   if (m.sport === "cricket") return num(m.runsScored) ? String(m.runsScored) : "✓";
-  if (m.sport === "gym") {
-    const counts = gymCounts(m.sets);
-    if (counts.sets) return String(counts.sets);
-    const mins = Math.round((m.sets || []).reduce((s, x) => s + (Number(x.duration) || 0), 0) / 60);
-    return mins ? `${mins}m` : "✓";
-  }
+  if (m.sport === "gym") return gymFocus(m); // "" shows as a dumbbell (calChipHtml)
   return "✓";
 }
+
+const CAL_DUMBBELL = '<svg viewBox="0 0 24 12" width="22" height="11" fill="currentColor" aria-hidden="true"><rect x="0" y="4" width="2.500" height="4" rx="1"/><rect x="3" y="0.500" width="4" height="11" rx="1.300"/><rect x="7" y="4.750" width="10" height="2.500"/><rect x="17" y="0.500" width="4" height="11" rx="1.300"/><rect x="21.500" y="4" width="2.500" height="4" rx="1"/></svg>';
+const calChipHtml = (e) => (e.sport === "gym" && !e.text ? CAL_DUMBBELL : escapeHtml(e.text));
 
 function calMatchEvent(m) {
   return { date: String(m.date).slice(0, 10), sport: m.sport, match: m, kind: "mine", text: calMatchText(m) };
@@ -208,7 +206,7 @@ function calMonthHtml([from, to], byDay) {
       <button type="button" class="cal-day${ev.length ? " cal-day--on" : ""}${d === today ? " cal-day--today" : ""}" data-cal-day="${d}"
         aria-pressed="${d === calState.day}" aria-label="${escapeHtml(`${long}${d === today ? ", today" : ""}: ${ev.map(calEventLabel).join("; ") || "nothing on"}`)}">
         <span class="cal-day__n num">${Number(d.slice(8))}</span>
-        ${shown.map(e => `<span class="cal-chip num" ${calMarkAttrs(e)}>${escapeHtml(e.text)}</span>`).join("")}
+        ${shown.map(e => `<span class="cal-chip num${e.sport === "gym" ? " cal-chip--word" : ""}" ${calMarkAttrs(e)}>${calChipHtml(e)}</span>`).join("")}
         ${ev.length > 2 ? `<span class="cal-more num">+${ev.length - 1}</span>` : ""}
       </button>`);
   }
