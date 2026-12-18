@@ -1533,6 +1533,7 @@ html.yis-open { overflow: hidden; }
 .cal-chip svg { display: block; margin: 0 auto; height: 1lh; }
 .cal-chip--golf { display: flex; justify-content: center; gap: 2px; }
 .cal-chip--golf svg { margin: 0; flex: none; }
+.cal-chip--golf small { font-size: .8em; font-weight: 600; }
 .cal-day-title { margin: var(--s-1) 0 0; font: var(--t-card); }
 .cal-cards { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
 .cal-cards .card + .card { margin-top: 0; }

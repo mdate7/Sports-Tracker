@@ -80,7 +80,10 @@ function calMatchText(m) {
   if (m.sport === "football") return num(m.goalsFor) && num(m.goalsAgainst) ? `${m.goalsFor}–${m.goalsAgainst}` : "✓";
   if (m.sport === "squash") return m.gamesWon || m.gamesLost ? `${m.gamesWon || 0}–${m.gamesLost || 0}` : "✓";
   if (m.golfKind === "practice") return num(m.totalBalls) ? String(m.totalBalls) : "✓";
-  if (m.sport === "golf") return num(m.strokes) ? String(m.strokes) : "✓";
+  if (m.sport === "golf") {
+    const round = calGolfRound(m);
+    return round ? formatVsPar(round.vs) : num(m.strokes) ? String(m.strokes) : "✓";
+  }
   if (isCardio(m.sport)) return cardioCalText(m);
   if (m.sport === "cricket") return num(m.runsScored) ? String(m.runsScored) : "✓";
   if (m.sport === "gym") return gymFocus(m); // "" shows as a dumbbell (calChipHtml)
@@ -88,16 +91,33 @@ function calMatchText(m) {
 }
 
 const CAL_DUMBBELL = '<svg viewBox="0 0 24 12" width="22" height="11" fill="currentColor" aria-hidden="true"><rect x="0" y="4" width="2.500" height="4" rx="1"/><rect x="3" y="0.500" width="4" height="11" rx="1.300"/><rect x="7" y="4.750" width="10" height="2.500"/><rect x="17" y="0.500" width="4" height="11" rx="1.300"/><rect x="21.500" y="4" width="2.500" height="4" rx="1"/></svg>';
-// A bare number on a golf day could be anything: a flag means shots in a
-// round, a ball means balls hit in practice. calLegendHtml says so too.
+// Golf shows the score against par ("+16", "E"), with "(9)" after it unless it
+// was 18 holes ("9h" would look like the hours on a long ride). Without par it's the shots, and a flag says so; a practice
+// session's number is balls hit, with a ball. calLegendHtml explains each.
 const CAL_FLAG = '<svg viewBox="0 0 10 12" width="8" height="10" fill="currentColor" aria-hidden="true"><path d="M1 0.500h1.300v11H1z"/><path d="M2.300 0.800 9.500 3.600 2.300 6.400z"/></svg>';
 const CAL_BALL = '<svg viewBox="0 0 10 12" width="8" height="10" fill="currentColor" aria-hidden="true"><circle cx="5" cy="6" r="4"/></svg>';
-// "round", "practice", or "" when there's no number to explain.
-const calGolfKind = (e) => (e.sport !== "golf" || !e.match || e.text === "✓" ? "" : e.match.golfKind === "practice" ? "practice" : "round");
+// How a round went: { vs, holes } against par, or null if par isn't known.
+function calGolfRound(m) {
+  const scored = (m.holes || []).filter(h => Number(h.strokes) > 0);
+  if (scored.length) {
+    // Only holes with a score: one left blank would still count towards par.
+    if (!scored.every(h => Number(h.par) > 0)) return null;
+    return { vs: scored.reduce((s, h) => s + Number(h.strokes) - Number(h.par), 0), holes: scored.length };
+  }
+  return Number.isFinite(m.strokes) && m.par > 0 ? { vs: m.strokes - m.par, holes: m.holesPlayed || 18 } : null;
+}
+
+// "par", "shots", "practice", or "" when there's no number to explain.
+const calGolfKind = (e) => (e.sport !== "golf" || !e.match || e.text === "✓" ? ""
+  : e.match.golfKind === "practice" ? "practice" : calGolfRound(e.match) ? "par" : "shots");
+const calShortRound = (e) => {
+  const holes = calGolfKind(e) === "par" ? calGolfRound(e.match).holes : 18;
+  return holes === 18 ? 0 : holes;
+};
 function calChipHtml(e) {
   if (e.sport === "gym" && !e.text) return CAL_DUMBBELL;
-  const golf = calGolfKind(e);
-  return `${golf ? (golf === "practice" ? CAL_BALL : CAL_FLAG) : ""}${escapeHtml(e.text)}`;
+  const short = calShortRound(e);
+  return `${{ practice: CAL_BALL, shots: CAL_FLAG }[calGolfKind(e)] || ""}${escapeHtml(e.text)}${short ? `<small>(${short})</small>` : ""}`;
 }
 
 function calMatchEvent(m) {
@@ -183,7 +203,12 @@ function calEventLabel(e) {
     return e.kind === "next" ? vs : `${vs}, ${e.text}`;
   }
   const golf = calGolfKind(e);
-  if (golf) return golf === "practice" ? `Golf practice, ${e.text} balls` : `Golf, ${e.text} shots`;
+  if (golf === "practice") return `Golf practice, ${e.text} balls`;
+  if (golf === "shots") return `Golf, ${e.text} shots`;
+  if (golf === "par") {
+    const { vs, holes } = calGolfRound(e.match);
+    return `Golf, ${vs ? `${Math.abs(vs)} ${vs > 0 ? "over" : "under"} par` : "level par"} for ${holes} holes`;
+  }
   if (isCardio(e.sport) && e.match?.distanceM) return `${sportNames[e.sport]} ${cardioDistance(e.sport, e.match.distanceM)}`;
   return `${sportNames[e.sport] || e.sport} ${e.text === "✓" ? "" : e.text}`.trim();
 }
@@ -219,7 +244,7 @@ function calMonthHtml([from, to], byDay) {
       <button type="button" class="cal-day${ev.length ? " cal-day--on" : ""}${d === today ? " cal-day--today" : ""}" data-cal-day="${d}"
         aria-pressed="${d === calState.day}" aria-label="${escapeHtml(`${long}${d === today ? ", today" : ""}: ${ev.map(calEventLabel).join("; ") || "nothing on"}`)}">
         <span class="cal-day__n num">${Number(d.slice(8))}</span>
-        ${shown.map(e => `<span class="cal-chip num${e.sport === "gym" ? " cal-chip--word" : calGolfKind(e) ? " cal-chip--golf" : ""}${e.text.length > 4 || /\dm$/.test(e.text) ? " cal-chip--wide" : ""}" ${calMarkAttrs(e)}>${calChipHtml(e)}</span>`).join("")}
+        ${shown.map(e => `<span class="cal-chip num${e.sport === "gym" ? " cal-chip--word" : calGolfKind(e) ? " cal-chip--golf" : ""}${e.text.length > 4 || calShortRound(e) || /\dm$/.test(e.text) ? " cal-chip--wide" : ""}" ${calMarkAttrs(e)}>${calChipHtml(e)}</span>`).join("")}
         ${ev.length > 2 ? `<span class="cal-more num">+${ev.length - 1}</span>` : ""}
       </button>`);
   }
@@ -263,7 +288,8 @@ function calLegendHtml(events) {
   const keys = items.map(([label, attrs]) => `<span><i class="cal-key" data-sport="football" ${attrs}></i>${label}</span>`);
   // Only the month view has numbers to explain.
   const golf = calState.zoom === "month" ? events.map(calGolfKind) : [];
-  if (golf.includes("round")) keys.push(`<span>${CAL_FLAG}Golf shots</span>`);
+  if (golf.includes("par")) keys.push(`<span>Golf: score against par${events.some(calShortRound) ? ". (9) means 9 holes" : ""}</span>`);
+  if (golf.includes("shots")) keys.push(`<span>${CAL_FLAG}Golf shots</span>`);
   if (golf.includes("practice")) keys.push(`<span>${CAL_BALL}Practice balls</span>`);
   return keys.length ? `<p class="cal-legend">${keys.join("")}</p>` : "";
 }
