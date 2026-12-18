@@ -962,7 +962,7 @@ function renderInProgressCards() {
         <div class="card-head">
           <div>
             <p class="eyebrow">Gym · ${escapeHtml(gymSessionTitle(session))}</p>
-            <p class="card-meta">${escapeHtml(gymCountText(session.sets))} logged</p>
+            <p class="card-meta">${escapeHtml(gymCountText(session.sets.filter(s => !s.todo)))} logged</p>
           </div>
           <span class="chip" aria-pressed="true">Resume</span>
         </div>

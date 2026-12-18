@@ -153,7 +153,7 @@ function describeGymSet(s) {
     if (s.rounds && s.rounds > 1) bits.push(`${s.rounds} rounds`);
     return bits.join(" · ") || "Time / distance";
   }
-  return `${s.weight || 0}kg × ${s.reps || 0} reps${s.rounds && s.rounds > 1 ? ` × ${s.rounds} rounds` : ""}`;
+  return `${s.weight ? `${s.weight}kg × ` : ""}${s.reps || 0} reps${s.rounds && s.rounds > 1 ? ` × ${s.rounds} rounds` : ""}`;
 }
 
 // Muscle groups in the order they were first trained, ignoring case and blanks.
@@ -265,17 +265,6 @@ function muscleGroupFor(exercise) {
   return "";
 }
 
-// "Last: 60kg × 8 · 12 Nov" under the exercise name.
-function lastSetHint(last) {
-  if (!last) return "";
-  const s = last.set;
-  const what = s.measure === "time"
-    ? [s.duration ? formatDuration(s.duration) : "", s.distance ? `${Number(s.distance).toLocaleString("en-GB", { maximumFractionDigits: 2 })} km` : ""].filter(Boolean).join(" · ")
-    : [s.weight !== "" && s.weight !== null ? `${s.weight}kg` : "", s.reps ? `${s.reps} reps` : ""].filter(Boolean).join(" × ");
-  if (!what) return "";
-  return `Last: ${what} · ${last.date ? formatFixtureDate(last.date) : "this session"}`;
-}
-
 // How an exercise was measured last time, so typing "Rowing" flips the set
 // to time/distance without being asked.
 function lastMeasureFor(exercise) {
@@ -302,336 +291,8 @@ function copySetsForRepeat(sets) {
   });
 }
 
-function buildGymSetup() {
-  // Most recent first. A named session (e.g. "Push day") appears once, as its
-  // latest version, so a regular routine doesn't fill the whole list.
-  const seenNames = new Set();
-  const recent = matches
-    .filter(m => m.sport === "gym" && (m.sets || []).length)
-    .sort((x, y) => (y.date || "").localeCompare(x.date || ""))
-    .filter(m => {
-      const name = String(m.sessionName || "").trim().toLowerCase();
-      if (!name) return true;
-      if (seenNames.has(name)) return false;
-      seenNames.add(name);
-      return true;
-    })
-    .slice(0, 5);
-
-  const recentHtml = recent.map(m => `
-      <button type="button" class="repeat-row" data-repeat-session="${m.id}">
-        <span class="repeat-row__main">
-          <span class="repeat-row__title">${escapeHtml(gymSessionTitle(m))}</span>
-          <span class="repeat-row__meta">${m.date ? formatFixtureDate(m.date) : ""} · ${m.sets.length} set${m.sets.length === 1 ? "" : "s"} · ${escapeHtml(gymTypeLabel(m.type))}</span>
-        </span>
-        <span class="chip" aria-hidden="true">Repeat</span>
-      </button>
-    `).join("");
-
-  form.dataset.sport = "gym";
-  form.innerHTML = `
-    <p class="label">New session</p>
-    <div class="chips" id="gym-type-rail" style="flex-wrap:wrap;margin-top:8px;">
-      ${GYM_TYPES.map(t => `<button type="button" class="chip" data-gym-type="${t.id}" data-sport="gym" aria-pressed="false">${t.label}</button>`).join("")}
-    </div>
-    <button type="button" id="gym-start-btn" class="btn" style="margin-top:16px;">Start session</button>
-    ${recent.length ? `
-      <p class="label" style="margin-top:24px;">Or repeat a recent one</p>
-      <p style="font:var(--t-body);color:var(--muted);margin:4px 0 8px;">Copies every exercise, weight and time in, ready to change.</p>
-      <div class="card" id="gym-repeat-list" style="padding-top:4px;padding-bottom:4px;">${recentHtml}</div>
-    ` : ""}
-  `;
-
-  document.getElementById("gym-type-rail").addEventListener("click", (event) => {
-    const chip = event.target.closest(".chip");
-    if (!chip) return;
-    document.querySelectorAll("#gym-type-rail .chip").forEach(c => c.setAttribute("aria-pressed", c === chip ? "true" : "false"));
-  });
-
-  document.getElementById("gym-start-btn").addEventListener("click", () => {
-    const selected = document.querySelector('#gym-type-rail .chip[aria-pressed="true"]');
-    if (!selected) {
-      alert("Pick a session type first.");
-      return;
-    }
-    const type = selected.dataset.gymType;
-    gymSession = { type, name: "", sets: [blankGymSet(type === "cardio" ? "time" : "reps")] };
-    saveSessionProgress();
-    renderGymSets();
-  });
-
-  document.getElementById("gym-repeat-list")?.addEventListener("click", (event) => {
-    const row = event.target.closest("[data-repeat-session]");
-    if (!row) return;
-    const match = matches.find(m => m.id === row.dataset.repeatSession);
-    if (match) startRepeatSession(match);
-  });
-}
-
-function startRepeatSession(match) {
-  gymSession = {
-    type: match.type,
-    name: match.sessionName || "",
-    sets: copySetsForRepeat(match.sets),
-    repeatedFrom: match.date || null
-  };
-  saveSessionProgress();
-  renderGymSets();
-}
-
-// From a past session's detail screen. Doesn't silently throw away a session
-// that's already in progress.
-function repeatGymSession(match) {
-  if (localStorage.getItem("inProgressGymSession")) {
-    const replace = confirm("You already have a gym session in progress. Replace it with a copy of this one?");
-    if (!replace) return;
-  }
-  setView("gym");
-  openScreen("Log a session");
-  startRepeatSession(match);
-}
-
-function renderGymSets() {
-  const exerciseOptions = getDistinctGymValues("exercise")
-    .map(v => `<option value="${escapeHtml(v)}"></option>`).join("");
-  const muscleOptions = getDistinctGymValues("muscleGroup")
-    .map(v => `<option value="${escapeHtml(v)}"></option>`).join("");
-  const nameOptions = [...new Set(matches.filter(m => m.sport === "gym").map(m => String(m.sessionName || "").trim()).filter(Boolean))]
-    .map(v => `<option value="${escapeHtml(v)}"></option>`).join("");
-  const groups = gymMuscleGroups(gymSession.sets);
-
-  // Last time's numbers as faint placeholders, so an empty box still says
-  // what you did before.
-  const measureFields = (set, index, last = lastSetFor(set.exercise, index)?.set) => set.measure === "time" ? `
-      <div class="set-numbers">
-        <div class="field" style="flex:1;">
-          <label class="label" for="set-duration-${index}">Time</label>
-          <input type="text" inputmode="decimal" id="set-duration-${index}" value="${escapeHtml(formatDuration(set.duration))}" placeholder="${last?.measure === "time" && last.duration ? escapeHtml(formatDuration(last.duration)) : "mm:ss"}">
-        </div>
-        <div class="field" style="flex:1;">
-          <label class="label" for="set-distance-${index}">Distance (km)</label>
-          <input type="number" inputmode="decimal" step="0.01" id="set-distance-${index}" value="${set.distance}">
-        </div>
-        <div class="field" style="flex:1;">
-          <label class="label" for="set-rounds-${index}">Rounds</label>
-          <input type="number" inputmode="numeric" id="set-rounds-${index}" value="${set.rounds}">
-        </div>
-      </div>` : `
-      <div class="set-numbers">
-        <div class="field" style="flex:1;">
-          <label class="label" for="set-weight-${index}">Weight</label>
-          <input type="number" inputmode="decimal" id="set-weight-${index}" value="${set.weight}" placeholder="${last?.measure !== "time" && last?.weight !== "" && last?.weight != null ? escapeHtml(last.weight) : ""}">
-        </div>
-        <div class="field" style="flex:1;">
-          <label class="label" for="set-reps-${index}">Reps</label>
-          <input type="number" inputmode="numeric" id="set-reps-${index}" value="${set.reps}" placeholder="${last?.measure !== "time" && last?.reps ? escapeHtml(last.reps) : ""}">
-        </div>
-        <div class="field" style="flex:1;">
-          <label class="label" for="set-rounds-${index}">Rounds</label>
-          <input type="number" inputmode="numeric" id="set-rounds-${index}" value="${set.rounds}">
-        </div>
-      </div>`;
-
-  // Ordinary sets are numbered on their own, so a timer block doesn't push
-  // "Set 3" to "Set 8".
-  let setNo = 0;
-  const setCardHtml = (set, index) => `
-    <div class="card gym-set" style="margin-bottom:10px;">
-      <div class="card-head" style="align-items:center;">
-        <p class="label">Set ${++setNo}</p>
-        <div class="chips" role="group" aria-label="Measured by">
-          <button type="button" class="chip chip--sm" data-set-measure="reps" data-i="${index}" aria-pressed="${set.measure !== "time"}">Reps</button>
-          <button type="button" class="chip chip--sm" data-set-measure="time" data-i="${index}" aria-pressed="${set.measure === "time"}">Time / distance</button>
-        </div>
-      </div>
-      <div class="field" style="margin-top:10px;">
-        <label class="label" for="set-exercise-${index}">Exercise</label>
-        <input type="text" id="set-exercise-${index}" data-exercise-i="${index}" value="${escapeHtml(set.exercise)}" list="exercise-options">
-        ${set.exercise ? (() => { const h = lastSetHint(lastSetFor(set.exercise, index)); return h ? `<p class="set-hint">${escapeHtml(h)}</p>` : ""; })() : ""}
-      </div>
-      <div class="field">
-        <label class="label" for="set-muscle-${index}">Muscle group</label>
-        <input type="text" id="set-muscle-${index}" value="${escapeHtml(set.muscleGroup)}" list="muscle-options">
-      </div>
-      ${measureFields(set, index)}
-      <button type="button" class="btn btn--ghost btn--sm" data-remove-set="${index}" style="margin-top:8px;">Remove set</button>
-    </div>`;
-
-  // A timer run is one card: its title, then a short row per exercise with
-  // just the name and the number that varies (time, or reps). Muscle group,
-  // weight and rounds aren't shown here; saveGymSetInputs skips fields that
-  // aren't on screen, so they keep what the timer filled in.
-  const blockCardHtml = (block, rows) => `
-    <div class="card gym-set gym-set--block" style="margin-bottom:10px;">
-      <div class="card-head" style="align-items:center;">
-        <p class="label">Timer</p>
-        <button type="button" class="btn btn--ghost btn--sm" data-remove-block="${escapeHtml(block.id)}">Remove</button>
-      </div>
-      <p class="gym-block__title" style="margin-top:6px;">${escapeHtml(gymBlockTitle(block))}</p>
-      <div class="gym-block-edit">
-        ${rows.map(({ set, index }) => `
-          <div class="gym-block-edit__row">
-            <input type="text" id="set-exercise-${index}" value="${escapeHtml(set.exercise)}" list="exercise-options" aria-label="Exercise" placeholder="Exercise">
-            ${set.measure === "time"
-              ? `<input type="text" inputmode="decimal" id="set-duration-${index}" class="num" value="${escapeHtml(formatDuration(set.duration))}" aria-label="Time" placeholder="mm:ss">`
-              : `<input type="number" inputmode="numeric" id="set-reps-${index}" class="num" value="${set.reps}" aria-label="Reps" placeholder="reps">`}
-            <button type="button" class="gym-block-edit__x" data-remove-set="${index}" aria-label="Remove ${escapeHtml(set.exercise || "exercise")}">×</button>
-          </div>`).join("")}
-      </div>
-    </div>`;
-
-  const indexed = gymSession.sets.map((set, index) => ({ set, index, block: set.block }));
-  const setsHtml = gymSetGroups(indexed).map(g => g.block
-    ? blockCardHtml(g.block, g.sets)
-    : g.sets.map(({ set, index }) => setCardHtml(set, index)).join("")).join("");
-
-  form.dataset.sport = "gym";
-  form.innerHTML = `
-    <datalist id="exercise-options">${exerciseOptions}</datalist>
-    <datalist id="muscle-options">${muscleOptions}</datalist>
-    <datalist id="session-name-options">${nameOptions}</datalist>
-    <p class="label">${sportNames.gym} · ${escapeHtml(gymTypeLabel(gymSession.type))}</p>
-    <div class="field" style="margin-top:10px;">
-      <label class="label" for="gym-session-name">Session name (optional)</label>
-      <input type="text" id="gym-session-name" maxlength="60" list="session-name-options" value="${escapeHtml(gymSession.name)}" placeholder="${escapeHtml(groups.length ? groups.slice(0, 3).join(" · ") : "e.g. Push day")}">
-    </div>
-    ${gymSession.repeatedFrom ? `<p class="repeat-banner">Copied from ${formatFixtureDate(gymSession.repeatedFrom)}. Change anything that was different this time.</p>` : ""}
-    <div id="gym-sets-list" style="margin-top:10px;">${setsHtml || `<p class="empty-state">No sets yet.</p>`}</div>
-    <div class="gym-add-row">
-      <button type="button" id="gym-add-set-btn" class="btn btn--ghost">+ Add set</button>
-      <button type="button" id="gym-timer-btn" class="btn btn--ghost">⏱ Timer</button>
-    </div>
-    <button type="button" id="gym-finish-btn" class="btn" style="margin-top:16px;">Finish session</button>
-  `;
-
-  const persist = () => { if (!gymSession.editingMatchId) saveSessionProgress(); };
-  showRestBar();
-
-  document.getElementById("gym-session-name").addEventListener("change", (event) => {
-    gymSession.name = event.target.value.trim();
-    persist();
-  });
-
-  document.getElementById("gym-timer-btn").addEventListener("click", () => {
-    saveGymSetInputs();
-    persist();
-    openGymTimerSheet();
-  });
-
-  // New sets start as a copy of the one above (same exercise, weight, time),
-  // since most sets repeat the last one with a small change.
-  document.getElementById("gym-add-set-btn").addEventListener("click", () => {
-    saveGymSetInputs();
-    const last = gymSession.sets[gymSession.sets.length - 1];
-    // A new set never joins a timer block, even when copied from one.
-    gymSession.sets.push(last ? { ...last, block: null } : blankGymSet(gymSession.type === "cardio" ? "time" : "reps"));
-    persist();
-    renderGymSets();
-  });
-
-  form.querySelectorAll("[data-remove-set]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      saveGymSetInputs();
-      gymSession.sets.splice(Number(btn.dataset.removeSet), 1);
-      persist();
-      renderGymSets();
-    });
-  });
-
-  form.querySelectorAll("[data-remove-block]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      saveGymSetInputs();
-      gymSession.sets = gymSession.sets.filter(s => s.block?.id !== btn.dataset.removeBlock);
-      persist();
-      renderGymSets();
-    });
-  });
-
-  form.querySelectorAll("[data-set-measure]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      saveGymSetInputs();
-      gymSession.sets[Number(btn.dataset.i)].measure = btn.dataset.setMeasure;
-      persist();
-      renderGymSets();
-    });
-  });
-
-  form.querySelectorAll("[data-exercise-i]").forEach(input => {
-    input.addEventListener("change", () => {
-      const i = Number(input.dataset.exerciseI);
-      saveGymSetInputs();
-      const set = gymSession.sets[i];
-      const usual = lastMeasureFor(set.exercise);
-      const untouched = set.measure === "time" ? !set.duration && !set.distance : !set.weight && !set.reps && !set.rounds;
-      if (usual && usual !== set.measure && untouched) set.measure = usual;
-
-      // Fill in what's usually the same as last time: the muscle group, and
-      // the weight (reps are left for you, with last time's as a hint).
-      // Only into empty boxes, so nothing typed is overwritten.
-      if (!String(set.muscleGroup || "").trim()) set.muscleGroup = muscleGroupFor(set.exercise);
-      const last = lastSetFor(set.exercise, i)?.set;
-      // "bench press" becomes your usual "Bench press", so the session page
-      // (which groups by exact name) doesn't split one exercise in two.
-      if (last?.exercise && last.exercise !== set.exercise) set.exercise = last.exercise.trim();
-      let weightFilled = false;
-      if (set.measure !== "time" && set.weight === "" && last && last.measure !== "time" && last.weight !== "" && last.weight != null) {
-        set.weight = last.weight;
-        weightFilled = true;
-      }
-      persist();
-      renderGymSets();
-      // Carry on where the next thing to type is.
-      const next = set.measure === "time" ? `set-duration-${i}` : weightFilled ? `set-reps-${i}` : `set-weight-${i}`;
-      document.getElementById(next)?.focus();
-    });
-  });
-
-  document.getElementById("gym-finish-btn").addEventListener("click", () => {
-    // Each set's numbers, as far as they're on screen (reps or time mode).
-    const setChecks = gymSession.sets.flatMap((_, i) => [
-      { id: `set-weight-${i}`, rule: "weight", label: `Set ${i + 1} weight` },
-      { id: `set-reps-${i}`, rule: "reps", label: `Set ${i + 1} reps` },
-      { id: `set-rounds-${i}`, rule: "rounds", label: `Set ${i + 1} rounds` },
-      { id: `set-distance-${i}`, rule: "distance", label: `Set ${i + 1} distance` }
-    ]);
-    if (!validateFields(setChecks)) return;
-    saveGymSetInputs();
-    const unreadable = gymSession.sets.findIndex((s, i) =>
-      s.measure === "time" && document.getElementById(`set-duration-${i}`)?.value.trim() && s.duration === "");
-    if (unreadable !== -1) {
-      const input = document.getElementById(`set-duration-${unreadable}`);
-      input.focus();
-      alert("That time doesn't look right. Use minutes (25) or mm:ss (25:30).");
-      return;
-    }
-    finishGymSession();
-  });
-}
-
-function saveGymSetInputs() {
-  const val = (id) => document.getElementById(id)?.value ?? "";
-  // Only fields that are on screen are read. Switching a set between reps and
-  // time keeps whatever was typed in the other mode, and a timer block's short
-  // rows (name + one number) leave its muscle group, weight and rounds alone.
-  const shown = (id) => !!document.getElementById(id);
-  if (shown("gym-session-name")) gymSession.name = val("gym-session-name").trim();
-  gymSession.sets.forEach((set, index) => {
-    const id = (f) => `set-${f}-${index}`;
-    if (shown(id("exercise"))) set.exercise = val(id("exercise")).trim();
-    if (shown(id("muscle"))) set.muscleGroup = val(id("muscle")).trim();
-    if (set.measure === "time") {
-      if (shown(id("duration"))) set.duration = parseDuration(val(id("duration")));
-      if (shown(id("distance"))) set.distance = val(id("distance")) !== "" ? Number(val(id("distance"))) : "";
-    } else {
-      if (shown(id("weight"))) set.weight = val(id("weight")) !== "" ? Number(val(id("weight"))) : "";
-      if (shown(id("reps"))) set.reps = Number(val(id("reps"))) || "";
-    }
-    if (shown(id("rounds"))) set.rounds = Number(val(id("rounds"))) || "";
-  });
-}
-
 // --- Rest timer ---------------------------------------------------------------
-// A bar pinned to the bottom of the sets screen. It lives outside the form
+// A bar pinned to the bottom of the exercise screen. It lives outside the form
 // (which is rebuilt on every edit) and counts down from a fixed end time, so
 // re-renders and switching apps don't lose it.
 const REST_PRESETS = [60, 90, 120, 180];
@@ -788,7 +449,7 @@ function onRestBarClick(event) {
 // opposed to the rest bar between sets. Like the rest bar it runs off a start
 // time rather than counting ticks, so switching apps or locking the phone
 // doesn't make it drift. When it ends, what was done is added to the session as
-// time sets, which can be edited like any other set before saving.
+// time sets, which can be edited like any other set before saving (gym-entry.js).
 const GYM_TIMER_LEAD = 5; // seconds of "get ready" before intervals and AMRAP
 const gymTimer = { cfg: null, startedAt: 0, pausedAt: 0, pausedMs: 0, count: 0, key: "", beeped: "", ticker: null, finished: false };
 
@@ -841,16 +502,16 @@ function paintGymTimerSheet(cfg) {
         ${field("gt-rest", "Rest (sec)", cfg.rest, 'type="number" inputmode="numeric" min="0"')}
         ${field("gt-rounds", "Rounds", cfg.rounds, 'type="number" inputmode="numeric" min="1"')}
       </div>
-      ${field("gt-exercises", "Exercises (optional, in order)", cfg.exercises, 'type="text" placeholder="e.g. Burpees 10, Plank, Squats 15"')}
-      <p class="gt-hint">A round is once through the list. Add a number to count reps instead of time (Burpees 10). Leave it blank for plain on/off intervals.</p>`,
+      ${field("gt-exercises", "Exercises", cfg.exercises, 'type="text" placeholder="e.g. Burpees 10, Plank, Squats 15"')}
+      <p class="gt-hint">Add a number for reps: Burpees 10.</p>`,
     amrap: `
       ${field("gt-minutes", "Minutes", cfg.minutes, 'type="number" inputmode="numeric" min="1"')}
-      ${field("gt-name", "Name (optional)", cfg.name, 'type="text" placeholder="AMRAP"')}
-      ${field("gt-amrap-exercises", "Exercises in a round (optional)", cfg.amrapExercises || "", 'type="text" placeholder="e.g. Pull-ups 5, Push-ups 10, Squats 15"')}
-      <p class="gt-hint">Tap the big button each time you finish a round.</p>`,
+      ${field("gt-name", "Name", cfg.name, 'type="text" placeholder="AMRAP"')}
+      ${field("gt-amrap-exercises", "Exercises in a round", cfg.amrapExercises || "", 'type="text" placeholder="e.g. Pull-ups 5, Push-ups 10, Squats 15"')}
+      `,
     stopwatch: `
       ${field("gt-name", "Exercise", cfg.name, 'type="text" placeholder="e.g. Plank" list="exercise-options"')}
-      <p class="gt-hint">Counts up until you stop it. Good for holds.</p>`
+      `
   }[cfg.mode];
   sheet.innerHTML = `
     <div class="sheet__backdrop" data-gt-close></div>
@@ -866,7 +527,7 @@ function paintGymTimerSheet(cfg) {
         </div>
         ${modeFields}
         <datalist id="gt-muscle-options">${muscleOptions}</datalist>
-        ${field("gt-muscle", "Muscle group (optional)", cfg.muscle, 'type="text" list="gt-muscle-options" placeholder="e.g. Core"')}
+        ${field("gt-muscle", "Body area", cfg.muscle, 'type="text" list="gt-muscle-options" placeholder="e.g. Core"')}
         <p class="gt-error" id="gt-error" role="alert"></p>
         <button type="button" class="btn" data-gt-start>Start</button>
       </div>
@@ -1152,7 +813,7 @@ function finishGymTimer(early) {
               <div class="review-ex__sets"><span class="set-pill num">${escapeHtml(describeGymSet(s))}</span></div>
             </div>`).join("")).join("")}
         </div>
-        <p class="gt-hint">You can change anything on the sets screen before saving.</p>`
+        `
       : `<p class="gt__next">Nothing to log: no rounds were finished.</p>`}
     </div>
     <div class="gt__controls">
@@ -1200,15 +861,8 @@ function onGymTimerClick(event) {
     const sets = gymTimer.pending || [];
     closeGymTimer();
     if (!gymSession) return;
-    // A blank set left at the end (e.g. just tapped + Add set) is replaced
-    // rather than left behind as an empty one.
-    const last = gymSession.sets[gymSession.sets.length - 1];
-    const blank = last && !last.exercise && !last.weight && !last.reps && !last.duration && !last.distance;
-    if (blank) gymSession.sets.pop();
     gymSession.sets.push(...sets);
-    if (!gymSession.editingMatchId) saveSessionProgress();
-    renderGymSets();
-    document.getElementById(`set-exercise-${gymSession.sets.length - sets.length}`)?.scrollIntoView({ block: "center" });
+    gymEntryGo(null); // the overview, where it can be seen and changed
   }
 }
 
@@ -1244,40 +898,8 @@ function shortSetLabel(s) {
     return [s.duration ? formatDuration(s.duration) : "", s.distance ? `${Number(s.distance).toLocaleString("en-GB", { maximumFractionDigits: 2 })} km` : "",
       s.rounds && s.rounds > 1 ? `×${s.rounds}` : ""].filter(Boolean).join(" · ") || "–";
   }
-  const base = `${s.weight || 0}×${s.reps || "?"}`;
+  const base = s.weight ? `${s.weight}×${s.reps || "?"}` : `${s.reps || "?"} reps`;
   return s.rounds && s.rounds > 1 ? `${base} ×${s.rounds}` : base;
-}
-
-function gymReviewHtml() {
-  const sum = summariseGymSession(gymSession.sets);
-  const counts = gymCounts(gymSession.sets);
-  return `
-    <p class="label">${gymSession.editingMatchId ? "Review changes" : "Review session"}</p>
-    <h2 class="review-title">${escapeHtml(gymSessionTitle(gymSession))}</h2>
-    <div class="stats" style="margin-top:12px;">
-      ${counts.sets ? `<div><span class="stat-value num">${counts.sets}</span><p class="label">Sets</p></div>` : ""}
-      ${counts.exercises ? `<div><span class="stat-value num">${counts.exercises}</span><p class="label">Exercises</p></div>` : ""}
-      ${counts.blocks ? `<div><span class="stat-value num">${counts.blocks}</span><p class="label">${counts.blocks === 1 ? "Timer block" : "Timer blocks"}</p></div>` : ""}
-      ${sum.volume ? `<div><span class="stat-value num">${Math.round(sum.volume).toLocaleString("en-GB")}</span><p class="label">kg lifted</p></div>` : ""}
-      ${sum.seconds ? `<div><span class="stat-value num">${formatDuration(sum.seconds)}</span><p class="label">Time</p></div>` : ""}
-      ${sum.km ? `<div><span class="stat-value num">${sum.km.toLocaleString("en-GB", { maximumFractionDigits: 2 })}</span><p class="label">km</p></div>` : ""}
-    </div>
-    ${sum.problems.length ? `
-      <div class="review-warn" role="alert">
-        ${sum.problems.map(p => `<p>${escapeHtml(p.text)}</p>`).join("")}
-      </div>` : ""}
-    <div class="card review-list">
-      ${sum.blocks.map(b => gymBlockCardHtml(b.block, b.sets)).join("")}
-      ${sum.byExercise.map(g => `
-        <div class="review-ex">
-          <div class="review-ex__head">
-            <span class="review-ex__name">${escapeHtml(g.name)}</span>
-            ${g.muscle ? `<span class="label">${escapeHtml(g.muscle)}</span>` : ""}
-          </div>
-          <div class="review-ex__sets">${g.sets.map(s => `<span class="set-pill num">${escapeHtml(shortSetLabel(s))}</span>`).join("")}</div>
-        </div>`).join("")}
-    </div>
-    <button type="button" id="gym-back-to-sets" class="btn btn--ghost btn--sm" style="margin:4px 0 8px;">← Back to sets</button>`;
 }
 
 // What gets written to gym_sets. A set stores only the fields for its measure,
@@ -1305,137 +927,10 @@ function gymSetRow(set, index, matchId) {
   };
 }
 
-function finishGymSession() {
-  const existing = gymSession.editingMatchId ? matches.find(m => m.id === gymSession.editingMatchId) : null;
-  hideRestBar();
-
-  form.innerHTML = `
-    ${gymReviewHtml()}
-    <div class="field">
-      <label class="label" for="gym-date">Date</label>
-      <input type="date" id="gym-date" max="${todayISODate()}" value="${existing ? existing.date : todayISODate()}" required>
-    </div>
-    <div class="field">
-      <label class="label" for="gym-rating">Rating (optional, 1–10)</label>
-      <input type="number" inputmode="numeric" min="1" max="10" id="gym-rating" value="${existing ? existing.matchRating ?? "" : ""}">
-    </div>
-    <div class="field">
-      <label class="label" for="gym-notes">Notes (optional)</label>
-      <input type="text" id="gym-notes" value="${escapeHtml(existing?.notes)}">
-    </div>
-    <button type="button" id="gym-save-btn" class="btn">${existing ? "Save Changes" : "Save Session"}</button>
-  `;
-
-  document.getElementById("gym-back-to-sets").addEventListener("click", renderGymSets);
-
-  document.getElementById("gym-save-btn").addEventListener("click", async () => {
-    if (!validateFields([{ id: "gym-date", rule: "date" }, { id: "gym-rating", rule: "rating" }])) return;
-    const userId = await ensureSignedIn();
-    if (!userId) {
-      alert("Couldn't verify your session — try again.");
-      return;
-    }
-
-    const dateValue = document.getElementById("gym-date").value;
-    const ratingValue = document.getElementById("gym-rating").value.trim() === "" ? null : Number(document.getElementById("gym-rating").value);
-    const notesValue = document.getElementById("gym-notes").value || null;
-
-    if (gymSession.editingMatchId) {
-      const matchId = gymSession.editingMatchId;
-
-      const { error: matchError } = await supabaseClient
-        .from("matches")
-        .update({ date: dateValue, match_rating: ratingValue, notes: notesValue })
-        .eq("id", matchId);
-      if (matchError) {
-        console.error("Failed to update session:", matchError);
-        alert("Something went wrong updating this session — check the console.");
-        return;
-      }
-
-      const { error: detailError } = await supabaseClient
-        .from("gym_details")
-        .update({ type: gymSession.type, name: gymSession.name || null })
-        .eq("match_id", matchId);
-      // An edit can't be rolled back, so say exactly what didn't save and leave
-      // the screen open so they can try again, instead of failing silently.
-      if (detailError) {
-        console.error("Failed to update gym details:", detailError);
-        alert("The session's date and notes saved, but the session type didn't. Try saving again.");
-        return;
-      }
-
-      const { error: deleteSetsError } = await supabaseClient.from("gym_sets").delete().eq("match_id", matchId);
-      if (deleteSetsError) {
-        console.error("Failed to clear old sets:", deleteSetsError);
-        alert("The session saved, but the sets couldn't be updated. Try saving again.");
-        return;
-      }
-
-      const setRows = gymSession.sets.map((set, index) => gymSetRow(set, index, matchId));
-      const { error: setsError } = await supabaseClient.from("gym_sets").insert(setRows);
-      if (setsError) {
-        console.error("Failed to save updated sets:", setsError);
-        alert("The session saved, but the sets didn't. Try saving again.");
-        return;
-      }
-
-    } else {
-      const { data: matchRow, error: matchError } = await supabaseClient
-        .from("matches")
-        .insert({ user_id: userId, sport: "gym", date: dateValue, match_rating: ratingValue, notes: notesValue })
-        .select()
-        .single();
-      if (matchError) {
-        console.error("Failed to save session:", matchError);
-        alert("Something went wrong saving this session — check the console.");
-        return;
-      }
-
-      const { error: detailError } = await supabaseClient
-        .from("gym_details")
-        .insert({ match_id: matchRow.id, type: gymSession.type, name: gymSession.name || null });
-
-      const setRows = gymSession.sets.map((set, index) => gymSetRow(set, index, matchRow.id));
-      const { error: setsError } = detailError
-        ? { error: null }
-        : await supabaseClient.from("gym_sets").insert(setRows);
-
-      // A matches row without its gym_details/sets is what used to break the
-      // feed. Undo the half-save (child rows go with it) and keep the session in
-      // progress so nothing typed is lost.
-      if (detailError || setsError) {
-        console.error("Failed to save session details:", detailError || setsError);
-        await supabaseClient.from("matches").delete().eq("id", matchRow.id);
-        alert("Something went wrong saving this session, so nothing was saved. Your sets are still here; try again.");
-        return;
-      }
-
-      clearSessionProgress();
-    }
-
-    gymSession = null;
-    matches = await loadMatchesFromSupabase();
-    renderView();
-    closeEntryScreen();
-  });
-}
-
 function saveSessionProgress() {
   localStorage.setItem("inProgressGymSession", JSON.stringify(gymSession));
 }
 
 function clearSessionProgress() {
   localStorage.removeItem("inProgressGymSession");
-}
-
-function editGymSession(match) {
-  gymSession = {
-    editingMatchId: match.id,
-    type: match.type,
-    name: match.sessionName || "",
-    sets: copySetsForRepeat(match.sets)
-  };
-  openScreen("Edit session");
-  renderGymSets();
 }
