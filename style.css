@@ -644,15 +644,6 @@ div.team-leader { cursor: default; }
   white-space: nowrap;
 }
 
-.repeat-banner {
-  margin: var(--s-2) 0 0;
-  padding: var(--s-2) var(--s-3);
-  border-radius: var(--r-field);
-  background: color-mix(in oklab, var(--sport) 14%, transparent);
-  color: var(--text);
-  font: var(--t-body);
-}
-
 /* --- Social: feed scope, friend cards, people --- */
 
 /* You | Following: two chips that read as one control */
@@ -1084,8 +1075,6 @@ body.rest-bar-on #match-form { padding-bottom: 96px; }
 /* Gym set numbers: a row of fields that wraps in OAP mode, where three big
    inputs side by side cut off values like "73.75". */
 .set-numbers { display: flex; gap: 8px; }
-/* "Last: 60kg × 8 · 12 Nov" under a set's exercise name. */
-.set-hint { margin: 6px 0 0; font: var(--t-body); color: var(--muted); }
 .set-numbers .field { flex: 1 1 0; min-width: 0; }
 [data-size="clear"] .set-numbers { flex-wrap: wrap; }
 [data-size="clear"] .set-numbers .field { flex: 1 1 40% !important; } /* beats the inline flex:1 */
@@ -1151,8 +1140,6 @@ body.rest-bar-on #match-form { padding-bottom: 96px; }
 [data-size="clear"] .sc-pending__thumb { width: 56px; height: 56px; }
 
 /* --- Gym workout timer (intervals / AMRAP / stopwatch) -------------------- */
-.gym-add-row { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
-.gym-add-row .btn { flex: 1; }
 .gt-modes { display: flex; gap: var(--s-2); margin-bottom: var(--s-3); flex-wrap: wrap; }
 .gt-hint { font: var(--t-body); color: var(--muted); margin: 0 0 var(--s-3); }
 .gt-error { font: var(--t-body); color: var(--negative); margin: 0 0 var(--s-2); min-height: 1em; }
@@ -1284,7 +1271,6 @@ body.gym-timer-on { overflow: hidden; }
 .gym-block__row { display: flex; justify-content: space-between; gap: var(--s-3); padding: 4px 0; font: var(--t-body); color: var(--text); }
 .gym-block__ex { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gym-block__val { color: var(--muted); flex: none; }
-.gym-set--block { border-left: 0; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--sport) 40%, transparent); }
 [data-size="clear"] .season-table--wide { min-width: 27rem; }
 [data-size="clear"] .season-table--wide th + th, [data-size="clear"] .season-table--wide td + td { width: 3rem; }
 /* Names stay put while the numbers scroll sideways. */
@@ -1598,3 +1584,63 @@ html.yis-open { overflow: hidden; }
 /* Filled in later, so it mustn't add a gap when empty or lose the one between cards. */
 .card-slot { display: contents; }
 .card-slot > .card, .card-slot + .card { margin-top: var(--s-3); }
+
+/* --- Gym entry: one exercise per screen (gym-entry.js) --- */
+.gym-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); margin-top: var(--s-2); }
+.gym-type {
+  min-height: 76px; border-radius: var(--r-card); cursor: pointer;
+  background: var(--raised); border: 1px solid var(--line-strong); color: var(--text); font: var(--t-card);
+}
+.gym-type:active { background: color-mix(in oklab, var(--sport) 24%, var(--raised)); }
+.gym-list { padding-top: 4px; padding-bottom: 4px; }
+.gym-list[hidden] { display: none; }
+.gym-chevron { color: var(--muted); font: 400 1.5rem/1 var(--font-ui); flex: none; }
+.gym-foot { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
+.gym-foot .btn { flex: 1; }
+
+/* Names are edited in place: they look like a heading until tapped. */
+#match-form input.gym-name {
+  width: 100%; border-color: transparent; background: transparent; text-align: center;
+  padding: 4px 8px; font: var(--t-title); letter-spacing: var(--track-tight);
+}
+#match-form input.gym-name:focus { background: var(--surface); border-color: var(--line-strong); }
+.gym-tags { display: flex; justify-content: center; gap: 6px; }
+.gym-last { margin: 0; text-align: center; font: var(--t-body); color: var(--muted); }
+.gym-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+button.set-pill { min-height: 40px; padding-inline: 14px; border: 1px solid transparent; color: var(--text); cursor: pointer; }
+button.set-pill[aria-pressed="true"] { border-color: var(--sport); }
+.set-pill[data-todo="true"] { background: transparent; border: 1px dashed var(--line-strong); color: var(--muted); }
+
+.gym-step { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: var(--s-2); }
+.gym-unit { text-transform: none; letter-spacing: 0; }
+.gym-step .stepper { justify-content: center; gap: var(--s-3); }
+#match-form .gym-step input {
+  width: 9.5rem; min-height: 0; padding: 0; border: 0; background: none; text-align: center; color: var(--text);
+  font: 700 1.25rem var(--font-ui); font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield;
+}
+#match-form .gym-step .stepper--lg input { height: 3.75rem; font: var(--t-hero-xl); letter-spacing: -.05em; }
+.gym-step input::-webkit-inner-spin-button, .gym-step input::-webkit-outer-spin-button { appearance: none; -webkit-appearance: none; margin: 0; }
+#match-form .gym-step .stepper--lg input[data-len="5"], [data-size="clear"] #match-form .gym-step .stepper--lg input[data-len="4"] { font-size: 2.75rem; }
+#match-form .gym-step .stepper--lg input:is([data-len="6"], [data-len="7"]), [data-size="clear"] #match-form .gym-step .stepper--lg input[data-len="5"] { font-size: 2.2rem; }
+.gym-step--small { flex-direction: row; justify-content: center; gap: var(--s-3); margin: var(--s-2) 0; }
+.gym-step--small { flex-wrap: wrap; }
+.gym-step--small .stepper { gap: 4px; }
+#match-form .gym-step--small input { width: 3.5ch; }
+
+.gym-ex { display: block; width: 100%; padding: var(--s-3) 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); text-align: left; font: inherit; }
+button.gym-ex { cursor: pointer; }
+.gym-ex:first-child { border-top: 0; }
+.gym-ex .gym-block { margin-top: 0; }
+.gym-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; font: var(--t-body); }
+[data-size="clear"] #match-form .gym-step input { width: 8.5rem; }
+[data-size="clear"] #match-form .gym-step .stepper--lg input { height: 4.25rem; }
+[data-size="clear"] #match-form .gym-step--small input { width: 3.5ch; }
+.gym-rail .chip, .gym-foot .btn { white-space: nowrap; }
+.gym-rail .chip { flex: none; }
+.gym-foot #gym-next { flex: 1.5; }
+.gym-foot .btn { padding-inline: var(--s-2); }
+/* These two sit outside a .field box, so they need its look themselves. */
+#match-form #gym-find, #match-form .gym-block-edit input {
+  width: 100%; min-width: 0; min-height: 52px; padding: 0 var(--s-3); border-radius: var(--r-field);
+  background: var(--surface); border: 1px solid var(--line-strong); color: var(--text); font: var(--t-value);
+}
