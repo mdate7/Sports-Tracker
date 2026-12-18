@@ -88,7 +88,17 @@ function calMatchText(m) {
 }
 
 const CAL_DUMBBELL = '<svg viewBox="0 0 24 12" width="22" height="11" fill="currentColor" aria-hidden="true"><rect x="0" y="4" width="2.500" height="4" rx="1"/><rect x="3" y="0.500" width="4" height="11" rx="1.300"/><rect x="7" y="4.750" width="10" height="2.500"/><rect x="17" y="0.500" width="4" height="11" rx="1.300"/><rect x="21.500" y="4" width="2.500" height="4" rx="1"/></svg>';
-const calChipHtml = (e) => (e.sport === "gym" && !e.text ? CAL_DUMBBELL : escapeHtml(e.text));
+// A bare number on a golf day could be anything: a flag means shots in a
+// round, a ball means balls hit in practice. calLegendHtml says so too.
+const CAL_FLAG = '<svg viewBox="0 0 10 12" width="8" height="10" fill="currentColor" aria-hidden="true"><path d="M1 0.500h1.300v11H1z"/><path d="M2.300 0.800 9.500 3.600 2.300 6.400z"/></svg>';
+const CAL_BALL = '<svg viewBox="0 0 10 12" width="8" height="10" fill="currentColor" aria-hidden="true"><circle cx="5" cy="6" r="4"/></svg>';
+// "round", "practice", or "" when there's no number to explain.
+const calGolfKind = (e) => (e.sport !== "golf" || !e.match || e.text === "✓" ? "" : e.match.golfKind === "practice" ? "practice" : "round");
+function calChipHtml(e) {
+  if (e.sport === "gym" && !e.text) return CAL_DUMBBELL;
+  const golf = calGolfKind(e);
+  return `${golf ? (golf === "practice" ? CAL_BALL : CAL_FLAG) : ""}${escapeHtml(e.text)}`;
+}
 
 function calMatchEvent(m) {
   return { date: String(m.date).slice(0, 10), sport: m.sport, match: m, kind: "mine", text: calMatchText(m) };
@@ -172,6 +182,9 @@ function calEventLabel(e) {
     const vs = `${e.fixture.team.name} ${e.fixture.is_home ? "at home to" : "away to"} ${e.fixture.opponent || "unknown opponent"}`;
     return e.kind === "next" ? vs : `${vs}, ${e.text}`;
   }
+  const golf = calGolfKind(e);
+  if (golf) return golf === "practice" ? `Golf practice, ${e.text} balls` : `Golf, ${e.text} shots`;
+  if (isCardio(e.sport) && e.match?.distanceM) return `${sportNames[e.sport]} ${cardioDistance(e.sport, e.match.distanceM)}`;
   return `${sportNames[e.sport] || e.sport} ${e.text === "✓" ? "" : e.text}`.trim();
 }
 
@@ -206,7 +219,7 @@ function calMonthHtml([from, to], byDay) {
       <button type="button" class="cal-day${ev.length ? " cal-day--on" : ""}${d === today ? " cal-day--today" : ""}" data-cal-day="${d}"
         aria-pressed="${d === calState.day}" aria-label="${escapeHtml(`${long}${d === today ? ", today" : ""}: ${ev.map(calEventLabel).join("; ") || "nothing on"}`)}">
         <span class="cal-day__n num">${Number(d.slice(8))}</span>
-        ${shown.map(e => `<span class="cal-chip num${e.sport === "gym" ? " cal-chip--word" : ""}" ${calMarkAttrs(e)}>${calChipHtml(e)}</span>`).join("")}
+        ${shown.map(e => `<span class="cal-chip num${e.sport === "gym" ? " cal-chip--word" : calGolfKind(e) ? " cal-chip--golf" : ""}${e.text.length > 4 || /\dm$/.test(e.text) ? " cal-chip--wide" : ""}" ${calMarkAttrs(e)}>${calChipHtml(e)}</span>`).join("")}
         ${ev.length > 2 ? `<span class="cal-more num">+${ev.length - 1}</span>` : ""}
       </button>`);
   }
@@ -247,7 +260,12 @@ function calLegendHtml(events) {
     ? [["Win", `data-kind="mine" data-outcome="W"`], ["Draw", `data-kind="mine" data-outcome="D"`], ["Loss", `data-kind="mine" data-outcome="L"`]]
     : events.some(e => e.kind === "team") ? [["You played", `data-kind="mine"`], ["You didn't", `data-kind="team"`]] : [];
   if (events.some(e => e.kind === "next")) items.push(["No result yet", `data-kind="next"`]);
-  return items.length ? `<p class="cal-legend">${items.map(([label, attrs]) => `<span><i class="cal-key" data-sport="football" ${attrs}></i>${label}</span>`).join("")}</p>` : "";
+  const keys = items.map(([label, attrs]) => `<span><i class="cal-key" data-sport="football" ${attrs}></i>${label}</span>`);
+  // Only the month view has numbers to explain.
+  const golf = calState.zoom === "month" ? events.map(calGolfKind) : [];
+  if (golf.includes("round")) keys.push(`<span>${CAL_FLAG}Golf shots</span>`);
+  if (golf.includes("practice")) keys.push(`<span>${CAL_BALL}Practice balls</span>`);
+  return keys.length ? `<p class="cal-legend">${keys.join("")}</p>` : "";
 }
 
 // A team game's card: the same shape as a feed card, opening the team page.
