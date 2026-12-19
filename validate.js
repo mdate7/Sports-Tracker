@@ -83,7 +83,7 @@ function validationMessage(raw, rule) {
 }
 
 function showFieldError(input, message) {
-  const holder = input.closest(".field, .gym-step") || input.parentElement;
+  const holder = input.closest(".field, .gym-nums") || input.parentElement;
   let el = holder.querySelector(`.field-error[data-for="${input.id || input.dataset.validateId}"]`);
   if (!message) {
     input.removeAttribute("aria-invalid");

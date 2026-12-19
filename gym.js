@@ -295,7 +295,6 @@ function copySetsForRepeat(sets) {
 // A bar pinned to the bottom of the exercise screen. It lives outside the form
 // (which is rebuilt on every edit) and counts down from a fixed end time, so
 // re-renders and switching apps don't lose it.
-const REST_PRESETS = [60, 90, 120, 180];
 const rest = { endAt: null, duration: null, interval: null, doneTimer: null, audio: null };
 
 function restBarEl() {
@@ -335,7 +334,7 @@ function paintRest(state) {
   if (state === "done") {
     bar.dataset.state = "done";
     bar.innerHTML = `
-      <span class="rest-bar__done">Rest over, go again</span>
+      <span class="rest-bar__done">Rest over</span>
       <button type="button" class="chip" data-rest-start="${rest.duration}">Again</button>
       <button type="button" class="chip" data-rest-dismiss>OK</button>`;
     return;
@@ -347,17 +346,16 @@ function paintRest(state) {
     bar.innerHTML = `
       <span class="rest-bar__time num" aria-live="off">${formatDuration(left)}</span>
       <span class="rest-bar__track" aria-hidden="true"><i style="width:${pct}%"></i></span>
+      <button type="button" class="chip" data-rest-add="-15" aria-label="Take off 15 seconds">−15s</button>
       <button type="button" class="chip" data-rest-add="15" aria-label="Add 15 seconds">+15s</button>
       <button type="button" class="chip" data-rest-stop>Stop</button>`;
     return;
   }
+  // One button, for the length you last used. −15s and +15s while it runs
+  // change that length, so there's no list of times to choose from.
   const last = lastRestPreset();
   bar.dataset.state = "idle";
-  bar.innerHTML = `
-    <span class="label">Rest</span>
-    <span class="rest-bar__presets">
-      ${REST_PRESETS.map(s => `<button type="button" class="chip" data-rest-start="${s}" aria-pressed="${s === last}" aria-label="Start a ${formatDuration(s)} rest">${formatDuration(s)}</button>`).join("")}
-    </span>`;
+  bar.innerHTML = `<button type="button" class="rest-bar__start" data-rest-start="${last}">Rest <span class="num">${formatDuration(last)}</span></button>`;
 }
 
 function startRest(seconds) {
@@ -435,8 +433,10 @@ function onRestBarClick(event) {
   if (start) { startRest(Number(start.dataset.restStart)); return; }
   const add = event.target.closest("[data-rest-add]");
   if (add && rest.endAt) {
-    rest.endAt += Number(add.dataset.restAdd) * 1000;
-    rest.duration += Number(add.dataset.restAdd);
+    const change = Number(add.dataset.restAdd);
+    rest.endAt += change * 1000;
+    rest.duration = Math.max(15, rest.duration + change);
+    try { localStorage.setItem("gymRestSeconds", String(rest.duration)); } catch (e) { /* fine */ }
     tickRest();
     return;
   }

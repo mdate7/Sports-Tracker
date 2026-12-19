@@ -2,15 +2,18 @@
 // at a time. Four screens, all drawn into the form:
 //
 //   setup     pick a type, or repeat a recent session
-//   picker    choose the next exercise (your usual ones, or type a new one)
-//   exercise  big steppers for weight and reps, and "Log set"
+//   picker    what you've done so far and your usual exercises, or type a new one
+//   exercise  the numbers in a row with one − / + for the one you've tapped,
+//             and "Log set"
 //   overview  everything so far, then date, rating, notes and Save
 //
 // gymSession (gym.js) holds the session. On top of its sets it has:
 //   entry  what's on screen: null for the overview, { pick: true } for the
 //          picker, { blockId } for a timer block, or an exercise:
-//          { name, muscleGroup, measure, draft, editing, dirty }.
-//          draft is what the steppers show; it only becomes a set when it's
+//          { name, muscleGroup, measure, draft, editing, dirty, field, details }.
+//          field is the number − and + change; details is whether the name,
+//          body area and reps/time are open for changing.
+//          draft is what the numbers show; it only becomes a set when it's
 //          logged, so opening an exercise never leaves an empty set behind.
 //          editing is the index of the set being changed, or null for a new one.
 //   extra  { date, rating, notes } typed on the overview, so going back to
@@ -175,7 +178,8 @@ function gymEntryOpen(name, editing = null) {
     measure: here?.measure || lastMeasureFor(name) || (["cardio", "class"].includes(gymSession.type) ? "time" : "reps"),
     draft: gymEntryDraftOf(before),
     editing: next,
-    dirty: false
+    dirty: false,
+    field: gymSession.entry?.draft && normExercise(gymSession.entry.name) === normExercise(name) ? gymSession.entry.field : null
   };
   gymEntrySave();
   renderGymSets();
@@ -203,31 +207,13 @@ function gymEntryGo(entry) {
   window.scrollTo(0, 0);
 }
 
-// The session so far, along the top: tap to jump, + for another.
-function gymEntryRailHtml(current) {
-  const chips = gymEntryExercises().map(x => {
-    const left = x.at.filter(i => gymSession.sets[i].todo).length;
-    return { key: x.key, html: `<button type="button" class="chip" data-gym-goto="${escapeHtml(x.name)}" data-sport="gym" aria-pressed="${x.key === current}">${escapeHtml(x.name || "Unnamed")} <span class="num">${left ? `${x.at.length - left}/${x.at.length}` : x.at.length}</span></button>` };
-  });
-  const entry = gymSession.entry;
-  // Picked but nothing logged yet.
-  if (entry?.draft && !chips.some(c => c.key === current)) chips.push({ html: `<button type="button" class="chip" data-sport="gym" aria-pressed="true">${escapeHtml(entry.name)}</button>` });
-  if (!chips.length) return "";
-  return `<div class="rail gym-rail" role="group" aria-label="Exercises in this session">
-    ${chips.map(c => c.html).join("")}
-    <button type="button" class="chip" data-gym-pick aria-pressed="${!!entry?.pick}" aria-label="Another exercise">+</button>
-  </div>`;
-}
-
-function gymEntryWireRail() {
+function gymEntryWireLinks() {
   form.querySelectorAll("[data-gym-goto]").forEach(btn => btn.addEventListener("click", () => {
     if (gymEntryLeave()) gymEntryOpen(btn.dataset.gymGoto);
   }));
   form.querySelectorAll("[data-gym-pick]").forEach(btn => btn.addEventListener("click", () => gymEntryGo({ pick: true })));
   form.querySelectorAll("[data-gym-finish]").forEach(btn => btn.addEventListener("click", () => gymEntryGo(null)));
   form.querySelectorAll("[data-gym-timer]").forEach(btn => btn.addEventListener("click", () => { if (gymEntryLeave()) openGymTimerSheet(); }));
-  const on = form.querySelector('.gym-rail [aria-pressed="true"]');
-  if (on) on.parentElement.scrollLeft = on.offsetLeft - on.parentElement.offsetLeft - 60;
 }
 
 // --- Choosing an exercise ------------------------------------------------------------
@@ -254,34 +240,41 @@ function gymEntryUsuals() {
 
 function gymEntryPickerScreen() {
   const usuals = gymEntryUsuals();
-  const areas = [...new Set(usuals.map(x => x.area).filter(Boolean))].slice(0, 8);
-  const isClass = gymSession.type === "class";
+  const label = gymSession.type === "class" ? "Class or exercise" : "Exercise";
+  // This session's exercises come first, so going back to one (or swapping
+  // between two) is as easy as starting the next.
+  const here = gymEntryExercises().map(x => {
+    const sets = x.at.map(i => gymSession.sets[i]);
+    const left = sets.filter(s => s.todo).length;
+    const done = sets.filter(s => !s.todo).map(shortSetLabel).join(", ");
+    return { html: gymEntryRowHtml(`data-gym-goto="${escapeHtml(x.name)}"`, x.name, [done, left ? `${gymSetsWord(left)} to do` : ""].filter(Boolean).join(" · ")) };
+  });
   form.innerHTML = `
     ${gymDatalist()}
-    ${gymEntryRailHtml(null)}
-    <input type="text" id="gym-find" autocomplete="off" maxlength="60" placeholder="${isClass ? "Class or exercise" : "Exercise"}" aria-label="${isClass ? "Class or exercise" : "Exercise"}">
-    ${areas.length > 1 ? `<div class="rail" id="gym-areas" role="group" aria-label="Body area">${areas.map(a => `<button type="button" class="chip" data-gym-area="${escapeHtml(a)}" data-sport="gym" aria-pressed="false">${escapeHtml(a)}</button>`).join("")}</div>` : ""}
+    <input type="search" id="gym-find" autocomplete="off" maxlength="60" placeholder="${label}" aria-label="${label}">
+    ${here.length ? `<div class="card gym-list gym-list--here" id="gym-here">${here.map(x => x.html).join("")}</div>` : ""}
     <div class="card gym-list" id="gym-found"></div>
-    <div class="gym-foot">
+    <div class="gym-foot gym-foot--stick">
       <button type="button" class="btn btn--ghost" data-gym-timer>Timer</button>
-      ${gymSession.sets.length ? `<button type="button" class="btn btn--ghost" data-gym-finish>Finish</button>` : ""}
+      ${gymSession.sets.length ? `<button type="button" class="btn" data-gym-finish>Finish</button>` : ""}
     </div>`;
-  showRestBar();
-  if (!gymSession.sets.length) hideRestBar(); // nothing to rest from yet
-  gymEntryWireRail();
+  if (rest.endAt) showRestBar(); else hideRestBar();
+  gymEntryWireLinks();
 
   const find = document.getElementById("gym-find");
   const list = document.getElementById("gym-found");
-  let area = "";
   const paint = () => {
     const typed = find.value.trim();
     const q = typed.toLowerCase();
-    const hits = usuals.filter(x => (!area || x.area === area) && x.name.toLowerCase().includes(q)).slice(0, 8);
+    // Typing a body area ("legs") finds its exercises too.
+    const hits = usuals.filter(x => x.name.toLowerCase().includes(q) || (q.length > 2 && `${x.area} ${x.muscle}`.toLowerCase().includes(q))).slice(0, typed ? 12 : 6);
     const known = usuals.some(x => x.key === q) || gymEntrySetsOf(typed).length;
     const rows = hits.map(x => gymEntryRowHtml(`data-gym-choose="${escapeHtml(x.name)}"`, x.name, gymEntryLastTime(x.name)));
-    if (typed && !known) rows.unshift(gymEntryRowHtml(`data-gym-choose="${escapeHtml(typed)}"`, `Add “${typed}”`, ""));
+    if (typed && !known) rows.push(gymEntryRowHtml(`data-gym-choose="${escapeHtml(typed)}"`, `Add “${typed}”`, ""));
     list.innerHTML = rows.join("");
     list.hidden = !rows.length;
+    const done = document.getElementById("gym-here");
+    if (done) done.hidden = !!typed;
   };
   paint();
   find.addEventListener("input", paint);
@@ -289,13 +282,6 @@ function gymEntryPickerScreen() {
     if (event.key !== "Enter") return;
     event.preventDefault();
     if (find.value.trim()) gymEntryOpen(find.value.trim());
-  });
-  document.getElementById("gym-areas")?.addEventListener("click", (event) => {
-    const chip = event.target.closest("[data-gym-area]");
-    if (!chip) return;
-    area = area === chip.dataset.gymArea ? "" : chip.dataset.gymArea;
-    form.querySelectorAll("[data-gym-area]").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.gymArea === area)));
-    paint();
   });
   list.addEventListener("click", (event) => {
     const row = event.target.closest("[data-gym-choose]");
@@ -306,11 +292,11 @@ function gymEntryPickerScreen() {
 // --- One exercise ----------------------------------------------------------------------
 
 const GYM_STEPS = {
-  weight: { label: "Weight", unit: "kg", mode: "decimal", less: "Less weight", more: "More weight" },
-  reps: { label: "Reps", mode: "numeric", less: "Fewer reps", more: "More reps" },
-  duration: { label: "Time", mode: "decimal", less: "Less time", more: "More time" },
-  distance: { label: "Distance", unit: "km", mode: "decimal", less: "Less distance", more: "More distance" },
-  rounds: { label: "Rounds", mode: "numeric", less: "Fewer rounds", more: "More rounds" }
+  weight: { label: "kg", name: "Weight in kg", mode: "decimal", less: "Less weight", more: "More weight" },
+  reps: { label: "reps", name: "Reps", mode: "numeric", less: "Fewer reps", more: "More reps" },
+  duration: { label: "time", name: "Time", mode: "decimal", less: "Less time", more: "More time" },
+  distance: { label: "km", name: "Distance in km", mode: "decimal", less: "Less distance", more: "More distance" },
+  rounds: { label: "rounds", name: "Rounds", mode: "numeric", less: "Fewer rounds", more: "More rounds" }
 };
 
 // Where + and − go next: to the next multiple, so 61 goes to 62.5, not 63.5.
@@ -329,64 +315,82 @@ function gymEntryExerciseScreen() {
   const changing = set && !set.todo;
   const number = set ? at.indexOf(e.editing) + 1 : at.length + 1;
   const last = at.some(i => !gymSession.sets[i].todo) ? "" : gymEntryLastTime(e.name);
+  const fields = time ? ["duration", "distance", "rounds"] : ["weight", "reps", "rounds"];
+  if (!fields.includes(e.field)) e.field = fields[0];
   const shown = (f) => f === "duration" ? formatDuration(e.draft.duration || "") : f === "rounds" ? e.draft.rounds || 1 : e.draft[f] || "";
-  const stepper = (f, big = true) => {
-    const s = GYM_STEPS[f];
-    return `
-      <div class="gym-step${big ? "" : " gym-step--small"}">
-        <label class="label" for="gym-${f}">${s.label}${s.unit ? ` <span class="gym-unit">${s.unit}</span>` : ""}</label>
-        <div class="stepper${big ? " stepper--lg" : ""}">
-          <button type="button" data-gym-step="${f}" data-dir="-1" aria-label="${s.less}">−</button>
-          <input id="gym-${f}" class="num" type="${f === "duration" ? "text" : "number"}" inputmode="${s.mode}" step="any" autocomplete="off" value="${shown(f)}" placeholder="${f === "duration" ? "0:00" : "0"}">
-          <button type="button" class="plus" data-gym-step="${f}" data-dir="1" aria-label="${s.more}">+</button>
-        </div>
-      </div>`;
-  };
 
   form.innerHTML = `
     ${gymDatalist()}
-    ${gymEntryRailHtml(normExercise(e.name))}
-    <input type="text" id="gym-name" class="gym-name" maxlength="60" autocomplete="off" value="${escapeHtml(e.name)}" aria-label="Exercise name">
-    <div class="gym-tags">
-      <button type="button" class="chip chip--sm" id="gym-area-btn" aria-expanded="${!!e.areas}">${escapeHtml(e.muscleGroup || "+ Body area")}</button>
-      <button type="button" class="chip chip--sm" data-gym-measure="reps" data-sport="gym" aria-pressed="${!time}">Reps</button>
-      <button type="button" class="chip chip--sm" data-gym-measure="time" data-sport="gym" aria-pressed="${time}">Time</button>
-    </div>
-    ${e.areas ? `
-      <div class="rail gym-areas" role="group" aria-label="Body area">
-        ${[...new Set([...GYM_USUAL_AREAS, ...getDistinctGymValues("muscleGroup").map(v => v.trim()).filter(v => !GYM_USUAL_AREAS.some(a => a.toLowerCase() === v.toLowerCase()))])].map(a =>
-          `<button type="button" class="chip chip--sm" data-gym-muscle="${escapeHtml(a)}" data-sport="gym" aria-pressed="${a.toLowerCase() === e.muscleGroup.toLowerCase()}">${escapeHtml(a)}</button>`).join("")}
-        <button type="button" class="chip chip--sm" data-gym-muscle-other>Other…</button>
+    <button type="button" class="gym-title" id="gym-title" aria-expanded="${!!e.details}">${escapeHtml(e.name)} <span aria-hidden="true">✎</span></button>
+    ${e.details ? `
+      <div class="gym-details">
+        <input type="text" id="gym-name" maxlength="60" autocomplete="off" value="${escapeHtml(e.name)}" aria-label="Exercise name">
+        <input type="text" id="gym-area" maxlength="40" autocomplete="off" list="gym-area-options" value="${escapeHtml(e.muscleGroup)}" placeholder="Body area" aria-label="Body area">
+        <datalist id="gym-area-options">${[...new Set([...GYM_USUAL_AREAS, ...getDistinctGymValues("muscleGroup")])].map(a => `<option value="${escapeHtml(a)}"></option>`).join("")}</datalist>
+        <select id="gym-measure" aria-label="Measured by">
+          <option value="reps"${time ? "" : " selected"}>Reps</option>
+          <option value="time"${time ? " selected" : ""}>Time</option>
+        </select>
       </div>` : ""}
     ${at.length ? `<div class="gym-pills" role="group" aria-label="Sets">
       ${at.map((i, n) => `<button type="button" class="set-pill num" data-gym-set="${i}" data-todo="${!!gymSession.sets[i].todo}" aria-pressed="${i === e.editing}" aria-label="Set ${n + 1}, ${escapeHtml(shortSetLabel(gymSession.sets[i]))}${gymSession.sets[i].todo ? ", not logged yet" : ""}">${escapeHtml(shortSetLabel(gymSession.sets[i]))}</button>`).join("")}
-    </div>` : last ? `<p class="gym-last">Last ${escapeHtml(last)}</p>` : ""}
-    ${time ? stepper("duration") + stepper("distance") : stepper("weight") + stepper("reps")}
-    ${stepper("rounds", false)}
-    <button type="button" id="gym-log" class="btn">${changing ? "Save" : "Log"} set ${number}</button>
+    </div>` : `<p class="gym-last">${last ? `Last ${escapeHtml(last)}` : "&nbsp;"}</p>`}
+    <div class="gym-nums">
+      ${fields.map(f => `
+        <label class="gym-num" data-field="${f}" data-on="${f === e.field}">
+          <input id="gym-${f}" class="num" type="${f === "duration" ? "text" : "number"}" inputmode="${GYM_STEPS[f].mode}" step="any" autocomplete="off" readonly value="${shown(f)}" placeholder="${f === "duration" ? "0:00" : "0"}" aria-label="${GYM_STEPS[f].name}">
+          <span>${GYM_STEPS[f].label}</span>
+        </label>`).join("")}
+    </div>
+    <div class="gym-step">
+      <button type="button" data-gym-step="-1">−</button>
+      <button type="button" data-gym-step="1">+</button>
+    </div>
+    <button type="button" id="gym-log" class="btn">${changing ? "Save set" : "Log set"}</button>
     ${changing ? `
       <div class="gym-foot">
         <button type="button" class="btn btn--ghost" id="gym-remove">Remove</button>
         <button type="button" class="btn btn--ghost" id="gym-cancel">Cancel</button>
-      </div>` : `
-      <div class="gym-foot">
-        <button type="button" class="btn btn--ghost" id="gym-next">Next exercise</button>
-        <button type="button" class="btn btn--ghost" data-gym-finish>Finish</button>
-      </div>`}
+      </div>` : `<button type="button" class="btn btn--ghost" id="gym-next">${gymSession.editingMatchId ? "Done" : "Next"}</button>`}
     <p class="sr-only" role="status" id="gym-status"></p>`;
-  showRestBar();
-  gymEntryWireRail();
+  // There's nothing to rest from until something's been logged.
+  if (rest.endAt || at.some(i => !gymSession.sets[i].todo)) showRestBar(); else hideRestBar();
 
   // Longer numbers (102.5, 45:00) are drawn smaller so they aren't cut off.
-  const fit = (f) => { const input = document.getElementById(`gym-${f}`); if (input) input.dataset.len = Math.min(input.value.length, 7); };
-  Object.keys(GYM_STEPS).forEach(fit);
+  const fit = (f) => { const input = document.getElementById(`gym-${f}`); input.dataset.len = Math.min(input.value.length, 7); };
+  fields.forEach(fit);
 
-  // Typing and stepping both go into the draft.
-  Object.keys(GYM_STEPS).forEach(f => document.getElementById(`gym-${f}`)?.addEventListener("input", () => { gymEntryRead(); e.dirty = true; fit(f); gymEntrySave(); }));
+  // The first tap on a number points − and + at it; a second tap types it.
+  // Until then it's readonly, so choosing a number doesn't bring up the
+  // keyboard over the buttons.
+  const select = (f) => {
+    e.field = f;
+    form.querySelectorAll(".gym-num").forEach(c => { c.dataset.on = String(c.dataset.field === f); });
+    form.querySelector('[data-gym-step="-1"]').setAttribute("aria-label", GYM_STEPS[f].less);
+    form.querySelector('[data-gym-step="1"]').setAttribute("aria-label", GYM_STEPS[f].more);
+  };
+  select(e.field);
+  fields.forEach(f => {
+    const input = document.getElementById(`gym-${f}`);
+    input.addEventListener("click", () => {
+      if (e.field !== f) { select(f); return; }
+      if (!input.readOnly) return;
+      input.readOnly = false;
+      input.blur(); // a phone only opens the keyboard on a fresh focus
+      input.focus();
+      input.select();
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") { event.preventDefault(); input.blur(); return; }
+      if (event.key !== "Tab" && input.readOnly) { select(f); input.readOnly = false; input.select(); } // a real keyboard just types
+    });
+    input.addEventListener("input", () => { gymEntryRead(); e.dirty = true; fit(f); gymEntrySave(); });
+    input.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== input) input.readOnly = true; }));
+  });
   form.querySelectorAll("[data-gym-step]").forEach(btn => btn.addEventListener("click", () => {
-    const f = btn.dataset.gymStep;
+    const f = e.field;
     gymEntryRead();
-    e.draft[f] = gymEntryStep(f, f === "rounds" ? e.draft.rounds || 1 : e.draft[f], Number(btn.dataset.dir));
+    e.draft[f] = gymEntryStep(f, f === "rounds" ? e.draft.rounds || 1 : e.draft[f], Number(btn.dataset.gymStep));
     e.dirty = true;
     const input = document.getElementById(`gym-${f}`);
     input.value = f === "duration" ? formatDuration(e.draft[f]) : e.draft[f];
@@ -410,54 +414,31 @@ function gymEntryExerciseScreen() {
     else { gymSession.entry = gymSession.sets.length ? null : { pick: true }; gymEntrySave(); renderGymSets(); }
   });
   document.getElementById("gym-cancel")?.addEventListener("click", () => gymEntryOpen(e.name));
-  document.getElementById("gym-next")?.addEventListener("click", () => {
-    if (!gymEntryLeave()) return;
-    // In a repeated session: the next exercise with sets still to log.
-    const all = gymEntryExercises();
-    const here = all.findIndex(x => x.key === normExercise(e.name));
-    const next = [...all.slice(here + 1), ...all.slice(0, Math.max(here, 0))].find(x => x.at.some(i => gymSession.sets[i].todo));
-    if (next) gymEntryOpen(next.name);
-    else { gymSession.entry = { pick: true }; gymEntrySave(); renderGymSets(); window.scrollTo(0, 0); }
-  });
+  document.getElementById("gym-next")?.addEventListener("click", () => gymEntryGo(gymSession.editingMatchId ? null : { pick: true }));
 
   form.querySelectorAll("[data-gym-set]").forEach(btn => btn.addEventListener("click", () => {
     const i = Number(btn.dataset.gymSet);
     const target = gymSession.sets[i];
     if (gymEntryLeave()) gymEntryOpen(e.name, gymSession.sets.indexOf(target));
   }));
-  form.querySelectorAll("[data-gym-measure]").forEach(btn => btn.addEventListener("click", () => {
+  document.getElementById("gym-title").addEventListener("click", () => { gymEntryRead(); e.details = !e.details; renderGymSets(); });
+  const change = (id, apply) => document.getElementById(id)?.addEventListener("change", (event) => {
     gymEntryRead();
-    e.measure = btn.dataset.gymMeasure;
+    apply(event.target.value.trim());
     gymEntrySave();
     renderGymSets();
-  }));
-  document.getElementById("gym-area-btn").addEventListener("click", () => { gymEntryRead(); e.areas = !e.areas; renderGymSets(); });
-  const setMuscle = (area) => {
-    gymEntryRead();
-    e.muscleGroup = area;
-    e.areas = false;
-    gymEntrySetsOf(e.name).forEach(i => { gymSession.sets[i].muscleGroup = area; });
-    gymEntrySave();
-    renderGymSets();
-  };
-  form.querySelectorAll("[data-gym-muscle]").forEach(btn => btn.addEventListener("click", () => setMuscle(btn.getAttribute("aria-pressed") === "true" ? "" : btn.dataset.gymMuscle)));
-  form.querySelector("[data-gym-muscle-other]")?.addEventListener("click", () => {
-    const typed = prompt("Body area", e.muscleGroup);
-    if (typed !== null) setMuscle(typed.trim().slice(0, 40));
   });
-
-  const name = document.getElementById("gym-name");
-  name.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); name.blur(); } });
-  name.addEventListener("change", () => {
-    const typed = name.value.trim();
-    if (!typed) { name.value = e.name; return; }
-    gymEntryRead();
+  change("gym-name", (typed) => {
+    if (!typed) return;
     gymEntrySetsOf(e.name).forEach(i => { gymSession.sets[i].exercise = typed; });
     e.name = typed;
     if (!e.muscleGroup) e.muscleGroup = muscleGroupFor(typed) || "";
-    gymEntrySave();
-    renderGymSets();
   });
+  change("gym-area", (typed) => {
+    e.muscleGroup = typed;
+    gymEntrySetsOf(e.name).forEach(i => { gymSession.sets[i].muscleGroup = typed; });
+  });
+  change("gym-measure", (picked) => { e.measure = picked; });
 }
 
 // What's in the boxes → the draft.
@@ -480,7 +461,7 @@ function gymEntryLog() {
   const typedTime = document.getElementById("gym-duration")?.value.trim();
   gymEntryRead();
   const d = e.draft;
-  const complain = (f, text) => { const el = document.getElementById(`gym-${f}`); showFieldError(el, text); el.focus(); return false; };
+  const complain = (f, text) => { const el = document.getElementById(`gym-${f}`); showFieldError(el, text); gymSession.entry.field = f; form.querySelector(`.gym-num[data-field="${f}"] input`).click(); return false; };
   if (time && typedTime && d.duration === "") return complain("duration", "Use 25 or 25:30.");
   if (time && !d.duration && !d.distance) return complain("duration", "Add a time or distance.");
   if (!time && !d.reps) return complain("reps", "Add some reps.");
@@ -600,16 +581,20 @@ function gymEntryOverviewScreen() {
         </div>`).join("")}
     </div>
     <div class="gym-foot">
-      <button type="button" class="btn btn--ghost" data-gym-pick>+ Exercise</button>
-      <button type="button" class="btn btn--ghost" data-gym-timer>+ Timer</button>
+      <button type="button" class="btn btn--ghost" data-gym-pick>Add exercise</button>
     </div>
-    <div class="field" style="margin-top:var(--s-4);">
-      <label class="label" for="gym-date">Date</label>
-      <input type="date" id="gym-date" max="${todayISODate()}" value="${escapeHtml(extra.date || todayISODate())}" required>
-    </div>
-    <p class="label">Rating</p>
-    <div class="chips rating-chips" id="gym-rating" role="group" aria-label="Rating out of 10 (optional)">
-      ${Array.from({ length: 10 }, (_, i) => i + 1).map(n => `<button type="button" class="chip" data-sport="gym" data-rating="${n}" aria-pressed="${Number(extra.rating) === n}">${n}</button>`).join("")}
+    <div class="gym-when">
+      <div class="field">
+        <label class="label" for="gym-date">Date</label>
+        <input type="date" id="gym-date" max="${todayISODate()}" value="${escapeHtml(extra.date || todayISODate())}" required>
+      </div>
+      <div class="field">
+        <label class="label" for="gym-rating">Rating</label>
+        <select id="gym-rating">
+          <option value="">–</option>
+          ${Array.from({ length: 10 }, (_, i) => 10 - i).map(n => `<option${Number(extra.rating) === n ? " selected" : ""}>${n}</option>`).join("")}
+        </select>
+      </div>
     </div>
     <div class="field" style="margin-top:var(--s-3);">
       <label class="label" for="gym-notes">Notes</label>
@@ -617,18 +602,12 @@ function gymEntryOverviewScreen() {
     </div>
     <button type="button" id="gym-save-btn" class="btn">${gymSession.editingMatchId ? "Save changes" : "Save session"}</button>`;
 
-  gymEntryWireRail();
+  gymEntryWireLinks();
   const nameInput = document.getElementById("gym-session-name");
   nameInput.addEventListener("input", () => { gymSession.name = nameInput.value.trim(); gymEntrySave(); });
   document.getElementById("gym-date").addEventListener("change", (event) => { extra.date = event.target.value; gymEntrySave(); });
   document.getElementById("gym-notes").addEventListener("input", (event) => { extra.notes = event.target.value; gymEntrySave(); });
-  document.getElementById("gym-rating").addEventListener("click", (event) => {
-    const chip = event.target.closest("[data-rating]");
-    if (!chip) return;
-    extra.rating = Number(extra.rating) === Number(chip.dataset.rating) ? "" : Number(chip.dataset.rating);
-    form.querySelectorAll("#gym-rating .chip").forEach(c => c.setAttribute("aria-pressed", String(Number(c.dataset.rating) === extra.rating)));
-    gymEntrySave();
-  });
+  document.getElementById("gym-rating").addEventListener("change", (event) => { extra.rating = Number(event.target.value) || ""; gymEntrySave(); });
   form.querySelectorAll("[data-keep-todo]").forEach(btn => btn.addEventListener("click", () => {
     gymSession.keepTodo = !!btn.dataset.keepTodo;
     gymEntrySave();
