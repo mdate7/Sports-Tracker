@@ -51,6 +51,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 ## Gym
 
 - [x] **Units on the calendar:** runs, rides and long swims end in K, short swims in m, and time-only ones in min. Golf shows the score against par, with the holes when it wasn't 18 ("+8 (9)"); a ball marks practice balls.
+- [x] **Intervals easy to find again:** the button for intervals, AMRAP and stopwatch says "Intervals / timer" (it was just "Timer"), and is back on the session overview beside Add exercise.
 - [x] **One exercise per screen** (`gym-entry.js`): logging works like golf holes. Pick an exercise from your usual ones, tap Log set. Last time's numbers are filled in, and one pair of plus/minus buttons changes whichever number you tap. The session so far is listed above your usual exercises, and one overview screen replaces the sets list and the review step. Repeating a session gives you last time's sets to log one by one, or save as they are.
 - [x] **Body area on the calendar:** a gym day shows what it was mostly about (Chest, Back, Delts, Arms, Legs, Core, Push, Pull, Upper, Full) instead of the number of sets, or a dumbbell when no area is recorded.
 - [x] Smarter new sets: typing an exercise fills in its usual muscle group and the weight from your most recent set of it (this session first, else your last session), shows "Last: 60kg × 8 · 12 Nov" under the name, and puts last time's numbers in empty boxes as placeholders.

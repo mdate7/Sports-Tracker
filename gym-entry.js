@@ -255,7 +255,7 @@ function gymEntryPickerScreen() {
     ${here.length ? `<div class="card gym-list gym-list--here" id="gym-here">${here.map(x => x.html).join("")}</div>` : ""}
     <div class="card gym-list" id="gym-found"></div>
     <div class="gym-foot gym-foot--stick">
-      <button type="button" class="btn btn--ghost" data-gym-timer>Timer</button>
+      <button type="button" class="btn btn--ghost" data-gym-timer>Intervals / timer</button>
       ${gymSession.sets.length ? `<button type="button" class="btn" data-gym-finish>Finish</button>` : ""}
     </div>`;
   if (rest.endAt) showRestBar(); else hideRestBar();
@@ -582,6 +582,7 @@ function gymEntryOverviewScreen() {
     </div>
     <div class="gym-foot">
       <button type="button" class="btn btn--ghost" data-gym-pick>Add exercise</button>
+      <button type="button" class="btn btn--ghost" data-gym-timer>Intervals / timer</button>
     </div>
     <div class="gym-when">
       <div class="field">
