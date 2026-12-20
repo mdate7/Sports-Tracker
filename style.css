@@ -1599,59 +1599,80 @@ html.yis-open { overflow: hidden; }
 .gym-foot { display: flex; gap: var(--s-2); margin-top: var(--s-2); }
 .gym-foot .btn { flex: 1; }
 
-/* Names are edited in place: they look like a heading until tapped. */
-#match-form input.gym-name {
-  width: 100%; border-color: transparent; background: transparent; text-align: center;
-  padding: 4px 8px; font: var(--t-title); letter-spacing: var(--track-tight);
-}
-#match-form input.gym-name:focus { background: var(--surface); border-color: var(--line-strong); }
-.gym-last { margin: 0; text-align: center; font: var(--t-body); color: var(--muted); }
 .gym-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 button.set-pill { min-height: 40px; padding-inline: 14px; border: 1px solid transparent; color: var(--text); cursor: pointer; }
 button.set-pill[aria-pressed="true"] { border-color: var(--sport); }
 .set-pill[data-todo="true"] { background: transparent; border: 1px dashed var(--line-strong); color: var(--muted); }
 
 /* The name opens its own details (name, body area, reps or time). */
-.gym-title { display: block; width: 100%; border: 0; background: none; color: var(--text); font: var(--t-title); letter-spacing: var(--track-tight); padding: var(--s-2); cursor: pointer; overflow-wrap: anywhere; }
-.gym-title span { color: var(--muted); font: var(--t-body); }
+.gym-heading { display: block; margin: 0; font: var(--t-title); letter-spacing: var(--track-tight); overflow-wrap: anywhere; }
+.gym-sub { display: block; margin: 0; font: 400 .875rem/1.45 var(--font-ui); color: var(--muted); }
+.gym-title { display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.gym-title u { color: var(--text); text-underline-offset: 3px; }
 .gym-details { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
 .gym-details #gym-name { grid-column: 1 / -1; }
 
-/* The set as a row of numbers. The bright one is what − and + change. */
-.gym-nums { display: grid; grid-template-columns: 1.25fr 1fr .8fr; align-items: end; margin-top: var(--s-5); }
-.gym-num { display: flex; flex-direction: column; align-items: center; min-width: 0; padding-bottom: var(--s-2); border-bottom: 3px solid transparent; color: var(--muted); font: var(--t-body); cursor: pointer; }
-.gym-num[data-on="true"] { border-bottom-color: var(--sport); color: var(--text); }
-#match-form .gym-num input {
-  width: 100%; height: 4rem; min-height: 0; padding: 0; border: 0; background: none; text-align: center; color: inherit; cursor: pointer;
-  font: var(--t-hero-xl); font-variant-numeric: tabular-nums; letter-spacing: -.05em; appearance: textfield; -moz-appearance: textfield;
-}
-#match-form .gym-num input:read-only { outline: none; caret-color: transparent; }
-#match-form .gym-num input:focus-visible { outline: 2px solid var(--sport); outline-offset: 2px; border-radius: var(--r-badge); }
-.gym-num input::-webkit-inner-spin-button, .gym-num input::-webkit-outer-spin-button { appearance: none; -webkit-appearance: none; margin: 0; }
-#match-form .gym-num input[data-len="4"] { font-size: 3rem; }
-#match-form .gym-num input[data-len="5"] { font-size: 2.5rem; }
-#match-form .gym-num input:is([data-len="6"], [data-len="7"]) { font-size: 1.9rem; }
-[data-size="clear"] #match-form .gym-num input[data-len="4"] { font-size: 2.75rem; }
-[data-size="clear"] #match-form .gym-num input[data-len="5"] { font-size: 2.25rem; }
-[data-size="clear"] #match-form .gym-num input:is([data-len="6"], [data-len="7"]) { font-size: 1.6rem; }
-/* Same height as the logged sets, so nothing moves when the first one replaces it. */
-.gym-title ~ .gym-last { display: grid; place-content: center; min-height: 40px; }
-.gym-nums .field-error { grid-column: 1 / -1; text-align: center; }
-.gym-step { display: flex; margin: var(--s-4) 0 var(--s-5); border-radius: var(--r-btn); background: var(--raised); overflow: hidden; }
-.gym-step button { flex: 1; min-height: 68px; border: 0; background: none; color: var(--text); font: 400 2rem/1 var(--font-ui); cursor: pointer; touch-action: manipulation; }
-.gym-step button + button { border-left: 1px solid var(--line); }
-.gym-step button:active { background: color-mix(in oklab, var(--text) 10%, transparent); }
+/* How much is done: opens the session so far. */
+.gym-bar { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 14px; border: 0; border-radius: var(--r-field); background: color-mix(in oklab, var(--sport) 18%, var(--surface)); color: var(--text); text-align: left; cursor: pointer; }
+.gym-bar[data-done="false"] { background: var(--surface); }
+.gym-bar__text { flex: 1; min-width: 0; font: var(--t-value); }
+.gym-bar__more { font: var(--t-body); }
+.gym-tick { flex: none; display: grid; place-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px dashed var(--muted); }
+.gym-tick[data-on="true"] { border: 0; background: var(--sport); }
+.gym-tick[data-on="true"]::after { content: ""; width: 5px; height: 10px; margin-top: -3px; border: solid var(--on-accent); border-width: 0 2.2px 2.2px 0; transform: rotate(45deg); }
 
-.gym-list--here .repeat-row__meta { color: var(--text); }
+.gym-areas { margin-block: 0; }
+.gym-list-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: calc(-1 * var(--s-2)); }
+.gym-list-head .label, .gym-part { margin: 0; }
+.gym-list-head .team-link { min-height: var(--tap-min); }
+.gym-part { margin-bottom: calc(-1 * var(--s-1)); }
+.gym-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.gym-choices .chip { min-height: var(--tap-min); }
+.gym-ex-edit { display: flex; align-items: center; gap: var(--s-3); min-height: 60px; border-top: 1px solid var(--line); }
+.gym-ex-edit:first-child { border-top: 0; }
+.gym-ex-edit .btn { flex: none; width: auto; }
+
+/* Each number has its own − and +. */
+.gym-numbers { display: grid; gap: var(--s-3); padding: var(--s-4) 14px; }
+.gym-number { display: flex; align-items: center; gap: var(--s-2); }
+.gym-number button { flex: none; width: 68px; height: 68px; border: 0; border-radius: var(--r-btn); background: var(--raised); color: var(--text); font: 400 1.875rem/1 var(--font-ui); cursor: pointer; touch-action: manipulation; }
+.gym-number button:active { background: color-mix(in oklab, var(--sport) 24%, var(--raised)); }
+.gym-number__value { flex: 1; min-width: 0; text-align: center; font: var(--t-body); color: var(--muted); }
+#match-form .gym-number input {
+  width: 100%; height: 3rem; min-height: 0; padding: 0; border: 0; background: none; text-align: center; color: var(--text);
+  font: 700 2.875rem/1 var(--font-ui); font-variant-numeric: tabular-nums; letter-spacing: var(--track-hero); appearance: textfield; -moz-appearance: textfield;
+}
+#match-form .gym-number input:focus-visible { outline: 2px solid var(--sport); outline-offset: 2px; border-radius: var(--r-badge); }
+.gym-number input::-webkit-inner-spin-button, .gym-number input::-webkit-outer-spin-button { appearance: none; -webkit-appearance: none; margin: 0; }
+#match-form .gym-number input:is([data-len="6"], [data-len="7"]) { font-size: 2.125rem; }
+.gym-number--small { padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.gym-number--small .gym-number__name { flex: 1; font: var(--t-value); }
+.gym-number--small button { width: 52px; height: 48px; font-size: 1.5rem; }
+.gym-number--small .gym-number__value { flex: none; width: 3.25rem; }
+#match-form .gym-number--small input { height: 2.5rem; font-size: 1.5rem; }
+.gym-goes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-bottom: var(--s-3); border-bottom: 1px solid var(--line); font: var(--t-body); color: var(--muted); }
+.gym-goes span { flex: 1; white-space: nowrap; }
+.gym-goes .chip { min-height: var(--tap-min); }
+/* A set that's done has a tick; one copied from last time is dashed. */
+.gym-pills { justify-content: flex-start; }
+button.set-pill[data-done="true"] { background: color-mix(in oklab, var(--sport) 18%, var(--surface)); }
+button.set-pill[data-done="true"]::before { content: "✓"; margin-right: 6px; color: var(--sport); font-weight: 700; }
+.gym-pill--next { display: grid; place-content: center; min-height: 40px; padding-inline: 14px; border: 1px dashed var(--line-strong); background: none; color: var(--muted); }
+#match-form .gym-next { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .gym-foot--stick { position: sticky; bottom: 0; padding: var(--s-2) 0; background: var(--bg); }
 body.rest-bar-on .gym-foot--stick { bottom: 72px; }
 .gym-when { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--s-2); margin-top: var(--s-4); }
 
-.gym-ex { display: block; width: 100%; padding: var(--s-3) 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); text-align: left; font: inherit; }
+.gym-ex { display: flex; align-items: flex-start; gap: var(--s-3); width: 100%; padding: var(--s-3) 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); text-align: left; font: inherit; }
 button.gym-ex { cursor: pointer; }
 .gym-ex:first-child { border-top: 0; }
+.gym-ex > .gym-chevron { align-self: center; }
+.gym-ex__main { flex: 1; min-width: 0; }
+.gym-ex__count { flex: none; font: var(--t-body); color: var(--muted); }
+.gym-ex__sets { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 5px; font: 500 .9375rem/1.45 var(--font-ui); color: color-mix(in oklab, var(--text) 85%, var(--muted)); }
 .gym-ex .gym-block { margin-top: 0; }
-.gym-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; font: var(--t-body); }
+.gym-list--todo { padding-inline: var(--s-4); border: 1px dashed var(--line-strong); border-radius: var(--r-card); }
 .gym-foot .btn { white-space: nowrap; }
 .gym-foot .btn { padding-inline: var(--s-2); }
 /* These two sit outside a .field box, so they need its look themselves. */
@@ -1659,3 +1680,7 @@ button.gym-ex { cursor: pointer; }
   width: 100%; min-width: 0; min-height: 52px; padding: 0 var(--s-3); border-radius: var(--r-field);
   background: var(--surface); border: 1px solid var(--line-strong); color: var(--text); font: var(--t-value);
 }
+[data-size="clear"] .gym-sub, [data-size="clear"] .gym-ex__sets { font-size: 1.0625rem; }
+[data-size="clear"] .gym-goes span { flex-basis: 100%; }
+[data-size="clear"] .gym-goes .chip { flex: 1; }
+[data-size="clear"] .gym-ex-edit { min-height: 76px; }
