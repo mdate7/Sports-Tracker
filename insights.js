@@ -561,6 +561,7 @@ function cricketHtml(list) {
 // later slot in at the end, shown, so nobody misses them.
 
 const INSIGHT_BLOCKS = [
+  { id: "goals", label: "Goals", hint: "Each month and year, by type" },
   { id: "year", label: "Year in sport banner" },
   { id: "summary", label: "Summary tiles", hint: "This month, streaks, totals" },
   { id: "activity", label: "Activity chart", hint: "By week or month, by sport" },
@@ -580,7 +581,9 @@ function insightsLayout() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(INSIGHTS_LAYOUT_KEY) || "null"); } catch (_) { /* unreadable: defaults */ }
   const order = (saved?.order || []).filter(id => ids.includes(id));
-  ids.forEach(id => { if (!order.includes(id)) order.push(id); });
+  // A block added since the layout was saved goes where it would be by
+  // default, after the block before it, not at the bottom out of sight.
+  ids.forEach((id, i) => { if (!order.includes(id)) order.splice(i ? order.indexOf(ids[i - 1]) + 1 : 0, 0, id); });
   const hidden = (saved?.hidden || []).filter(id => ids.includes(id));
   return { order, hidden };
 }
@@ -736,8 +739,10 @@ function renderInsights() {
   // "Your 2026 in sport" banner, whatever period is picked (it's about the year).
   let banner = "";
   try { banner = typeof yisBannerHtml === "function" ? yisBannerHtml(all) : ""; } catch (err) { console.error("Insights: year banner failed", err); }
+  let goals = "";
+  try { goals = goalsCardHtml(all); } catch (err) { console.error("Insights: goals failed", err); }
   // Blocks in the order (and with the ones hidden) set under "Customise".
-  const blocks = { year: banner, summary: overview.summary || "", activity: overview.activity || "", ...(empty ? {} : sportBlocks) };
+  const blocks = { goals, year: banner, summary: overview.summary || "", activity: overview.activity || "", ...(empty ? {} : sportBlocks) };
   const layout = insightsLayout();
   const body = layout.order.filter(id => !layout.hidden.includes(id) && blocks[id]).map(id => blocks[id]).join("");
   const hiddenWithData = layout.hidden.filter(id => blocks[id]).length;
@@ -750,6 +755,7 @@ function renderInsights() {
     </div>
   </div>`;
   matchList.querySelector("[data-insights-customise]").addEventListener("click", () => openInsightsCustomise(blocks));
+  goalsWireCard(all);
 
   // The picker is redrawn with the tab, so these are fresh elements each
   // time and can't pick up duplicate listeners.
