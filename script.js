@@ -385,7 +385,7 @@ function openSportForm(sport) {
   } else if (sport === "gym") {
     const saved = localStorage.getItem("inProgressGymSession");
     if (saved) {
-        const resume = confirm("You have an unfinished gym session in progress. Resume it?");
+        const resume = confirm("You have an unfinished gym session. OK carries on with it. Cancel deletes it and starts a new one.");
         if (resume) {
             gymSession = JSON.parse(saved);
             openScreen("Resume session");
@@ -897,7 +897,7 @@ function renderMatch(match, into = matchList) {
   card.dataset.sport = match.sport;
   card.innerHTML = `
     <span class="feed-card__row">
-      ${quick ? `<span class="gym-quick__min num">${gymQuickFrom(match.sets).minutes}<small>min</small></span>` : feedIconHtml(match)}
+      ${quick ? `<span class="gym-quick__min num">${gymQuickMinutes(match.sets[0].block)}<small>min</small></span>` : feedIconHtml(match)}
       <span class="feed-card__body">
         <span class="feed-card__title">${escapeHtml(title)}</span>
         <span class="feed-card__meta">${escapeHtml(meta)}</span>
@@ -954,7 +954,10 @@ function renderInProgressCards() {
             <p class="eyebrow">Golf practice · ${escapeHtml(golfPracticeTitle(p))}</p>
             <p class="card-meta">${balls ? `${balls} balls so far` : `${p.clubs.length} club${p.clubs.length === 1 ? "" : "s"} added`}</p>
           </div>
-          <span class="chip" aria-pressed="true">Resume</span>
+          <div class="resume-actions">
+            <button type="button" class="chip" data-discard="golf-practice">Discard</button>
+            <span class="chip" aria-pressed="true">Resume</span>
+          </div>
         </div>
       </div>
     `;
@@ -970,7 +973,10 @@ function renderInProgressCards() {
             <p class="eyebrow">Gym · ${escapeHtml(gymSessionTitle(session))}</p>
             <p class="card-meta">${escapeHtml(gymCountText(session.sets.filter(s => !s.todo)))} logged</p>
           </div>
-          <span class="chip" aria-pressed="true">Resume</span>
+          <div class="resume-actions">
+            <button type="button" class="chip" data-discard="gym">Discard</button>
+            <span class="chip" aria-pressed="true">Resume</span>
+          </div>
         </div>
       </div>
     `;
@@ -1448,8 +1454,13 @@ matchList.addEventListener("click", (event) => {
   // Discard sits inside the Resume card, so it's checked first.
   const discard = event.target.closest("[data-discard]");
   if (discard) {
-    if (discard.dataset.discard === "golf" && confirm("Delete this unfinished round? The scores entered so far will be lost.")) {
-      clearRoundProgress();
+    const draft = {
+      golf: ["this unfinished round? The scores entered so far will be lost.", clearRoundProgress],
+      "golf-practice": ["this unfinished practice? What you've entered so far will be lost.", clearPracticeProgress],
+      gym: ["this unfinished session? The sets logged so far will be lost.", clearSessionProgress]
+    }[discard.dataset.discard];
+    if (draft && confirm(`Delete ${draft[0]}`)) {
+      draft[1]();
       renderView();
     }
     return;
