@@ -5,7 +5,7 @@
 //   picker    My exercises (gym-exercises.js), by body area, or a new one
 //   exercise  weight and reps, each with its own − and +, and "Log set"
 //   overview  "Session so far": what's done, what's still to do
-//   quick     a core or stretch (gym-quick.js)
+//   quick     a core or stretch, timed or just its length (gym-quick.js)
 //   finish    name, date, rating, notes and Save
 //
 // The bar at the top of the picker and the exercise screens says how much is
@@ -658,11 +658,20 @@ function gymEntryOverviewScreen() {
     <button type="button" class="btn btn--ghost" id="gym-add-quick">Core or stretch</button>
     ${editing ? gymEntryDetailsHtml() : kept.length ? `
       <button type="button" class="btn" id="gym-finish">Finish</button>
-      ${left ? `<p class="gym-sub">Only what's under Done is saved.</p>` : ""}` : ""}`;
+      ${left ? `<p class="gym-sub">Only what's under Done is saved.</p>` : ""}` : ""}
+    ${editing ? "" : `<button type="button" class="team-link gym-discard" id="gym-discard">Discard session</button>`}`;
 
   gymEntryWireLinks();
   if (editing) gymEntryWireDetails();
   document.getElementById("gym-finish")?.addEventListener("click", () => gymEntryGo({ finish: true }));
+  document.getElementById("gym-discard")?.addEventListener("click", () => {
+    if (!confirm("Delete this unfinished session? The sets logged so far will be lost.")) return;
+    clearSessionProgress();
+    gymSession = null;
+    if (rest.endAt) stopRest();
+    renderView();
+    closeEntryScreen();
+  });
   const mark = (which) => { all.filter(which).forEach(s => { delete s.todo; }); gymEntrySave(); renderGymSets(); };
   document.getElementById("gym-all-done")?.addEventListener("click", () => mark(() => true));
   form.querySelectorAll("[data-gym-block-done]").forEach(btn => btn.addEventListener("click", () => mark(s => s.block?.id === btn.dataset.gymBlockDone)));

@@ -17,6 +17,11 @@ const gymTypeLabel = (id) => [...GYM_TYPES, ...GYM_QUICK].find(t => t.id === id)
 const isGymQuick = (block) => GYM_QUICK.some(k => k.id === block?.kind);
 // A session that's only a quick core or stretch.
 const gymQuickOnly = (sets) => !!(sets || []).length && sets.every(s => isGymQuick(s.block));
+const gymQuickMinutes = (block) => Math.max(1, Math.round((Number(block.work) || 0) / 60));
+// Timed exercise by exercise (it has rounds), rather than just a length.
+const gymQuickTimed = (block) => isGymQuick(block) && Number(block.rounds) > 0;
+// Seconds of each go at one exercise.
+const gymQuickEach = (s) => Math.round((Number(s.duration) || 0) / (Number(s.rounds) || 1));
 // What was done in one, or [] if it wasn't said (its one row is then just "Core").
 const gymQuickMoves = (sets) => sets.map(s => String(s.exercise || "").trim()).filter(x => x && x !== gymTypeLabel(sets[0].block.kind));
 
@@ -44,7 +49,7 @@ function gymSetGroups(sets) {
 // One line for a block: "Intervals · 45s on / 15s off · 4 rounds",
 // "Intervals · 60s each · 1 round" (no rest), "AMRAP 12 min · 5 rounds".
 function gymBlockTitle(block) {
-  if (isGymQuick(block)) return `${gymTypeLabel(block.kind)} · ${Math.round((Number(block.work) || 0) / 60)} min`;
+  if (isGymQuick(block)) return `${gymTypeLabel(block.kind)} · ${gymQuickMinutes(block)} min`;
   const r = Number(block.rounds) || 0;
   const rounds = r ? ` · ${r} round${r === 1 ? "" : "s"}` : "";
   if (block.kind === "amrap") return `AMRAP ${Math.round((Number(block.work) || 0) / 60)} min${rounds}`;
@@ -76,13 +81,19 @@ function gymBlockSeconds(block, sets) {
 // "1:00" on every line of a 60s-each circuit says nothing the title doesn't.
 function gymBlockCardHtml(block, sets) {
   if (isGymQuick(block)) {
-    const moves = gymQuickMoves(sets);
+    const timed = gymQuickTimed(block);
+    // "Plank 45s, Dead bug 30s", or the names alone when they're all the same.
+    const same = new Set(sets.map(gymQuickEach)).size === 1;
+    const moves = timed && !same ? sets.map(s => `${s.exercise} ${gymSecs(gymQuickEach(s))}`) : gymQuickMoves(sets);
+    const r = Number(block.rounds) || 0;
+    const shape = timed ? [same ? `${gymSecs(gymQuickEach(sets[0]))} each` : "", Number(block.rest) ? `${gymSecs(block.rest)} rest` : "", `${r} round${r === 1 ? "" : "s"}`].filter(Boolean).join(" · ") : "";
     return `
     <div class="gym-quick">
-      <span class="gym-quick__min num">${Math.round((Number(block.work) || 0) / 60)}<small>min</small></span>
+      <span class="gym-quick__min num">${gymQuickMinutes(block)}<small>min</small></span>
       <span class="gym-quick__main">
         <span class="gym-quick__title">${gymTypeLabel(block.kind)}</span>
         ${moves.length ? `<span class="gym-quick__moves">${escapeHtml(moves.join(", "))}</span>` : ""}
+        ${shape ? `<span class="gym-quick__moves">${shape}</span>` : ""}
       </span>
     </div>`;
   }
@@ -133,7 +144,7 @@ function gymCounts(sets) {
 // "1 interval block", "2 AMRAPs", "3 timer blocks" (mixed kinds), "10 min core".
 function gymBlocksText(counts) {
   const n = counts.blocks;
-  const quick = (counts.quick || []).map(b => `${Math.round((Number(b.work) || 0) / 60)} min ${b.kind}`).join(" + ");
+  const quick = (counts.quick || []).map(b => `${gymQuickMinutes(b)} min ${b.kind}`).join(" + ");
   if (!n) return quick;
   const kind = counts.blockKinds.length === 1 ? counts.blockKinds[0] : null;
   const noun = kind === "amrap" ? "AMRAP" : kind === "intervals" ? "interval block" : "timer block";
@@ -165,6 +176,9 @@ function formatDuration(seconds) {
   const sec = String(seconds % 60).padStart(2, "0");
   return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
+
+// "45s", "1:30".
+const gymSecs = (n) => (Number(n) < 60 ? `${Number(n) || 0}s` : formatDuration(Number(n)));
 
 // One line describing a set, used on the feed, detail screen and repeat list.
 function describeGymSet(s) {
@@ -610,6 +624,7 @@ function gymTimerItems(text) {
 
 // What the timer shows for each interval: "Burpees × 10", "Plank".
 function gymTimerExercises(cfg) {
+  if (cfg.quick) return cfg.quick.moves.map(m => m.name);
   return gymTimerItems(cfg.exercises).map(it => (it.reps ? `${it.name} × ${it.reps}` : it.name));
 }
 
@@ -618,6 +633,9 @@ function gymTimerExercises(cfg) {
 function gymIntervalCount(cfg) {
   return cfg.rounds * Math.max(1, gymTimerExercises(cfg).length);
 }
+
+// Seconds of work in interval i. Core and stretch give each exercise its own.
+const gymIntervalWork = (cfg, i) => (cfg.quick ? cfg.quick.moves[i % cfg.quick.moves.length].secs : cfg.work);
 
 function gymTimerEl() {
   let el = document.getElementById("gym-timer");
@@ -662,24 +680,31 @@ function gymTimerState(cfg, elapsed, count) {
     if (t >= total) return { phase: "done", done: true };
     return { phase: "work", shown: Math.ceil(total - t), progress: t / total, left: Math.ceil(total - t), done: false, count };
   }
-  const cycle = cfg.work + cfg.rest;
+  // Walk through the intervals to the one `t` falls in.
   const n = gymIntervalCount(cfg);
-  const total = n * cfg.work + (n - 1) * cfg.rest;
-  if (t >= total) return { phase: "done", done: true };
-  const round = Math.floor(t / cycle);
-  const within = t - round * cycle;
-  const working = within < cfg.work;
-  const phaseLeft = working ? cfg.work - within : cycle - within;
-  const phaseLen = working ? cfg.work : cfg.rest;
-  return { phase: working ? "work" : "rest", round, shown: Math.ceil(phaseLeft), left: Math.ceil(phaseLeft), progress: 1 - phaseLeft / phaseLen, done: false };
+  for (let round = 0, start = 0; round < n; round++) {
+    const work = gymIntervalWork(cfg, round);
+    const restFor = round < n - 1 ? cfg.rest : 0;
+    const within = t - start;
+    if (within < work + restFor) {
+      const working = within < work;
+      const left = working ? work - within : work + restFor - within;
+      return { phase: working ? "work" : "rest", round, shown: Math.ceil(left), left: Math.ceil(left), progress: 1 - left / (working ? work : restFor), done: false };
+    }
+    start += work + restFor;
+  }
+  return { phase: "done", done: true };
 }
 
-// Work intervals finished by `elapsed`, as a count per position in the list.
+// Work intervals finished by `elapsed`.
 function gymIntervalsDone(cfg, elapsed) {
-  const t = Math.max(0, elapsed - GYM_TIMER_LEAD);
-  const cycle = cfg.work + cfg.rest;
+  const t = elapsed - GYM_TIMER_LEAD;
+  const n = gymIntervalCount(cfg);
   let done = 0;
-  for (let i = 0, n = gymIntervalCount(cfg); i < n; i++) if (t >= i * cycle + cfg.work) done++;
+  for (let end = gymIntervalWork(cfg, 0); done < n && t >= end; ) {
+    done++;
+    end += cfg.rest + gymIntervalWork(cfg, done);
+  }
   return done;
 }
 
@@ -729,7 +754,7 @@ function paintGymTimer(st) {
     const i = st.phase === "ready" ? 0 : st.round; // which work interval
     const per = Math.max(1, exercises.length);
     const total = gymIntervalCount(cfg);
-    heading = `Intervals · ${cfg.work}s on / ${cfg.rest}s off`;
+    heading = cfg.quick ? gymTypeLabel(cfg.quick.kind) : `Intervals · ${cfg.work}s on / ${cfg.rest}s off`;
     eyebrow = { ready: "Get ready", work: "Work", rest: "Rest" }[st.phase];
     sub = st.phase === "rest" ? (exAt(i + 1) ? `Next: ${exAt(i + 1)}` : "Rest") : (exAt(i) || (st.phase === "work" ? "Go" : `${cfg.work}s on`));
     next = `Round ${Math.floor(i / per) + 1} of ${cfg.rounds}` + (exercises.length > 1 ? ` · ${(i % per) + 1} of ${per}` : "") +
@@ -769,6 +794,7 @@ function paintGymTimer(st) {
 // The sets this run adds to the session. Time is the total time worked, so
 // session totals and Insights stay right; rounds says how many.
 function gymTimerSets(cfg, elapsed, count) {
+  if (cfg.quick) return gymQuickTimedSets(cfg.quick, gymIntervalsDone(cfg, elapsed));
   const muscleGroup = cfg.muscle || "";
   const set = (exercise, duration, rounds) => ({ ...blankGymSet("time"), exercise, muscleGroup, duration: Math.round(duration), rounds: rounds > 1 ? rounds : "" });
   const repsSet = (exercise, reps, rounds) => ({ ...blankGymSet("reps"), exercise, muscleGroup, reps: reps ?? "", rounds: rounds || "" });
@@ -820,13 +846,14 @@ function finishGymTimer(early) {
   }
   const sets = gymTimerSets(cfg, elapsed, gymTimer.count);
   gymTimer.pending = sets;
+  const alone = cfg.quick && gymSession?.quick; // a core or stretch by itself
   const el = gymTimerEl();
   el.dataset.phase = "done";
   el.innerHTML = `
     <div class="gt__main">
       <p class="gt__phase">${early ? "Stopped" : "Done"}</p>
       ${sets.length ? `
-        <p class="gt__next">Add this to your session?</p>
+        <p class="gt__next">${alone ? "Save this?" : "Add this to your session?"}</p>
         <div class="card gt__result">
           ${gymSetGroups(sets).map(g => g.block ? gymBlockCardHtml(g.block, g.sets) : g.sets.map(s => `
             <div class="review-ex">
@@ -838,11 +865,11 @@ function finishGymTimer(early) {
             </div>`).join("")).join("")}
         </div>
         `
-      : `<p class="gt__next">Nothing to log: no rounds were finished.</p>`}
+      : `<p class="gt__next">Nothing to log: nothing was finished.</p>`}
     </div>
     <div class="gt__controls">
-      <button type="button" class="btn btn--ghost" data-gt-discard>${sets.length ? "Don't add" : "Close"}</button>
-      ${sets.length ? `<button type="button" class="btn" data-gt-add>${sets[0].block ? "Add to session" : "Add set"}</button>` : ""}
+      <button type="button" class="btn btn--ghost" data-gt-discard>${!sets.length ? "Close" : alone ? "Don't save" : "Don't add"}</button>
+      ${sets.length ? `<button type="button" class="btn" data-gt-add>${alone ? "Save" : sets[0].block ? "Add to session" : "Add set"}</button>` : ""}
     </div>`;
 }
 
@@ -885,6 +912,7 @@ function onGymTimerClick(event) {
     const sets = gymTimer.pending || [];
     closeGymTimer();
     if (!gymSession) return;
+    if (gymSession.entry?.quick) { gymQuickKeep(sets); return; }
     gymSession.sets.push(...sets);
     gymEntryGo(null); // the overview, where it can be seen and changed
   }

@@ -51,6 +51,8 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 ## Gym
 
 - [x] **Units on the calendar:** runs, rides and long swims end in K, short swims in m, and time-only ones in min. Golf shows the score against par, with the holes when it wasn't 18 ("+8 (9)"); a ball marks practice balls.
+- [x] **Core and stretch on the timer:** pick the exercises in order, a time each (or a different one for each), the rest between and the rounds, then run it on the workout timer or save it without. Next time starts from your last routine. "Just minutes" is still there.
+- [x] **Discard an unfinished session:** on the Resume card (gym and golf practice, as golf rounds already had) and at the bottom of Session so far.
 - [x] **Quick core and stretch** (`gym-quick.js`): minutes and, optionally, what you did, on one screen. Log one on its own or add it to a gym session. Shown as a slim card that leads with the minutes. Counts towards sessions and streaks, never as sets; Insights has a Core & stretch tile, and a stretch is "Flex" on the calendar.
 - [x] **My exercises** (`gym-exercises.js`, table `gym_exercises`): a list of your exercises to choose from, filtered by body area, with last time's numbers. It starts from everything you've logged; Edit list takes ones off and New exercise adds one.
 - [x] **Steady weight buttons:** weight, reps and rounds each have their own plus/minus, and weight always moves by the same amount (1, 2.5 or 5 kg, remembered for each exercise).

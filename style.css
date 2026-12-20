@@ -1310,6 +1310,10 @@ body.gym-timer-on { overflow: hidden; }
 /* Golf: "Cancel round" under the hole buttons; Discard beside Resume on the feed card. */
 .round-cancel { display: block; margin: var(--s-4) auto 0; color: var(--muted); }
 .resume-actions { display: flex; gap: var(--s-2); align-items: center; }
+.resume-actions .chip { display: inline-flex; align-items: center; justify-content: center; }
+/* Two big buttons beside the text leave it no room, so they go underneath. */
+[data-size="clear"] .card-head:has(> .resume-actions) { flex-direction: column; align-items: stretch; }
+[data-size="clear"] .resume-actions .chip { flex: 1; }
 
 /* ===== Feed cards (renderMatch): the whole card is one button =====
    Icon tile in the sport's accent, title and "when · what" line, the result
@@ -1695,7 +1699,16 @@ button.gym-ex { cursor: pointer; }
 .gym-quick-moves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
 .gym-quick-moves button { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 54px; padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-btn); background: none; color: var(--text); font: var(--t-value); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .gym-quick-moves button[aria-pressed="true"] { border-color: var(--sport); background: color-mix(in oklab, var(--sport) 18%, var(--surface)); }
-.gym-quick-moves button[aria-pressed="true"]::after { content: "✓"; color: var(--sport); font-weight: 700; }
+.gym-quick-moves button[aria-pressed="true"]::after { content: attr(data-order); color: var(--sport); font-weight: 700; }
+/* Timed: the tick becomes its place in the order. */
+.gym-quick-moves[data-timed="true"] button[aria-pressed="true"]::after { flex: none; display: grid; place-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--sport); color: var(--on-accent); font-size: .8125rem; }
+.gym-quick-plan, .gym-quick-own { padding: var(--s-1) 14px; }
+.gym-quick-plan .gym-number, .gym-quick-own .gym-number { padding-block: var(--s-2); }
+.gym-quick-plan .gym-number:first-child { border-top: 0; }
+.gym-number__name { min-width: 0; overflow-wrap: anywhere; }
+.gym-number__name small { font: var(--t-body); color: var(--muted); }
+.gym-quick-own summary { display: flex; align-items: center; min-height: var(--tap-min); font: var(--t-value); cursor: pointer; }
+.gym-discard { justify-self: center; align-self: center; min-height: var(--tap-min); }
 .gym-quick-add { display: flex; gap: var(--s-2); }
 .gym-quick-add .btn { flex: none; width: auto; }
 #match-form .gym-quick-add input { flex: 1; min-width: 0; min-height: 52px; padding: 0 var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-field); background: var(--surface); color: var(--text); font: var(--t-value); }
