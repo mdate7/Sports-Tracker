@@ -1722,3 +1722,14 @@ button.gym-ex { cursor: pointer; }
 .feed-card--quick { background: none; padding-block: var(--s-3); }
 .feed-card--quick .feed-card__title { font: var(--t-value); }
 [data-size="clear"] .feed-card--quick .feed-card__title { font-size: 1.125rem; }
+/* Routines done before, to add to a session. */
+#match-form .gym-list--routines { border-color: var(--sport); }
+.gym-routine { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 76px; padding: var(--s-3) 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); text-align: left; cursor: pointer; }
+.gym-routine:first-child { border-top: 0; }
+.gym-routine .gym-quick__title { overflow-wrap: anywhere; }
+.gym-routine .gym-tick[data-on="false"] { border-style: solid; }
+/* One waiting to be done. */
+.gym-todo-quick { padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+.gym-todo-quick:first-child { border-top: 0; }
+.gym-todo-quick__open { display: flex; align-items: center; gap: var(--s-3); width: 100%; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.gym-todo-quick__open .gym-quick { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
