@@ -51,6 +51,9 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 ## Gym
 
 - [x] **Units on the calendar:** runs, rides and long swims end in K, short swims in m, and time-only ones in min. Golf shows the score against par, with the holes when it wasn't 18 ("+8 (9)"); a ball marks practice balls.
+- [x] **My exercises** (`gym-exercises.js`, table `gym_exercises`): a list of your exercises to choose from, filtered by body area, with last time's numbers. It starts from everything you've logged; Edit list takes ones off and New exercise adds one.
+- [x] **Steady weight buttons:** weight, reps and rounds each have their own plus/minus, and weight always moves by the same amount (1, 2.5 or 5 kg, remembered for each exercise).
+- [x] **Session so far:** a bar at the top while logging says how much is done and opens a list split into Done and Still to do. Only what's done is saved; Mark all as done covers writing up a session afterwards.
 - [x] **Intervals easy to find again:** the button for intervals, AMRAP and stopwatch says "Intervals / timer" (it was just "Timer"), and is back on the session overview beside Add exercise.
 - [x] **One exercise per screen** (`gym-entry.js`): logging works like golf holes. Pick an exercise from your usual ones, tap Log set. Last time's numbers are filled in, and one pair of plus/minus buttons changes whichever number you tap. The session so far is listed above your usual exercises, and one overview screen replaces the sets list and the review step. Repeating a session gives you last time's sets to log one by one, or save as they are.
 - [x] **Body area on the calendar:** a gym day shows what it was mostly about (Chest, Back, Delts, Arms, Legs, Core, Push, Pull, Upper, Full) instead of the number of sets, or a dumbbell when no area is recorded.
