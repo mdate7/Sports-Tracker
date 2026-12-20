@@ -165,7 +165,7 @@ function yisCards(all, year) {
     const kg = sets.reduce((s, x) => s + (x.measure !== "time" ? (Number(x.weight) || 0) * (Number(x.reps) || 0) * (Number(x.rounds) || 1) : 0), 0);
     const seconds = sets.reduce((s, x) => s + (x.measure === "time" ? Number(x.duration) || 0 : 0), 0);
     const byEx = new Map();
-    sets.forEach(x => { const k = String(x.exercise || "").trim(); if (k) byEx.set(k, (byEx.get(k) || 0) + 1); });
+    sets.forEach(x => { const k = String(x.exercise || "").trim(); if (k && !isGymQuick(x.block)) byEx.set(k, (byEx.get(k) || 0) + 1); });
     const fav = [...byEx.entries()].sort((a, b) => b[1] - a[1])[0];
     const tonnes = kg >= 1000 ? `${(kg / 1000).toLocaleString("en-GB", { maximumFractionDigits: 1 })} tonnes` : `${Math.round(kg).toLocaleString("en-GB")} kg`;
     cards.push({

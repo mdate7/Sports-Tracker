@@ -508,17 +508,23 @@ function gymHtml(list) {
     ? [...top.days.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-12)
     : null;
 
+  // Core and stretch have a tile of their own, so they aren't cardio time,
+  // and don't drag down sets a session.
+  const quick = sessions.flatMap(m => gymCounts(m.sets).quick);
+  const quickSecs = quick.reduce((s, b) => s + (Number(b.work) || 0), 0);
+  const full = sessions.filter(m => !gymQuickOnly(m.sets)).length;
   const km = sets.reduce((s, x) => s + (x.measure === "time" ? Number(x.distance) || 0 : 0), 0);
-  const secs = sets.reduce((s, x) => s + (x.measure === "time" ? Number(x.duration) || 0 : 0), 0);
+  const secs = sets.reduce((s, x) => s + (x.measure === "time" && !isGymQuick(x.block) ? Number(x.duration) || 0 : 0), 0);
 
   return `
     <section class="insight-section" data-sport="gym">
       <p class="eyebrow">Gym</p>
       <div class="stat-grid">
         ${statTile("Sessions", sessions.length, `${monthSessions} this month`)}
-        ${statTile("Sets", setCount, sessions.length ? `${(setCount / sessions.length).toFixed(1)} a session` : "")}
+        ${statTile("Sets", setCount, full ? `${(setCount / full).toFixed(1)} a session` : "")}
         ${km ? statTile("Distance", km.toLocaleString("en-GB", { maximumFractionDigits: 1 }), "km logged") : ""}
         ${secs ? statTile("Cardio time", formatDuration(secs)) : ""}
+        ${quickSecs ? statTile("Core & stretch", `${Math.round(quickSecs / 60)} min`, `${quick.length} time${quick.length === 1 ? "" : "s"}`) : ""}
       </div>
       ${topGroups.length ? `
         <div class="card">

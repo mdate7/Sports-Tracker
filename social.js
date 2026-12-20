@@ -180,7 +180,7 @@ function matchHeroHtml(match) {
     const sets = match.sets || [];
     const allTimed = sets.length && sets.every(s => s.measure === "time");
     const seconds = sets.reduce((sum, s) => sum + (Number(s.duration) || 0), 0);
-    return allTimed && seconds
+    return allTimed && seconds && !gymQuickOnly(sets)
       ? `<span class="delta num">${formatDuration(seconds)}</span>`
       : `<span class="delta num">${escapeHtml(gymCountText(sets))}</span>`;
   }

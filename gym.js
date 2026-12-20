@@ -1,7 +1,7 @@
 let gymSession = null; // { type, name, sets: [set, ...], editingMatchId?, repeatedFrom? }
 // set = { exercise, muscleGroup, measure: "reps" | "time", weight, reps, rounds,
 //         duration (seconds), distance (km), block }. Unused fields stay "".
-// block = null, or { id, kind: "intervals" | "amrap", work, rest, rounds } when
+// block = null, or { id, kind: "intervals" | "amrap" | "core" | "stretch", work, rest, rounds } when
 // the set came from the workout timer: every set of one run shares the same
 // block, so the run shows (and saves) as one Intervals/AMRAP card.
 
@@ -11,7 +11,14 @@ const GYM_TYPES = [
   { id: "class", label: "Class" },
   { id: "cardio", label: "Cardio" }
 ];
-const gymTypeLabel = (id) => GYM_TYPES.find(t => t.id === id)?.label || id || "Session";
+// Quick ones (gym-quick.js): a length and what you did, no sets.
+const GYM_QUICK = [{ id: "core", label: "Core" }, { id: "stretch", label: "Stretch" }];
+const gymTypeLabel = (id) => [...GYM_TYPES, ...GYM_QUICK].find(t => t.id === id)?.label || id || "Session";
+const isGymQuick = (block) => GYM_QUICK.some(k => k.id === block?.kind);
+// A session that's only a quick core or stretch.
+const gymQuickOnly = (sets) => !!(sets || []).length && sets.every(s => isGymQuick(s.block));
+// What was done in one, or [] if it wasn't said (its one row is then just "Core").
+const gymQuickMoves = (sets) => sets.map(s => String(s.exercise || "").trim()).filter(x => x && x !== gymTypeLabel(sets[0].block.kind));
 
 function blankGymSet(measure = "reps") {
   return { exercise: "", muscleGroup: "", measure, weight: "", reps: "", rounds: "", duration: "", distance: "", block: null };
@@ -37,6 +44,7 @@ function gymSetGroups(sets) {
 // One line for a block: "Intervals · 45s on / 15s off · 4 rounds",
 // "Intervals · 60s each · 1 round" (no rest), "AMRAP 12 min · 5 rounds".
 function gymBlockTitle(block) {
+  if (isGymQuick(block)) return `${gymTypeLabel(block.kind)} · ${Math.round((Number(block.work) || 0) / 60)} min`;
   const r = Number(block.rounds) || 0;
   const rounds = r ? ` · ${r} round${r === 1 ? "" : "s"}` : "";
   if (block.kind === "amrap") return `AMRAP ${Math.round((Number(block.work) || 0) / 60)} min${rounds}`;
@@ -59,7 +67,7 @@ function gymBlockLine(s, block) {
 // How long a block took: an AMRAP is its countdown; intervals add up the
 // exercises' times (reps-based intervals have none, so no total is shown).
 function gymBlockSeconds(block, sets) {
-  if (block.kind === "amrap") return Number(block.work) || 0;
+  if (block.kind === "amrap" || isGymQuick(block)) return Number(block.work) || 0;
   return sets.reduce((sum, s) => sum + (s.measure === "time" ? Number(s.duration) || 0 : 0), 0);
 }
 
@@ -67,6 +75,17 @@ function gymBlockSeconds(block, sets) {
 // exercise names. Each row's value is only shown when they differ, since
 // "1:00" on every line of a 60s-each circuit says nothing the title doesn't.
 function gymBlockCardHtml(block, sets) {
+  if (isGymQuick(block)) {
+    const moves = gymQuickMoves(sets);
+    return `
+    <div class="gym-quick">
+      <span class="gym-quick__min num">${Math.round((Number(block.work) || 0) / 60)}<small>min</small></span>
+      <span class="gym-quick__main">
+        <span class="gym-quick__title">${gymTypeLabel(block.kind)}</span>
+        ${moves.length ? `<span class="gym-quick__moves">${escapeHtml(moves.join(", "))}</span>` : ""}
+      </span>
+    </div>`;
+  }
   const lines = sets.map(s => gymBlockLine(s, block));
   const showLines = new Set(lines).size > 1 || block.kind === "amrap";
   const total = gymBlockSeconds(block, sets);
@@ -100,22 +119,25 @@ function gymCounts(sets) {
   const list = sets || [];
   const plain = list.filter(s => !s.block);
   const blocks = new Map();
-  list.forEach(s => { if (s.block?.id) blocks.set(s.block.id, s.block.kind); });
+  const quick = new Map();
+  list.forEach(s => { if (s.block?.id) (isGymQuick(s.block) ? quick : blocks).set(s.block.id, isGymQuick(s.block) ? s.block : s.block.kind); });
   return {
     sets: plain.length,
     exercises: new Set(plain.map(s => String(s.exercise || "").trim().toLowerCase()).filter(Boolean)).size,
     blocks: blocks.size,
-    blockKinds: [...new Set(blocks.values())]
+    blockKinds: [...new Set(blocks.values())],
+    quick: [...quick.values()] // core and stretch blocks, counted in minutes
   };
 }
 
-// "1 interval block", "2 AMRAPs", "3 timer blocks" (mixed kinds).
+// "1 interval block", "2 AMRAPs", "3 timer blocks" (mixed kinds), "10 min core".
 function gymBlocksText(counts) {
   const n = counts.blocks;
-  if (!n) return "";
+  const quick = (counts.quick || []).map(b => `${Math.round((Number(b.work) || 0) / 60)} min ${b.kind}`).join(" + ");
+  if (!n) return quick;
   const kind = counts.blockKinds.length === 1 ? counts.blockKinds[0] : null;
   const noun = kind === "amrap" ? "AMRAP" : kind === "intervals" ? "interval block" : "timer block";
-  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+  return [`${n} ${noun}${n === 1 ? "" : "s"}`, quick].filter(Boolean).join(" + ");
 }
 
 // "15 sets", "15 sets + 1 interval block", or "1 AMRAP" alone.
@@ -202,6 +224,8 @@ function gymAreasIn(text) {
 // Otherwise it's the area with at least half the sets; failing that, "Upper"
 // or "Full".
 function gymFocus(session) {
+  // "Stretch" is too long for a calendar day.
+  if (gymQuickOnly(session.sets)) return session.sets[0].block.kind === "stretch" ? "Flex" : "Core";
   const named = gymAreasIn(session.sessionName ?? session.name);
   if (named.length === 1) return named[0];
   const sets = new Map();
@@ -243,7 +267,7 @@ function lastSetFor(exercise, beforeIndex) {
     .filter(m => m.sport === "gym" && m.id !== gymSession.editingMatchId)
     .sort((x, y) => (y.date || "").localeCompare(x.date || ""));
   for (const m of sessions) {
-    const hits = (m.sets || []).filter(s => normExercise(s.exercise) === name);
+    const hits = (m.sets || []).filter(s => normExercise(s.exercise) === name && !isGymQuick(s.block));
     if (hits.length) return { set: hits[hits.length - 1], date: m.date };
   }
   return null;
@@ -272,7 +296,7 @@ function lastMeasureFor(exercise) {
   if (!name) return null;
   const sessions = matches.filter(m => m.sport === "gym").sort((x, y) => (y.date || "").localeCompare(x.date || ""));
   for (const m of sessions) {
-    const hit = (m.sets || []).find(s => (s.exercise || "").trim().toLowerCase() === name);
+    const hit = (m.sets || []).find(s => (s.exercise || "").trim().toLowerCase() === name && !isGymQuick(s.block));
     if (hit) return hit.measure || "reps";
   }
   return null;
