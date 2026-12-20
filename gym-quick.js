@@ -5,7 +5,9 @@
 //                 save it as done
 //   just minutes  how long, and (if you like) what you did
 //
-// One can be logged on its own or added to a gym session.
+// One can be logged on its own or added to a gym session. In a session, the
+// timed ones done before are listed to pick from (gymQuickRoutines); picked
+// ones wait under "Still to do" until they're run or marked as done.
 //
 // It's a block, like a timer run: one row per exercise sharing a block whose
 // kind is "core" or "stretch" and whose `work` is the whole length in
@@ -15,9 +17,10 @@
 // time gets it right. Never counted as sets.
 //
 // On screen: gymSession.entry.quick = { kind, timed, minutes, moves, secs,
-// times, rest, rounds, added, id }. moves are names in the order picked;
-// times holds the seconds of any that differ from secs. id is the block being
-// changed, or null for a new one. A session that's only this has
+// times, rest, rounds, added, id, todo, fresh }. moves are names in the order
+// picked; times holds the seconds of any that differ from secs. id is the block
+// being changed, or null for a new one; todo says that block hasn't been done
+// yet; fresh is one started empty rather than from last time. A session that's only this has
 // gymSession.quick = true; it isn't kept as a draft, so it can't replace a
 // full session that's half done.
 //
@@ -87,6 +90,122 @@ function gymQuickNew(kind) {
   return last.timed ? last : { ...last, moves: [] };
 }
 
+const gymQuickBlank = (kind) => ({ ...GYM_QUICK_USUAL, times: {}, moves: [], added: [], kind, id: null, fresh: true });
+
+// --- Routines: the timed ones done before ----------------------------------------
+
+// Nothing extra is stored: the list is worked out from saved sessions, newest
+// first. The same exercises, times, rest and rounds is one routine, however
+// often it's been done. One stopped part-way through a round only counts if
+// the routine was never finished, so stopping early doesn't add near-copies.
+function gymQuickRoutines() {
+  const found = new Map();
+  const partial = [];
+  const shapeOf = (q) => JSON.stringify([q.kind, gymQuickPlan(q).map(m => [normExercise(m.name), m.secs]), q.rest]);
+  const add = (q, date) => {
+    const key = `${shapeOf(q)}x${q.rounds}`;
+    const same = found.get(key);
+    if (same) { same.times++; return; }
+    found.set(key, { key, q, date, times: 1 });
+  };
+  matches.filter(m => m.sport === "gym")
+    .sort((x, y) => (y.date || "").localeCompare(x.date || ""))
+    .forEach(m => gymSetGroups(m.sets).forEach(({ block, sets }) => {
+      if (!block || !gymQuickTimed(block)) return;
+      const q = gymQuickFrom(sets);
+      if (!q.moves.length) return;
+      if (sets.some(s => Number(s.rounds) !== q.rounds)) partial.push([q, m.date]);
+      else add(q, m.date);
+    }));
+  const whole = new Set([...found.values()].map(r => shapeOf(r.q)));
+  partial.forEach(([q, date]) => { if (!whole.has(shapeOf(q))) add(q, date); });
+  return [...found.values()].sort((x, y) => (y.date || "").localeCompare(x.date || ""));
+}
+
+// Where "Core or stretch" goes: what you've done before, or straight to a new
+// one if there's nothing to pick from yet.
+function gymQuickOpen() {
+  gymEntryGo(gymQuickRoutines().length ? { routines: true, picked: [] } : { quick: gymQuickNew("core") });
+}
+
+const GYM_ROUTINES_SHOWN = 5; // of each kind, before "Show more"
+
+function gymQuickRoutinesScreen() {
+  const e = gymSession.entry;
+  const all = gymQuickRoutines();
+  e.picked = (e.picked || []).filter(key => all.some(r => r.key === key));
+  const row = (r) => {
+    const sets = gymQuickSets(r.q);
+    const { moves, shape } = gymQuickWords(sets[0].block, sets);
+    const often = r.times === 1 ? "Done once" : r.times === 2 ? "Done twice" : `Done ${r.times} times`;
+    return `
+      <button type="button" class="gym-routine" data-routine="${all.indexOf(r)}" aria-pressed="${e.picked.includes(r.key)}">
+        <span class="gym-quick__min num">${gymQuickMinutes(sets[0].block)}<small>min</small></span>
+        <span class="gym-quick__main">
+          <span class="gym-quick__title">${escapeHtml(moves)}</span>
+          <span class="gym-quick__moves">${shape}</span>
+          <span class="gym-quick__moves">${often}${r.date ? ` · last ${formatFixtureDate(r.date)}` : ""}</span>
+        </span>
+        <span class="gym-tick" data-on="${e.picked.includes(r.key)}" aria-hidden="true"></span>
+      </button>`;
+  };
+  hideRestBar();
+  form.innerHTML = `
+    <div>
+      <h2 class="gym-heading">Core and stretch</h2>
+      <p class="gym-sub">Ones you've done before. Pick one or more.</p>
+    </div>
+    ${GYM_QUICK.map(k => {
+      const mine = all.filter(r => r.q.kind === k.id);
+      if (!mine.length) return "";
+      // Anything picked stays in view.
+      const shown = e.showAll ? mine : mine.filter((r, i) => i < GYM_ROUTINES_SHOWN || e.picked.includes(r.key));
+      return `
+        <p class="label gym-part">${k.label}</p>
+        <div class="card gym-list">${shown.map(row).join("")}</div>
+        ${shown.length < mine.length ? `<button type="button" class="team-link gym-discard" data-routines-all>Show ${mine.length - shown.length} more</button>` : ""}`;
+    }).join("")}
+    <div class="gym-foot--stick">
+      <button type="button" class="btn" id="gym-routines-add"></button>
+      <div class="gym-foot">
+        <button type="button" class="btn btn--ghost" id="gym-routines-cancel">Cancel</button>
+        <button type="button" class="btn btn--ghost" id="gym-routines-new">New or just minutes</button>
+      </div>
+    </div>`;
+
+  const addBtn = document.getElementById("gym-routines-add");
+  const paint = () => {
+    addBtn.disabled = !e.picked.length;
+    addBtn.textContent = e.picked.length ? `Add ${e.picked.length} to session` : "Add to session";
+  };
+  form.querySelectorAll("[data-routine]").forEach(btn => btn.addEventListener("click", () => {
+    const { key } = all[btn.dataset.routine];
+    const on = !e.picked.includes(key);
+    e.picked = on ? [...e.picked, key] : e.picked.filter(x => x !== key);
+    btn.setAttribute("aria-pressed", String(on));
+    btn.querySelector(".gym-tick").dataset.on = String(on);
+    paint();
+  }));
+  form.querySelectorAll("[data-routines-all]").forEach(btn => btn.addEventListener("click", () => { e.showAll = true; renderGymSets(); }));
+  addBtn.addEventListener("click", () => {
+    // Waiting to be done, unless it's a saved session being corrected: what's
+    // added to that has already happened.
+    const todo = !gymSession.editingMatchId;
+    e.picked.forEach(key => gymSession.sets.push(...gymQuickSets(all.find(r => r.key === key).q).map(s => (todo ? { ...s, todo: true } : s))));
+    gymEntryGo(null);
+  });
+  document.getElementById("gym-routines-cancel").addEventListener("click", () => gymEntryGo(null));
+  document.getElementById("gym-routines-new").addEventListener("click", () => gymEntryGo({ quick: gymQuickBlank("core") }));
+  paint();
+}
+
+// Runs one on the workout timer. With an id, what's done replaces that block.
+function gymQuickRun(q) {
+  startGymTimer({ mode: "intervals", rest: q.rest, rounds: q.rounds, quick: { kind: q.kind, moves: gymQuickPlan(q), rest: q.rest, id: q.id } });
+}
+
+// --- The screen for one ------------------------------------------------------------
+
 function gymQuickStart(kind) {
   gymSession = { quick: true, type: kind, name: "", sets: [], entry: { quick: gymQuickNew(kind) } };
   renderGymSets();
@@ -128,7 +247,7 @@ function gymQuickScreen() {
   const has = (name) => q.moves.some(x => normExercise(x) === normExercise(name));
   const length = () => gymQuickLength(gymQuickPlan(q), q.rest, q.moves.length * q.rounds);
   const verb = alone ? "Save" : q.id ? "Change" : "Add";
-  const saveText = () => q.timed ? `${verb} without the timer` : `${verb}${verb === "Change" ? " to" : ""} ${q.minutes || 0} min ${q.kind}`;
+  const saveText = () => q.todo ? "Save changes" : q.timed ? `${verb} without the timer` : `${verb}${verb === "Change" ? " to" : ""} ${q.minutes || 0} min ${q.kind}`;
   hideRestBar();
   form.innerHTML = `
     <div class="gym-kind" role="group" aria-label="Type">
@@ -238,8 +357,8 @@ function gymQuickScreen() {
     const kind = btn.dataset.quickKind;
     if (kind === q.kind) return;
     // The other kind as it was last done, in the way you're logging this one.
-    const next = gymQuickNew(kind);
-    gymSession.entry.quick = { ...next, timed: q.timed, moves: q.timed && next.timed ? next.moves : [], id: q.id };
+    const next = q.fresh ? gymQuickBlank(kind) : gymQuickNew(kind);
+    gymSession.entry.quick = { ...next, timed: q.timed, moves: q.timed && next.timed ? next.moves : [], id: q.id, todo: q.todo };
     if (alone) gymSession.type = kind;
     gymEntrySave();
     renderGymSets();
@@ -284,10 +403,9 @@ function gymQuickScreen() {
     return true;
   };
   $("gym-quick-go")?.addEventListener("click", () => {
-    if (!ready()) return;
-    startGymTimer({ mode: "intervals", rest: q.rest, rounds: q.rounds, quick: { kind: q.kind, moves: gymQuickPlan(q), rest: q.rest, id: q.id } });
+    if (ready()) gymQuickRun(q);
   });
-  $("gym-save-btn").addEventListener("click", () => { if (ready()) gymQuickKeep(gymQuickSets(q)); });
+  $("gym-save-btn").addEventListener("click", () => { if (ready()) gymQuickKeep(gymQuickSets(q).map(s => (q.todo ? { ...s, todo: true } : s)), q.id); });
   $("gym-quick-cancel")?.addEventListener("click", () => gymEntryGo(null));
   $("gym-quick-remove")?.addEventListener("click", () => {
     gymSession.sets = gymSession.sets.filter(s => s.block?.id !== q.id);
@@ -298,9 +416,8 @@ function gymQuickScreen() {
 }
 
 // Saves it if it's by itself, or puts it in the session: where it was, if
-// it's one being changed.
-function gymQuickKeep(sets) {
-  const { id } = gymSession.entry.quick;
+// it's one being changed (id).
+function gymQuickKeep(sets, id) {
   if (gymSession.quick) { gymSession.sets = sets; gymEntrySaveSession(); return; }
   const at = id ? gymSession.sets.findIndex(s => s.block?.id === id) : -1;
   gymSession.sets = gymSession.sets.filter(s => !id || s.block?.id !== id);

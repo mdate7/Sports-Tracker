@@ -76,23 +76,30 @@ function gymBlockSeconds(block, sets) {
   return sets.reduce((sum, s) => sum + (s.measure === "time" ? Number(s.duration) || 0 : 0), 0);
 }
 
+// A core or stretch in words: "Plank 45s, Dead bug 30s", or the names alone
+// when the times are all the same, and "45s each · 15s rest · 3 rounds".
+function gymQuickWords(block, sets) {
+  if (!gymQuickTimed(block)) return { moves: gymQuickMoves(sets).join(", "), shape: "" };
+  const same = new Set(sets.map(gymQuickEach)).size === 1;
+  const r = Number(block.rounds);
+  return {
+    moves: (same ? gymQuickMoves(sets) : sets.map(s => `${s.exercise} ${gymSecs(gymQuickEach(s))}`)).join(", "),
+    shape: [same ? `${gymSecs(gymQuickEach(sets[0]))} each` : "", Number(block.rest) ? `${gymSecs(block.rest)} rest` : "", `${r} round${r === 1 ? "" : "s"}`].filter(Boolean).join(" · ")
+  };
+}
+
 // A timer run is one block: a title with its total time, then just the
 // exercise names. Each row's value is only shown when they differ, since
 // "1:00" on every line of a 60s-each circuit says nothing the title doesn't.
 function gymBlockCardHtml(block, sets) {
   if (isGymQuick(block)) {
-    const timed = gymQuickTimed(block);
-    // "Plank 45s, Dead bug 30s", or the names alone when they're all the same.
-    const same = new Set(sets.map(gymQuickEach)).size === 1;
-    const moves = timed && !same ? sets.map(s => `${s.exercise} ${gymSecs(gymQuickEach(s))}`) : gymQuickMoves(sets);
-    const r = Number(block.rounds) || 0;
-    const shape = timed ? [same ? `${gymSecs(gymQuickEach(sets[0]))} each` : "", Number(block.rest) ? `${gymSecs(block.rest)} rest` : "", `${r} round${r === 1 ? "" : "s"}`].filter(Boolean).join(" · ") : "";
+    const { moves, shape } = gymQuickWords(block, sets);
     return `
     <div class="gym-quick">
       <span class="gym-quick__min num">${gymQuickMinutes(block)}<small>min</small></span>
       <span class="gym-quick__main">
         <span class="gym-quick__title">${gymTypeLabel(block.kind)}</span>
-        ${moves.length ? `<span class="gym-quick__moves">${escapeHtml(moves.join(", "))}</span>` : ""}
+        ${moves ? `<span class="gym-quick__moves">${escapeHtml(moves)}</span>` : ""}
         ${shape ? `<span class="gym-quick__moves">${shape}</span>` : ""}
       </span>
     </div>`;
@@ -910,9 +917,10 @@ function onGymTimerClick(event) {
   if (event.target.closest("[data-gt-discard]")) { closeGymTimer(); return; }
   if (event.target.closest("[data-gt-add]")) {
     const sets = gymTimer.pending || [];
+    const quick = gymTimer.cfg?.quick;
     closeGymTimer();
     if (!gymSession) return;
-    if (gymSession.entry?.quick) { gymQuickKeep(sets); return; }
+    if (quick) { gymQuickKeep(sets, quick.id); return; }
     gymSession.sets.push(...sets);
     gymEntryGo(null); // the overview, where it can be seen and changed
   }
