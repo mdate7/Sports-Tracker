@@ -1733,3 +1733,35 @@ button.gym-ex { cursor: pointer; }
 .gym-todo-quick:first-child { border-top: 0; }
 .gym-todo-quick__open { display: flex; align-items: center; gap: var(--s-3); width: 100%; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
 .gym-todo-quick__open .gym-quick { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
+
+/* --- Goals (goals.js): the card on Insights, and the screen to set them --- */
+.goals { display: flex; flex-direction: column; gap: var(--s-3); }
+.goals .card-head { align-items: center; margin: 0; }
+.goals-edit { min-height: var(--tap-min); color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.goals-actions { display: flex; gap: var(--s-2); }
+.goals-actions .btn { flex: 1; }
+.goals-tabs { background: var(--raised); }
+/* Month or year isn't a sport, so it doesn't borrow one's colour. */
+.goals-tabs button { min-height: var(--tap-min); }
+.goals-tabs button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.goals-line { display: flex; align-items: baseline; gap: var(--s-2); font: var(--t-body); color: var(--muted); }
+.goals-line b, .goals-line__name, .goals-line__status { color: var(--text); font: var(--t-value); }
+.goals-line__big { color: var(--text); font: 700 2.875rem/1 var(--font-ui); letter-spacing: var(--track-hero); }
+.goals-line__of { flex: 1; min-width: 0; }
+.goals-line > * { flex-shrink: 0; }
+.goals-line__of { flex-shrink: 1; }
+.goals-row { display: grid; gap: 10px; padding: var(--s-3) 0 2px; border-top: 1px solid var(--line); }
+.goals-bar { position: relative; height: 8px; border-radius: 99px; background: color-mix(in oklab, var(--text) 14%, transparent); }
+.goals-line--all + .goals-bar { height: 12px; }
+.goals-bar i { display: block; width: var(--done); height: 100%; border-radius: 99px; background: var(--bar, var(--text)); }
+/* Where you'd be today if you were spreading them out evenly. */
+.goals-bar::after { content: ""; position: absolute; top: -4px; bottom: -4px; left: min(var(--today), calc(100% - 2px)); width: 2px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 1.5px var(--surface); }
+.goals-set { padding: 0 14px; }
+.goals-set .gym-number { padding-block: 10px; }
+.goals-set .gym-number:first-child { border-top: 0; }
+.goals-set .gym-number__name small { display: block; margin-top: 2px; }
+.goals-set .gym-number__value { width: 4rem; }
+.goals-more { align-self: center; min-height: var(--tap-min); }
+[data-size="clear"] .goals-set .gym-number { flex-wrap: wrap; }
+[data-size="clear"] .goals-set .gym-number__name { flex-basis: 100%; }
+[data-size="clear"] .goals-set .gym-number__value { flex: 1; }
