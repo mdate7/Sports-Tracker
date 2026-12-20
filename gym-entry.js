@@ -5,6 +5,7 @@
 //   picker    My exercises (gym-exercises.js), by body area, or a new one
 //   exercise  weight and reps, each with its own − and +, and "Log set"
 //   overview  "Session so far": what's done, what's still to do
+//   quick     a core or stretch (gym-quick.js)
 //   finish    name, date, rating, notes and Save
 //
 // The bar at the top of the picker and the exercise screens says how much is
@@ -14,7 +15,7 @@
 //   entry  what's on screen: null for the overview, { finish: true },
 //          { pick: true } for the picker, { exercises: true } to edit the list,
 //          { create: true, name, area, measure } for a new exercise,
-//          { blockId } for a timer block, or an exercise:
+//          { blockId } for a timer block, { quick } for a core or stretch, or an exercise:
 //          { name, muscleGroup, measure, draft, editing, dirty, step, details }.
 //          step is how far one tap moves the weight or time; details is
 //          whether the name, body area and reps/time are open for changing.
@@ -43,7 +44,7 @@ function buildGymSetup() {
   // latest version, so a regular routine doesn't fill the whole list.
   const seenNames = new Set();
   const recent = matches
-    .filter(m => m.sport === "gym" && (m.sets || []).length)
+    .filter(m => m.sport === "gym" && (m.sets || []).length && !gymQuickOnly(m.sets))
     .sort((x, y) => (y.date || "").localeCompare(x.date || ""))
     .filter(m => {
       const name = String(m.sessionName || "").trim().toLowerCase();
@@ -56,12 +57,16 @@ function buildGymSetup() {
 
   form.dataset.sport = "gym";
   form.innerHTML = `
-    <p class="label">New</p>
+    <p class="label">Full session</p>
     <div class="gym-types">
       ${GYM_TYPES.map(t => `<button type="button" class="gym-type" data-gym-type="${t.id}">${t.label}</button>`).join("")}
     </div>
+    <p class="label" style="margin-top:var(--s-4);">Quick</p>
+    <div class="gym-types">
+      ${GYM_QUICK.map(k => { const last = gymQuickLast(k.id); return `<button type="button" class="gym-type gym-type--quick" data-gym-quick="${k.id}">${k.label}${last ? `<span>Last one ${last.minutes} min</span>` : ""}</button>`; }).join("")}
+    </div>
     ${recent.length ? `
-      <p class="label" style="margin-top:var(--s-5);">Repeat</p>
+      <p class="label" style="margin-top:var(--s-4);">Repeat</p>
       <div class="card gym-list">
         ${recent.map(m => gymEntryRowHtml(`data-repeat-session="${m.id}"`, gymSessionTitle(m), [m.date ? formatFixtureDate(m.date) : "", gymCountText(m.sets)].filter(Boolean).join(" · "))).join("")}
       </div>` : ""}`;
@@ -70,6 +75,7 @@ function buildGymSetup() {
     gymSession = { type: btn.dataset.gymType, name: "", sets: [], entry: { pick: true } };
     renderGymSets();
   }));
+  form.querySelectorAll("[data-gym-quick]").forEach(btn => btn.addEventListener("click", () => gymQuickStart(btn.dataset.gymQuick)));
   form.querySelectorAll("[data-repeat-session]").forEach(btn => btn.addEventListener("click", () => {
     const match = matches.find(m => m.id === btn.dataset.repeatSession);
     if (match) startRepeatSession(match);
@@ -100,6 +106,13 @@ function startRepeatSession(match) {
 // From a past session's detail screen. Doesn't silently throw away a session
 // that's already in progress.
 function repeatGymSession(match) {
+  if (gymQuickOnly(match.sets)) {
+    setView("gym");
+    openScreen("Log a session");
+    gymSession = { quick: true, type: match.type, name: "", sets: [], entry: { quick: gymQuickFrom(match.sets) } };
+    renderGymSets();
+    return;
+  }
   if (localStorage.getItem("inProgressGymSession")) {
     const replace = confirm("You already have a gym session in progress. Replace it with a copy of this one?");
     if (!replace) return;
@@ -118,6 +131,10 @@ function editGymSession(match) {
     extra: { date: match.date, rating: match.matchRating ?? "", notes: match.notes || "" },
     entry: null
   };
+  if (gymQuickOnly(match.sets) && gymSetGroups(match.sets).length === 1) {
+    gymSession.quick = true;
+    gymSession.entry = { quick: gymQuickFrom(match.sets) };
+  }
   openScreen("Edit session");
   renderGymSets();
 }
@@ -127,7 +144,7 @@ function editGymSession(match) {
 // Keeps an unfinished session for later. Edits to a saved one aren't kept, and
 // nor is a session with nothing in it yet.
 function gymEntrySave() {
-  if (gymSession.editingMatchId) return;
+  if (gymSession.editingMatchId || gymSession.quick) return;
   if (gymSession.sets.length || gymSession.entry?.dirty) saveSessionProgress();
   else clearSessionProgress();
 }
@@ -197,7 +214,8 @@ function renderGymSets() {
   const e = gymSession.entry;
   form.dataset.sport = "gym";
   gymExEnsure();
-  if (e?.blockId && gymSession.sets.some(s => s.block?.id === e.blockId)) gymEntryBlockScreen();
+  if (e?.quick) gymQuickScreen();
+  else if (e?.blockId && gymSession.sets.some(s => s.block?.id === e.blockId)) gymEntryBlockScreen();
   else if (e?.draft) gymEntryExerciseScreen();
   else if (e?.create) gymExNewScreen();
   else if (e?.exercises) gymExEditScreen();
@@ -614,7 +632,7 @@ function gymEntryOverviewScreen() {
         ${gymBlockCardHtml(g.block, g.sets)}
         ${todo
           ? `<button type="button" class="team-link" data-gym-block-done="${escapeHtml(g.block.id)}">Mark as done</button>`
-          : `<button type="button" class="team-link" data-gym-block="${escapeHtml(g.block.id)}">Edit timer</button>`}
+          : `<button type="button" class="team-link" data-gym-block="${escapeHtml(g.block.id)}">${isGymQuick(g.block) ? "Edit" : "Edit timer"}</button>`}
       </div>
     </div>`;
   const listOf = (todo) => exercises.map(x => row(x, todo)).join("")
@@ -637,6 +655,7 @@ function gymEntryOverviewScreen() {
       <button type="button" class="btn btn--ghost" data-gym-pick>Add exercise</button>
       <button type="button" class="btn btn--ghost" data-gym-timer>Intervals / timer</button>
     </div>
+    <button type="button" class="btn btn--ghost" id="gym-add-quick">Core or stretch</button>
     ${editing ? gymEntryDetailsHtml() : kept.length ? `
       <button type="button" class="btn" id="gym-finish">Finish</button>
       ${left ? `<p class="gym-sub">Only what's under Done is saved.</p>` : ""}` : ""}`;
@@ -647,7 +666,11 @@ function gymEntryOverviewScreen() {
   const mark = (which) => { all.filter(which).forEach(s => { delete s.todo; }); gymEntrySave(); renderGymSets(); };
   document.getElementById("gym-all-done")?.addEventListener("click", () => mark(() => true));
   form.querySelectorAll("[data-gym-block-done]").forEach(btn => btn.addEventListener("click", () => mark(s => s.block?.id === btn.dataset.gymBlockDone)));
-  form.querySelectorAll("[data-gym-block]").forEach(btn => btn.addEventListener("click", () => gymEntryGo({ blockId: btn.dataset.gymBlock })));
+  form.querySelectorAll("[data-gym-block]").forEach(btn => btn.addEventListener("click", () => {
+    const sets = all.filter(s => s.block?.id === btn.dataset.gymBlock);
+    gymEntryGo(isGymQuick(sets[0].block) ? { quick: gymQuickFrom(sets, btn.dataset.gymBlock) } : { blockId: btn.dataset.gymBlock });
+  }));
+  document.getElementById("gym-add-quick").addEventListener("click", () => gymEntryGo({ quick: gymQuickNew("core") }));
 }
 
 function gymEntryFinishScreen() {
@@ -732,7 +755,7 @@ async function gymEntryWrite(sets) {
   const fields = {
     date: document.getElementById("gym-date").value,
     match_rating: Number(gymSession.extra.rating) || null,
-    notes: document.getElementById("gym-notes").value.trim() || null
+    notes: String(gymSession.extra.notes || "").trim() || null
   };
   const details = { type: gymSession.type, name: gymSession.name || null };
 
@@ -772,6 +795,6 @@ async function gymEntryWrite(sets) {
     alert("Something went wrong saving this session, so nothing was saved. Your sets are still here; try again.");
     return false;
   }
-  clearSessionProgress();
+  if (!gymSession.quick) clearSessionProgress(); // a full session half done is still there
   return true;
 }

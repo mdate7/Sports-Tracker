@@ -501,6 +501,7 @@ function renderGymDetailHtml(match) {
   const totalSeconds = match.sets.reduce((sum, s) => sum + (s.measure === "time" ? Number(s.duration) || 0 : 0), 0);
   const totalKm = match.sets.reduce((sum, s) => sum + (s.measure === "time" ? Number(s.distance) || 0 : 0), 0);
 
+  if (gymQuickOnly(match.sets)) return blocksHtml; // it says the time itself
   return `
     <div class="stats" style="margin-top:12px;">
       ${counts.sets ? `<div><span class="stat-value num">${counts.sets}</span><p class="label">Sets</p></div>` : ""}
@@ -836,6 +837,9 @@ function feedCardParts(match) {
       chips: golfMatchChip(match)
     };
   }
+  if (match.sport === "gym" && gymQuickOnly(match.sets)) {
+    return { result: "", sub: "", meta: gymQuickMoves(match.sets).length ? [gymQuickMoves(match.sets).join(", ")] : [], chips: [] };
+  }
   if (match.sport === "gym") {
     const sets = match.sets || [];
     const allTimed = sets.length && sets.every(s => s.measure === "time");
@@ -848,11 +852,11 @@ function feedCardParts(match) {
     const counts = gymCounts(sets);
     const showTime = (allTimed || !counts.sets) && seconds;
     const lead = counts.sets ? counts.sets : counts.blocks;
-    const leadNoun = counts.sets ? (counts.sets === 1 ? "set" : "sets") : gymBlocksText(counts).replace(/^\d+ /, "");
+    const leadNoun = counts.sets ? (counts.sets === 1 ? "set" : "sets") : gymBlocksText({ ...counts, quick: [] }).replace(/^\d+ /, "");
     return {
       result: showTime ? `<span class="feed-result num">${formatDuration(seconds)}</span>` : `<span class="feed-result num">${lead}</span>`,
       sub: showTime ? "" : `<span class="feed-result__sub">${leadNoun}</span>`,
-      meta: [typeof gymTypeLabel === "function" ? gymTypeLabel(match.type) : "", counts.sets && counts.blocks ? `+ ${gymBlocksText(counts)}` : ""].filter(Boolean),
+      meta: [typeof gymTypeLabel === "function" ? gymTypeLabel(match.type) : "", counts.sets && (counts.blocks || counts.quick.length) ? `+ ${gymBlocksText(counts)}` : counts.quick.length ? `+ ${gymBlocksText({ ...counts, blocks: 0 })}` : ""].filter(Boolean),
       chips: named ? gymMuscleGroups(sets).slice(0, 3) : []
     };
   }
@@ -887,11 +891,13 @@ function renderMatch(match, into = matchList) {
 
   const card = document.createElement("button");
   card.type = "button";
-  card.className = "card feed-card";
+  // A quick core or stretch is a slimmer card that leads with its minutes.
+  const quick = match.sport === "gym" && gymQuickOnly(match.sets);
+  card.className = `card feed-card${quick ? " feed-card--quick" : ""}`;
   card.dataset.sport = match.sport;
   card.innerHTML = `
     <span class="feed-card__row">
-      ${feedIconHtml(match)}
+      ${quick ? `<span class="gym-quick__min num">${gymQuickFrom(match.sets).minutes}<small>min</small></span>` : feedIconHtml(match)}
       <span class="feed-card__body">
         <span class="feed-card__title">${escapeHtml(title)}</span>
         <span class="feed-card__meta">${escapeHtml(meta)}</span>

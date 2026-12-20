@@ -1684,3 +1684,28 @@ button.gym-ex { cursor: pointer; }
 [data-size="clear"] .gym-goes span { flex-basis: 100%; }
 [data-size="clear"] .gym-goes .chip { flex: 1; }
 [data-size="clear"] .gym-ex-edit { min-height: 76px; }
+
+/* --- Quick core or stretch (gym-quick.js) --- */
+.gym-type--quick { display: grid; place-content: center; gap: 4px; background: none; border-color: var(--sport); }
+.gym-type--quick span { font: var(--t-body); color: var(--muted); }
+.gym-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--r-btn); background: var(--surface); }
+.gym-kind button { min-height: 48px; border: 0; border-radius: 11px; background: none; color: var(--text); font: var(--t-btn); cursor: pointer; }
+.gym-kind button[aria-pressed="true"] { background: var(--sport); color: var(--on-accent); }
+.gym-quick-time { margin-block: var(--s-2); }
+.gym-quick-moves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+.gym-quick-moves button { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); min-height: 54px; padding: 6px 14px; border: 1px solid var(--line-strong); border-radius: var(--r-btn); background: none; color: var(--text); font: var(--t-value); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.gym-quick-moves button[aria-pressed="true"] { border-color: var(--sport); background: color-mix(in oklab, var(--sport) 18%, var(--surface)); }
+.gym-quick-moves button[aria-pressed="true"]::after { content: "✓"; color: var(--sport); font-weight: 700; }
+.gym-quick-add { display: flex; gap: var(--s-2); }
+.gym-quick-add .btn { flex: none; width: auto; }
+#match-form .gym-quick-add input { flex: 1; min-width: 0; min-height: 52px; padding: 0 var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-field); background: var(--surface); color: var(--text); font: var(--t-value); }
+.gym-quick { display: flex; align-items: center; gap: var(--s-3); margin-top: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-btn); }
+.gym-quick__min { flex: none; min-width: 42px; text-align: center; color: var(--sport); font: 700 1.375rem/1 var(--font-ui); }
+.gym-quick__min small { display: block; margin-top: 3px; color: var(--muted); font: var(--t-body); line-height: 1; }
+.gym-quick__main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.gym-quick__title { font: var(--t-value); }
+.gym-quick__moves { font: var(--t-body); color: var(--muted); }
+.gym-ex .gym-quick { margin-top: 0; }
+.feed-card--quick { background: none; padding-block: var(--s-3); }
+.feed-card--quick .feed-card__title { font: var(--t-value); }
+[data-size="clear"] .feed-card--quick .feed-card__title { font-size: 1.125rem; }
