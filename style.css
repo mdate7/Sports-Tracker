@@ -964,7 +964,7 @@ div.team-leader { cursor: default; }
   width: 3rem; min-height: 40px; padding: 0; text-align: center; box-sizing: border-box;
   border-radius: var(--r-field); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: var(--t-value);
 }
-.mp-grid__res { min-width: 26px; }
+.mp-grid__res { min-width: 26px; white-space: nowrap; }
 .mp-grid__res .form-pip + .form-pip { margin-left: 2px; }
 #mp-grid-summary p { margin: 6px 0 0; }
 [data-size="clear"] .mp-grid__input { width: 3.5rem; min-height: 48px; border-width: 2px; }

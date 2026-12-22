@@ -1,5 +1,5 @@
-// Golf match play: singles, three-ball, four-ball, foursomes, plus scramble
-// (team stroke play). Loaded after golf.js; uses its shotsReceived() and
+// Golf match play: singles, three-ball, four-ball, foursomes, plus Split
+// Sixes (points between three) and scramble (team stroke play). Loaded after golf.js; uses its shotsReceived() and
 // handicap helpers at run time only.
 //
 // A round's match, while entering (golfRound.match) and once saved
@@ -7,7 +7,9 @@
 //   { format, allowance, players: [{ name, side: "partner" | "opponent", playingHandicap, strokes: [per hole] }] }
 // You are never in `players`: your score is the round's own holes. So:
 //   singles    [opponent]
-//   threeball  [opponent, opponent]          two singles matches at once
+//   threeball  [opponent, opponent]          three singles matches at once: yours
+//              against each of them, and theirs against each other
+//   sixes      [opponent, opponent]          six points shared on every hole
 //   fourball   [partner, opponent, opponent] best net ball of each side
 //   foursomes  [partner, opponent, opponent] one ball a side: your holes are
 //              your side's score, the first opponent's strokes are theirs
@@ -19,7 +21,8 @@
 const MATCH_FORMATS = [
   { id: "singles", label: "Singles", hint: "1 v 1", partners: 0, opponents: 1, allowance: 100 },
   { id: "fourball", label: "Four-ball", hint: "2 v 2, better ball", partners: 1, opponents: 2, allowance: 90 },
-  { id: "threeball", label: "Three-ball", hint: "You v two others: two matches at once", partners: 0, opponents: 2, allowance: 100 },
+  { id: "threeball", label: "Three-ball", hint: "Three matches at once: everyone plays everyone", partners: 0, opponents: 2, allowance: 100 },
+  { id: "sixes", label: "Split Sixes", hint: "Three players, 6 points a hole: 4–2–0, or 3–3–0, 4–1–1 and 2–2–2 for ties", partners: 0, opponents: 2, allowance: 100 },
   { id: "foursomes", label: "Foursomes", hint: "2 v 2, alternate shot (one ball a side)", partners: 1, opponents: 2, allowance: 50, teamScore: true },
   { id: "scramble", label: "Scramble", hint: "Team stroke play", partners: 1, opponents: 0, teamScore: true }
 ];
@@ -87,8 +90,11 @@ function matchFromNets(ours, theirs) {
   };
 }
 
-// Every match in the round (three-ball has two; scramble none), each with
-// the opponents' names, everyone's shots per hole and the match state.
+// Every match in the round (three-ball has three; Split Sixes and scramble
+// none), each with the opponents' names, everyone's shots per hole and the
+// match state. Three-ball's last one is the two opponents against each other:
+// it has `others: [first name, second name]`, its state is from the first
+// one's side, and it must be kept out of anything about your own results.
 // shots: { me: [...], <player index>: [...] }. Without every handicap
 // needed, a match is played level.
 function matchContests(holes, myPH, match) {
@@ -108,15 +114,18 @@ function matchContests(holes, myPH, match) {
   });
 
   if (f.id === "singles" || f.id === "threeball") {
-    return opps.map(o => {
-      const a = hcp("me"), b = hcp(o);
-      let mine = zero, theirs = zero;
+    const single = (one, two) => {
+      const a = hcp(one), b = hcp(two);
+      let ones = zero, twos = zero;
       if (a !== null && b !== null && a !== b) {
         const given = placeShots(holes, Math.round(Math.abs(b - a) * pct));
-        if (b > a) theirs = given; else mine = given;
+        if (b > a) twos = given; else ones = given;
       }
-      return contest([o], netScores(gross("me"), mine), netScores(gross(o), theirs), { me: mine, [o]: theirs });
-    });
+      return contest([two], netScores(gross(one), ones), netScores(gross(two), twos), { [one]: ones, [two]: twos });
+    };
+    const yours = opps.map(o => single("me", o));
+    if (f.id === "singles" || opps.length < 2) return yours;
+    return [...yours, { ...single(opps[0], opps[1]), others: [P[opps[0]].name, P[opps[1]].name] }];
   }
   if (f.id === "fourball") {
     const everyone = ["me", ...partners, ...opps];
@@ -141,6 +150,44 @@ function matchContests(holes, myPH, match) {
     return [contest(opps, netScores(gross("me"), mine), netScores(gross(lead), theirs), { me: mine, [lead]: theirs })];
   }
   return [];
+}
+
+// Split Sixes: one hole's points from three net scores. First, second and
+// third are worth 4, 2 and 0, and players who tie share the places they fill:
+// 3–3–0 (tied for first), 4–1–1 (tied for last), 2–2–2 (all level).
+function sixesPoints(nets) {
+  return nets.map(n => {
+    const ahead = nets.filter(x => x < n).length;
+    const level = nets.filter(x => x === n).length;
+    return [4, 2, 0].slice(ahead, ahead + level).reduce((s, v) => s + v, 0) / level;
+  });
+}
+
+// The whole game: rows in playing order (you, then the other two), each with
+// their points per hole and total. A hole counts once all three scores are
+// in. Everyone gets shots from the lowest handicap; without all three
+// handicaps it's played level.
+function sixesGame(holes, myPH, match) {
+  const pct = matchAllowance(match) / 100;
+  const people = [
+    { key: "me", name: "You", hcp: finiteOrNull(myPH), gross: holes.map(h => finiteOrNull(h.strokes) || null) },
+    ...(match.players || []).map((p, i) => ({
+      key: i, name: p.name, hcp: finiteOrNull(p.playingHandicap), gross: holes.map((_, k) => finiteOrNull(p.strokes?.[k]) || null)
+    }))
+  ];
+  const low = people.every(p => p.hcp !== null) ? Math.min(...people.map(p => p.hcp)) : null;
+  people.forEach(p => {
+    p.shots = low === null ? holes.map(() => 0) : placeShots(holes, Math.round((p.hcp - low) * pct));
+    p.net = netScores(p.gross, p.shots);
+  });
+  const perHole = holes.map((_, i) => (people.every(p => p.net[i] !== null) ? sixesPoints(people.map(p => p.net[i])) : null));
+  const rows = people.map((p, j) => ({
+    key: p.key, name: p.name, shots: p.shots,
+    points: perHole.map(h => (h ? h[j] : null)),
+    total: perHole.reduce((s, h) => s + (h ? h[j] : 0), 0)
+  }));
+  const holesIn = perHole.filter(Boolean).length;
+  return { rows, holesIn, finished: holes.length > 0 && holesIn === holes.length };
 }
 
 // Scramble: the team's gross (your holes), its handicap from the weights
@@ -180,9 +227,42 @@ function matchResultText(result, margin, name) {
 
 // A match's line, finished or not: "Won 3&2 v Dave" / "2 UP thru 14 v Dave".
 function contestLine(c, withName = true) {
+  if (c.others) return othersLine(c, withName);
   const v = withName ? ` v ${c.label}` : "";
   if (c.finished) return matchResultText(c.result, c.margin, withName ? c.label : "");
   return c.thru ? `${matchStateText(c)} thru ${c.thru}${v} (not finished)` : `Not started${v}`;
+}
+
+// The same for the two opponents' own match: "Dave beat Sam 3&2".
+function othersLine(c, withName = true) {
+  const [a, b] = c.others;
+  if (c.finished) {
+    if (c.result === "halved") return withName ? `${a} and ${b} halved` : "Halved";
+    return c.result === "won" ? `${a} beat ${b} ${c.margin}` : `${b} beat ${a} ${c.margin}`;
+  }
+  const v = withName ? `${a} v ${b}: ` : "";
+  return c.thru ? `${v}${othersStateText(c)} thru ${c.thru} (not finished)` : `${v}Not started`;
+}
+function othersStateText(c) {
+  if (!c.thru) return "Not started";
+  return c.lead === 0 ? "All square" : `${c.others[c.lead > 0 ? 0 : 1]} ${Math.abs(c.lead)} UP`;
+}
+
+// "You 42 · Dave 36 · Sam 30", most points first.
+function sixesTotals(g) {
+  return [...g.rows].sort((a, b) => b.total - a.total).map(r => `${r.name} ${r.total}`).join(" · ");
+}
+function sixesThru(g) {
+  return g.finished ? "" : ` after ${g.holesIn} hole${g.holesIn === 1 ? "" : "s"}`;
+}
+// Where you came: "1st", "joint 2nd".
+function sixesPlace(g) {
+  const mine = g.rows[0].total;
+  const place = ["1st", "2nd", "3rd"][g.rows.filter(r => r.total > mine).length];
+  return `${g.rows.filter(r => r.total === mine).length > 1 ? "joint " : ""}${place}`;
+}
+function sixesLine(g) {
+  return g.holesIn ? `Split Sixes · ${sixesTotals(g)}${sixesThru(g)}` : "Split Sixes · not started";
 }
 
 function scrambleLine(t) {
@@ -255,7 +335,7 @@ function renderMatchFields(formatId) {
           <label class="label" for="golf-match-allowance">Handicap allowance</label>
           <span><input type="number" inputmode="numeric" id="golf-match-allowance" min="0" max="100" value="${f.allowance}"> %</span>
         </div>
-        <p class="mp-setup__note">${f.id === "foursomes" ? "Of each pair's combined handicaps; the higher pair gets the difference." : "Of the difference from the lowest handicap, who plays off 0."} The WHS default; change it if your club uses another.</p>`}`;
+        <p class="mp-setup__note">${f.id === "foursomes" ? "Of each pair's combined handicaps; the higher pair gets the difference." : "Of the difference from the lowest handicap, who plays off 0."} ${f.id === "sixes" ? "Full difference is usual; change it if you play it another way." : "The WHS default; change it if your club uses another."}</p>`}`;
 }
 
 function wireMatchSetup() {
@@ -368,7 +448,7 @@ function matchHoleHtml(match, holeIndex) {
         </div>
       </div>`;
   }).join("");
-  const states = f.id === "scramble" ? 1 : f.id === "threeball" ? 2 : 1;
+  const states = f.id === "threeball" ? 3 : f.id === "sixes" ? 2 : 1;
   return `
     <div class="card mp-hole">
       ${rows}
@@ -418,7 +498,21 @@ function paintMatchHole(match, holesNow, i, myPH) {
     if (el) el.textContent = scrambleLine(t);
     return;
   }
+  if (f.id === "sixes") {
+    const g = sixesGame(holesNow, myPH, m);
+    const shots = (key) => g.rows.find(r => r.key === key)?.shots[i] ?? null;
+    document.querySelectorAll("[data-mp-note]").forEach(el => { el.textContent = shotNote(shots(Number(el.dataset.mpNote)), "Them"); });
+    const note = shotNote(shots("me"), "You");
+    const mine = document.getElementById("mp-my-note");
+    if (mine) mine.textContent = note ? ` · ${note}` : "";
+    const [hole, total] = [0, 1].map(k => document.querySelector(`[data-mp-state="${k}"]`));
+    const inYet = g.rows[0].points[i] !== null;
+    if (hole) hole.textContent = inYet ? `This hole: ${g.rows.map(r => `${r.name} ${r.points[i]}`).join(" · ")}` : "This hole: needs all three scores";
+    if (total) total.textContent = g.holesIn ? `Total: ${sixesTotals(g)}${sixesThru(g)}` : "";
+    return;
+  }
   const contests = matchContests(holesNow, myPH, m);
+  // Yours come first, so an opponent's note is about their match with you.
   const shotsFor = (k) => {
     const c = contests.find(c => c.shots[k] !== undefined);
     return c ? c.shots[k][i] : 0;
@@ -432,6 +526,18 @@ function paintMatchHole(match, holesNow, i, myPH) {
     const el = document.querySelector(`[data-mp-state="${k}"]`);
     if (!el) return;
     const r = c.perHole[i];
+    if (c.others) {
+      // Their shots against each other can differ from their shots against
+      // you, which is what the notes by their names say, so spell them out.
+      const [a, b] = Object.keys(c.shots).map(Number).sort((x, y) => x - y);
+      const gets = [[a, c.others[0]], [b, c.others[1]]].filter(([j]) => c.shots[j][i]).map(([j, name]) => ` (${name} ${c.shots[j][i] > 0 ? "gets" : "gives back"} ${Math.abs(c.shots[j][i]) === 1 ? "a shot" : `${Math.abs(c.shots[j][i])} shots`})`).join("");
+      const won = r === 1 ? `${c.others[0]} wins the hole · ` : r === -1 ? `${c.others[1]} wins the hole · ` : r === 0 ? "Hole halved · " : "";
+      const line = c.finished && c.thru < i + 1 ? `Match over: ${contestLine(c, false)} after ${c.thru}`
+        : c.finished ? `${won}${contestLine(c, false)}`
+        : `${won}${othersStateText(c)}${c.dormie ? " (dormie)" : ""}${c.thru ? ` thru ${c.thru}` : ""}`;
+      el.textContent = `${c.others.join(" v ")}${gets}: ${line}`;
+      return;
+    }
     const prefix = f.id === "threeball" ? `v ${c.label}: ` : "";
     const hole = r === 1 ? "you win the hole" : r === -1 ? `${f.id === "threeball" ? "they win" : `${c.label} win${c.opponents.length > 1 ? "" : "s"}`} the hole` : r === 0 ? "hole halved" : "";
     const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -486,6 +592,7 @@ function readMatchFinish(match) {
 function matchSummaryLines(holes, myPH, match) {
   if (!match) return [];
   if (match.format === "scramble") return [scrambleLine(scrambleTeam(holes, myPH, match))];
+  if (match.format === "sixes") return [sixesLine(sixesGame(holes, myPH, match))];
   const f = matchFormat(match.format);
   return matchContests(holes, myPH, match).map(c => `${f.id === "singles" ? "" : `${f.label} · `}${contestLine(c)}`);
 }
@@ -493,8 +600,8 @@ function matchSummaryLines(holes, myPH, match) {
 // --- Saving -----------------------------------------------------------------------------
 
 // golf_details columns. Singles, four-ball and foursomes are one match, so
-// their result is stored; three-ball (two results) and scramble are worked
-// out from the scores when shown.
+// their result is stored; three-ball (three results), Split Sixes and
+// scramble are worked out from the scores when shown.
 function matchColumnsFor(holes, myPH, match) {
   if (!match) return { match_format: null, match_result: null, match_margin: null, match_allowance: null };
   const one = ["singles", "fourball", "foursomes"].includes(match.format) ? matchContests(holes, myPH, match)[0] : null;
@@ -535,12 +642,16 @@ function golfMatchChip(match) {
     const t = scrambleTeam(match.holes || [], match.playingHandicap, g);
     return [`Scramble · ${t.net !== null ? `net ${t.net}` : `team of ${t.size}`}`];
   }
+  if (f.id === "sixes") {
+    const s = sixesGame(match.holes || [], match.playingHandicap, g);
+    return [s.holesIn ? `Split Sixes · ${s.rows[0].total} pts, ${sixesPlace(s)}` : "Split Sixes"];
+  }
   // A stored result is what was saved; otherwise work it out from the scores.
   if (g.result && f.id !== "threeball") {
     const opps = g.players.filter(p => p.side === "opponent").map(p => p.name).join(" & ");
     return [`${f.id === "singles" ? "" : `${f.label} · `}${matchResultText(g.result, g.margin, opps)}`];
   }
-  return matchContests(match.holes || [], match.playingHandicap, g).map(c => (c.finished ? matchResultText(c.result, c.margin, c.label) : `Match v ${c.label}`));
+  return matchContests(match.holes || [], match.playingHandicap, g).filter(c => !c.others).map(c => (c.finished ? matchResultText(c.result, c.margin, c.label) : `Match v ${c.label}`));
 }
 
 function golfMatchDetailHtml(match) {
@@ -560,16 +671,43 @@ function golfMatchDetailHtml(match) {
       </div>`;
   }
 
+  const allowance = matchAllowance(g);
+  const allowanceNote = allowance !== f.allowance ? `<p class="mp-detail__sub">${allowance}% handicap allowance</p>` : "";
+  const n = match.holes.length;
+
+  if (f.id === "sixes") {
+    const s = sixesGame(match.holes, match.playingHandicap, g);
+    const pointPip = (v, i) => `<span class="form-pip" role="listitem" data-outcome="${v === null ? "none" : v >= 3 ? "W" : v === 2 ? "D" : "L"}" title="Hole ${i + 1}: ${v === null ? "not counted" : `${v} point${v === 1 ? "" : "s"}`}">${v === null ? "·" : v}</span>`;
+    const points = (r, from, to) => `<div class="mp-pips" role="list" aria-label="${escapeHtml(r.name)}, points on holes ${from + 1} to ${to}">${r.points.slice(from, to).map((v, j) => pointPip(v, from + j)).join("")}</div>`;
+    return `
+      <div class="mp-detail">
+        <p class="label">Split Sixes v ${escapeHtml(g.players.map(p => `${p.name}${hcp(p)}`).join(" & "))}</p>
+        <p class="mp-result mp-result--left">${s.holesIn ? `${s.rows[0].total} points, ${sixesPlace(s)}${sixesThru(s)}` : "No holes with all three scores"}</p>
+        ${allowanceNote}
+        ${s.rows.map(r => `
+          <p class="label" style="margin-top:var(--s-3);">${escapeHtml(r.name)} · ${r.total}</p>
+          ${n > 9 ? points(r, 0, 9) + points(r, 9, n) : points(r, 0, n)}`).join("")}
+      </div>`;
+  }
+
   const pip = (r, i) => {
     const outcome = r === 1 ? "W" : r === -1 ? "L" : r === 0 ? "D" : "none";
     const word = r === 1 ? "won" : r === -1 ? "lost" : r === 0 ? "halved" : "not played";
     return `<span class="form-pip" data-outcome="${outcome}" title="Hole ${i + 1}: ${word}">${r === 1 ? "W" : r === -1 ? "L" : r === 0 ? "H" : "·"}</span>`;
   };
-  const n = match.holes.length;
   const row = (c, from, to) => `<div class="mp-pips" role="list" aria-label="Holes ${from + 1} to ${to}">${c.perHole.slice(from, to).map((r, j) => pip(r, from + j)).join("")}</div>`;
   const contests = matchContests(match.holes, match.playingHandicap, g);
-  const allowance = matchAllowance(g);
   return contests.map((c, k) => {
+    if (c.others) {
+      return `
+      <div class="mp-detail">
+        <p class="label">${f.label} · ${escapeHtml(c.others.join(" v "))}</p>
+        <p class="mp-result mp-result--left">${escapeHtml(contestLine(c, false))}</p>
+        <p class="mp-detail__sub">W and L are ${escapeHtml(c.others[0])}'s holes</p>
+        ${n > 9 ? row(c, 0, 9) + row(c, 9, n) : row(c, 0, n)}
+        ${allowanceNote}
+      </div>`;
+    }
     const opps = c.opponents.map(i => g.players[i]);
     // A stored result wins (what was saved); otherwise the worked-out one.
     const headline = g.result && f.id !== "threeball" ? matchResultText(g.result, g.margin, "") : contestLine(c, false);
@@ -579,7 +717,7 @@ function golfMatchDetailHtml(match) {
         ${partners.length ? `<p class="mp-detail__sub">With ${escapeHtml(partners.join(", "))}${f.teamScore ? " · team score" : ""}</p>` : ""}
         <p class="mp-result mp-result--left">${escapeHtml(headline)}</p>
         ${n > 9 ? row(c, 0, 9) + row(c, 9, n) : row(c, 0, n)}
-        ${allowance !== matchFormat(g.format).allowance ? `<p class="mp-detail__sub">${allowance}% handicap allowance</p>` : ""}
+        ${allowanceNote}
       </div>`;
   }).join("");
 }
@@ -651,7 +789,7 @@ function renderMatchScoresGrid(round, back) {
   form.dataset.sport = "golf";
   form.innerHTML = `
     <p class="label">${f.label} · everyone's scores</p>
-    <p class="sc-note" style="margin-top:4px;">Your ${f.id === "foursomes" ? "side's " : ""}scores are from the round. Fill in the others; leave a box empty for a hole someone picked up on.</p>
+    <p class="sc-note" style="margin-top:4px;">Your ${f.id === "foursomes" ? "side's " : ""}scores are from the round. Fill in the others; ${f.id === "sixes" ? "a hole only counts with all three scores, so if someone picked up, give them a score that puts them last." : "leave a box empty for a hole someone picked up on."}</p>
     ${nines.map(([from, to]) => `
       <div class="table-scroll">
         <table class="mp-grid">
@@ -674,9 +812,15 @@ function renderMatchScoresGrid(round, back) {
     <button type="button" class="btn" id="mp-grid-done" style="margin-top:12px;">Done</button>`;
 
   const paint = () => {
-    const contests = matchContests(holes, round.playingHandicap, match);
+    // Your own matches only; the opponents' one is in the summary below.
+    const contests = matchContests(holes, round.playingHandicap, match).filter(c => !c.others);
+    const sixes = f.id === "sixes" ? sixesGame(holes, round.playingHandicap, match) : null;
     holes.forEach((_, i) => {
       const cell = form.querySelector(`[data-mp-res="${i}"]`);
+      if (sixes) {
+        cell.textContent = sixes.rows[0].points[i] === null ? "" : sixes.rows.map(r => r.points[i]).join("–");
+        return;
+      }
       cell.innerHTML = contests.map(c => {
         const r = c.perHole[i];
         return r === null ? "" : `<span class="form-pip" data-outcome="${r === 1 ? "W" : r === -1 ? "L" : "D"}">${r === 1 ? "W" : r === -1 ? "L" : "H"}</span>`;
@@ -697,17 +841,18 @@ function renderMatchScoresGrid(round, back) {
 
 // --- Insights: your match-play record ----------------------------------------------
 
-// Every finished match across your rounds (three-ball counts twice), from
-// your side. Scramble is stroke play, so it isn't a match here.
+// Every finished match across your rounds (three-ball counts twice: your
+// two, not the opponents' own), from your side. Split Sixes is a points game
+// and scramble is stroke play, so neither is a match here.
 function golfMatchRecord(list) {
   const out = [];
-  list.filter(m => m.sport === "golf" && m.golfMatch && m.golfMatch.format !== "scramble").forEach(m => {
+  list.filter(m => m.sport === "golf" && m.golfMatch && !["scramble", "sixes"].includes(m.golfMatch.format)).forEach(m => {
     const g = m.golfMatch, f = matchFormat(g.format);
     try {
       if (g.result && f.id !== "threeball") {
         out.push({ result: g.result, margin: g.margin, label: g.players.filter(p => p.side === "opponent").map(p => p.name).join(" & "), date: m.date, format: f.id });
       } else {
-        matchContests(m.holes || [], m.playingHandicap, g).filter(c => c.finished)
+        matchContests(m.holes || [], m.playingHandicap, g).filter(c => c.finished && !c.others)
           .forEach(c => out.push({ result: c.result, margin: c.margin, label: c.label, date: m.date, format: f.id }));
       }
     } catch (e) { console.error("Skipped a match in Insights:", e); } // one bad round mustn't break the tab
