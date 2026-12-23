@@ -110,7 +110,7 @@ function flattenMatchRow(row) {
       totalBalls: practice.total_balls ?? null,
       clubs: (row.golf_practice_clubs || [])
         .sort((a, b) => a.position - b.position)
-        .map(c => ({ club: c.club, balls: c.balls ?? null }))
+        .map(c => ({ club: c.club, balls: c.balls ?? null, carries: c.carries || [] }))
     };
   }
 
