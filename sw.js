@@ -1,4 +1,4 @@
-const CACHE_NAME = "clubhouse-v53";
+const CACHE_NAME = "clubhouse-v54";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const CORE_ASSETS = [
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
+  "./icon-maskable-512.png",
   "./img/crest-gcobafc.png"
 ];
 
