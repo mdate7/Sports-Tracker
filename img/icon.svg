@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Source for the app icon PNGs: a C made of running-track lanes in the
+       football, golf, gym and cricket colours from Clubhouse-tokens.css
+       (as hex, because image tools can't read the CSS tokens). -->
+  <rect width="512" height="512" rx="112" fill="#0A0C0E"/>
+  <g transform="translate(12 0)" fill="none" stroke-width="23" stroke-linecap="round">
+    <path d="M386 88H270A168 168 0 0 0 270 424H386" stroke="#B0EB52"/>
+    <path d="M386 125H270A131 131 0 0 0 270 387H386" stroke="#2AD5E5"/>
+    <path d="M386 162H270A94 94 0 0 0 270 350H386" stroke="#D773D0"/>
+    <path d="M386 199H270A57 57 0 0 0 270 313H386" stroke="#FF9A3F"/>
+  </g>
+</svg>
