@@ -567,6 +567,7 @@ const INSIGHT_BLOCKS = [
   { id: "activity", label: "Activity chart", hint: "By week or month, by sport" },
   { id: "football", label: "Football" },
   { id: "golf", label: "Golf", hint: "Rounds, Stableford, match play, practice" },
+  { id: "clubs", label: "Club distances", hint: "Average carry, all time" },
   { id: "gym", label: "Gym" },
   { id: "cricket", label: "Cricket" },
   { id: "squash", label: "Squash" },
@@ -741,8 +742,10 @@ function renderInsights() {
   try { banner = typeof yisBannerHtml === "function" ? yisBannerHtml(all) : ""; } catch (err) { console.error("Insights: year banner failed", err); }
   let goals = "";
   try { goals = goalsCardHtml(all); } catch (err) { console.error("Insights: goals failed", err); }
+  let clubs = "";
+  try { clubs = clubsCardHtml(all); } catch (err) { console.error("Insights: club distances failed", err); }
   // Blocks in the order (and with the ones hidden) set under "Customise".
-  const blocks = { goals, year: banner, summary: overview.summary || "", activity: overview.activity || "", ...(empty ? {} : sportBlocks) };
+  const blocks = { goals, clubs, year: banner, summary: overview.summary || "", activity: overview.activity || "", ...(empty ? {} : sportBlocks) };
   const layout = insightsLayout();
   const body = layout.order.filter(id => !layout.hidden.includes(id) && blocks[id]).map(id => blocks[id]).join("");
   const hiddenWithData = layout.hidden.filter(id => blocks[id]).length;
@@ -756,6 +759,7 @@ function renderInsights() {
   </div>`;
   matchList.querySelector("[data-insights-customise]").addEventListener("click", () => openInsightsCustomise(blocks));
   goalsWireCard(all);
+  clubsWireCard(all);
 
   // The picker is redrawn with the tab, so these are fresh elements each
   // time and can't pick up duplicate listeners.
@@ -796,8 +800,12 @@ function renderInsights() {
     });
   }
 
-  // Tooltips: hover on desktop, tap on phones, focus for keyboards.
-  matchList.querySelectorAll(".chart-hit").forEach(el => {
+  insightsWireTips(matchList);
+}
+
+// Tooltips: hover on desktop, tap on phones, focus for keyboards.
+function insightsWireTips(root) {
+  root.querySelectorAll(".chart-hit").forEach(el => {
     const show = () => showTip(el, el.dataset.tip);
     el.addEventListener("pointerenter", show);
     el.addEventListener("pointerdown", show);

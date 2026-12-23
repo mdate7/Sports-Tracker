@@ -1077,8 +1077,8 @@ function editGolfRound(match) {
 // A practice session is a golf `matches` row with a golf_practice row instead
 // of golf_details (and golf_practice_clubs instead of golf_holes). Clubs are
 // logged as you go, club + ball count, with no separate "plan" step. Each
-// club is its own row so the club distance tracker can hang carry distances
-// off it later.
+// club is its own row, which also holds how far each measured shot carried
+// (golf-clubs.js).
 
 const PRACTICE_TYPES = [
   { id: "range", label: "Driving range" },
@@ -1098,7 +1098,7 @@ const PRACTICE_CLUB_CHIPS = {
 };
 
 const PRACTICE_BALL_STEP = 5;
-let golfPractice = null; // { type, focus, venue, totalBalls, clubs: [{ club, balls }], date, rating, notes, editingMatchId? }
+let golfPractice = null; // { type, focus, venue, totalBalls, clubs: [{ club, balls, carries }], carryOpen, carryDraft, date, rating, notes, editingMatchId? }
 
 function practiceTypeLabel(id) {
   return PRACTICE_TYPES.find(t => t.id === id)?.label || "Practice";
@@ -1166,7 +1166,7 @@ function editGolfPractice(match) {
     focus: match.focus || "",
     venue: match.venue || "",
     totalBalls: match.totalBalls ?? "",
-    clubs: (match.clubs || []).map(c => ({ club: c.club, balls: c.balls ?? "" })),
+    clubs: (match.clubs || []).map(c => ({ club: c.club, balls: c.balls ?? "", carries: [...(c.carries || [])] })),
     date: match.date,
     rating: match.matchRating ?? null,
     notes: match.notes || ""
@@ -1184,13 +1184,17 @@ function renderPracticeForm() {
 
   const clubRows = p.clubs.map((c, i) => `
     <div class="practice-club">
-      <span class="practice-club__name">${escapeHtml(c.club)}</span>
+      <div class="practice-club__main">
+        <span class="practice-club__name">${escapeHtml(c.club)}</span>
+        ${clubsToggleHtml(p, c, i)}
+      </div>
       <div class="stepper practice-club__stepper">
         <button type="button" data-ball-step="-1" data-i="${i}" aria-label="${PRACTICE_BALL_STEP} fewer balls, ${escapeHtml(c.club)}">−</button>
         <input type="text" inputmode="numeric" class="practice-club__balls" data-club-balls="${i}" value="${escapeHtml(c.balls)}" placeholder="0" aria-label="Balls hit with ${escapeHtml(c.club)}">
         <button type="button" class="plus" data-ball-step="1" data-i="${i}" aria-label="${PRACTICE_BALL_STEP} more balls, ${escapeHtml(c.club)}">+</button>
       </div>
       <button type="button" class="btn btn--ghost btn--sm" data-remove-club="${i}" aria-label="Remove ${escapeHtml(c.club)}">✕</button>
+      ${clubsPanelHtml(p, c, i)}
     </div>`).join("");
 
   form.dataset.sport = "golf";
@@ -1257,6 +1261,8 @@ function renderPracticeForm() {
     const typeChip = event.target.closest("[data-practice-type]");
     if (typeChip) { p.type = typeChip.dataset.practiceType; return rerender(); }
 
+    if (clubsHandleClick(event, p, rerender)) return;
+
     const addChip = event.target.closest("[data-add-club]");
     if (addChip) { return addClub(addChip.dataset.addClub); }
 
@@ -1265,11 +1271,19 @@ function renderPracticeForm() {
       const c = p.clubs[Number(step.dataset.i)];
       const next = (Number(c.balls) || 0) + Number(step.dataset.ballStep) * PRACTICE_BALL_STEP;
       c.balls = Math.max(0, next);
+      clubsKeepBalls(c);
       return rerender();
     }
 
     const remove = event.target.closest("[data-remove-club]");
-    if (remove) { p.clubs.splice(Number(remove.dataset.removeClub), 1); return rerender(); }
+    if (remove) {
+      const i = Number(remove.dataset.removeClub);
+      const shots = (p.clubs[i].carries || []).length;
+      if (shots && !confirm(`Remove ${p.clubs[i].club} and its ${clubsShots(shots)}?`)) return;
+      p.clubs.splice(i, 1);
+      clubsAfterRemove(p, i);
+      return rerender();
+    }
 
     const rating = event.target.closest("[data-practice-rating]");
     if (rating) {
@@ -1296,6 +1310,7 @@ function renderPracticeForm() {
     else if (t.id === "practice-total") p.totalBalls = t.value.replace(/\D/g, "");
     else if (t.id === "practice-date") p.date = t.value;
     else if (t.id === "practice-notes") p.notes = t.value;
+    else if (t.id === "carry-input") p.carryDraft = t.value;
     else if (t.dataset.clubBalls !== undefined) {
       p.clubs[Number(t.dataset.clubBalls)].balls = t.value.replace(/\D/g, "");
       const out = document.getElementById("practice-total-out");
@@ -1307,7 +1322,12 @@ function renderPracticeForm() {
   });
   // Changing a club's count to/from zero changes which total is shown.
   root.addEventListener("change", (event) => {
-    if (event.target.dataset.clubBalls !== undefined) rerender();
+    if (event.target.dataset.clubBalls === undefined) return;
+    clubsKeepBalls(p.clubs[Number(event.target.dataset.clubBalls)]);
+    rerender();
+  });
+  document.getElementById("carry-input")?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); root.querySelector("[data-carry-add]").click(); }
   });
   document.getElementById("practice-other-club").addEventListener("keydown", (event) => {
     if (event.key === "Enter") { event.preventDefault(); document.getElementById("practice-other-add").click(); }
@@ -1315,7 +1335,7 @@ function renderPracticeForm() {
 
   function addClub(name) {
     const existing = p.clubs.findIndex(c => c.club.toLowerCase() === name.toLowerCase());
-    if (existing === -1) p.clubs.push({ club: name, balls: "" });
+    if (existing === -1) p.clubs.push({ club: name, balls: "", carries: [] });
     rerender();
     const index = existing === -1 ? p.clubs.length - 1 : existing;
     document.querySelector(`[data-club-balls="${index}"]`)?.focus();
@@ -1335,6 +1355,8 @@ async function saveGolfPractice() {
     return;
   }
   if (!validateFields([{ id: "practice-date", rule: "date" }])) return;
+  const problem = clubsTakeTyped(p); // a number typed but not added
+  if (problem) { clubsShowError(problem); return; }
 
   const clubs = p.clubs.filter(c => c.club.trim());
   const detail = {
@@ -1344,8 +1366,12 @@ async function saveGolfPractice() {
     total_balls: practiceTotalBalls(p)
   };
   const matchFields = { date: p.date, match_rating: p.rating || null, notes: p.notes.trim() || null };
+  // Only sent when there are some, so sessions without distances don't need
+  // the column. All the rows then have it, as they're inserted together.
+  const measured = clubs.some(c => (c.carries || []).length);
   const clubRows = (matchId) => clubs.map((c, i) => ({
-    match_id: matchId, position: i + 1, club: c.club.trim(), balls: c.balls === "" ? null : Number(c.balls)
+    match_id: matchId, position: i + 1, club: c.club.trim(), balls: c.balls === "" ? null : Number(c.balls),
+    ...(measured ? { carries: c.carries || [] } : {})
   }));
 
   if (p.editingMatchId) {
@@ -1418,7 +1444,10 @@ function renderGolfPracticeDetailHtml(match) {
     </div>
     ${clubs.length ? `
       <ul class="detail-list practice-club-list">
-        ${clubs.map(c => `<li><span>${escapeHtml(c.club)}</span><span class="num">${Number.isFinite(c.balls) ? `${c.balls} ball${c.balls === 1 ? "" : "s"}` : ""}</span></li>`).join("")}
+        ${clubs.map(c => `<li><span>${escapeHtml(c.club)}</span><span class="num">${[
+          (c.carries || []).length ? `${clubsAverage(c.carries)} yds` : "",
+          Number.isFinite(c.balls) ? `${c.balls} ball${c.balls === 1 ? "" : "s"}` : ""
+        ].filter(Boolean).join(" · ")}</span></li>`).join("")}
       </ul>` : ""}
   `;
 }
