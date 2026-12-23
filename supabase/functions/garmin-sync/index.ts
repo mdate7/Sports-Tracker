@@ -1,9 +1,10 @@
-// Takes in Garmin activities sent by tools/garmin_sync.py and saves the runs,
-// rides and swims.
+// Takes in Garmin activities sent by tools/garmin_google.gs (Google) or
+// tools/garmin_sync.py (Mac), and saves the runs, rides and swims. "The Mac"
+// below means whichever of the two is set up.
 //
 // Garmin refuses to issue tokens to cloud servers (since 4 Dec 2026), so the
 // linked person's Mac reads Garmin and posts the list here. The Garmin key
-// never leaves the Mac.
+// never comes here.
 //
 // The Mac isn't signed in as anyone: it sends a random token, made by its
 // set-up and saved as the secret GARMIN_UPLOAD_TOKEN. So this function must be

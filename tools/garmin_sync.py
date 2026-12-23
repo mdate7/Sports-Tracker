@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Brings your runs, rides and swims from Garmin Connect into The Clubhouse.
 
-Runs on your Mac, because Garmin won't give tokens to cloud servers. It reads
+Runs on your Mac, because Garmin won't give tokens to most cloud servers.
+tools/garmin_google.gs does the same from Google, with no Mac needed. Use one
+or the other: setting one up replaces the other's upload token. This reads
 your activity list with your own Garmin key, and sends the basics (type, name,
 date, distance, time, climb, heart rate) to the garmin-sync Edge Function. No
 GPS or location is sent, and the Garmin key never leaves this Mac.
@@ -41,7 +43,7 @@ LABEL = "org.myclubhouse.garmin"
 PLIST = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % LABEL)
 LOG = os.path.expanduser("~/Library/Logs/clubhouse-garmin.log")
 
-EVERY_SECONDS = 3 * 3600
+EVERY_HOURS = 3
 OVERLAP_DAYS = 7    # a watch can sync days after the run
 PAGE = 100
 MAX_REQUESTS = 100
@@ -151,7 +153,7 @@ def clubhouse(token, **body):
     if status == 404:
         raise Problem("The garmin-sync function isn't deployed yet.")
     if status == 401:
-        raise Problem("The Clubhouse didn't accept this Mac. Check garmin-sync was deployed with --no-verify-jwt, then run set-up again.")
+        raise Problem("The Clubhouse didn't accept this Mac. If Google does the checking now, turn this off with: remove. If not, check garmin-sync was deployed with --no-verify-jwt, then run set-up again.")
     try:
         reason = json.loads(text).get("error", "")
     except (ValueError, AttributeError):
@@ -214,8 +216,11 @@ def schedule():
         plistlib.dump({
             "Label": LABEL,
             "ProgramArguments": [python, INSTALLED, "sync"],
-            # While the Mac sleeps this waits, and runs once when it wakes.
-            "StartInterval": EVERY_SECONDS,
+            # Set times, not StartInterval: that one skips any check that falls
+            # while the Mac is asleep. With these, a missed check runs once
+            # when it wakes. RunAtLoad covers the Mac having been switched off.
+            "StartCalendarInterval": [{"Hour": h, "Minute": 10} for h in range(0, 24, EVERY_HOURS)],
+            "RunAtLoad": True,
             "StandardOutPath": LOG,
             "StandardErrorPath": LOG,
         }, f)
@@ -254,6 +259,7 @@ def share_token(token):
 
 def setup():
     print("Garmin set-up for The Clubhouse\n")
+    print("If Google is doing this for you, this Mac will take over from it.\n")
     print("Paste your Garmin key and press Enter. Nothing shows as you paste.")
     key = getpass.getpass("Garmin key: ").strip().strip("\"'")
     if key.lower().startswith("apikey "):
@@ -306,7 +312,7 @@ def setup():
     print("\nDone. Added %s." % (in_words(done["added"]) or "nothing yet"))
     if done["failed"]:
         print("%d couldn't be saved." % done["failed"])
-    print("Only you can see them in the app. This Mac will check every 3 hours while it's awake.")
+    print("Only you can see them in the app. This Mac will check every 3 hours while it's awake, and when it wakes up if it missed one.")
 
 
 def sync():

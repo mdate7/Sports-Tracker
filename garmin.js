@@ -1,9 +1,10 @@
 // Garmin import: the card on the Me screen, and the note on an imported
 // activity.
 //
-// The importing happens elsewhere: tools/garmin_sync.py on the linked
-// person's Mac reads Garmin and sends the list to the garmin-sync Edge
-// Function (Garmin refuses cloud servers). New activities are simply there
+// The importing happens elsewhere: a script in the linked person's Google
+// account (tools/garmin_google.gs) or on their Mac (tools/garmin_sync.py)
+// reads Garmin and sends the list to the garmin-sync Edge Function, because
+// Garmin refuses Supabase. The app can't tell which one it is. New activities are simply there
 // the next time the app loads. Garmin's personal key only covers its owner's
 // own data, so one person is linked (garmin_links, added by hand); nobody
 // else sees any of this.
@@ -29,7 +30,7 @@ async function garminLoadLink() {
 
 // --- The card on Me -----------------------------------------------------------------
 
-const GARMIN_QUIET_DAYS = 4; // longer than a weekend with the Mac shut
+const GARMIN_QUIET_DAYS = 4; // a few missed checks are normal, days of them aren't
 
 function garminCardHtml() {
   const l = garminLink;
@@ -38,20 +39,20 @@ function garminCardHtml() {
   if (!l.last_synced_at) {
     return `<div class="card" id="garmin-card">
       <p class="label">Garmin</p>
-      ${p("Not set up yet. Run the set-up on your Mac to bring in your runs, rides and swims.")}
+      ${p("Not set up yet. Set up the import to bring in your runs, rides and swims.")}
     </div>`;
   }
   const last = new Date(l.last_synced_at);
   const when = `${friendlyDate(isoDate(last))}, ${last.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
   const quiet = Math.floor((Date.now() - last.getTime()) / 86400000);
   const problem = {
-    key: "Garmin didn't accept your key. Make a new one in Garmin Connect, then run the set-up on your Mac again.",
-    limit: "Garmin asked us to slow down. Your Mac will try again later.",
-    garmin: "Garmin had a problem at the last try. Your Mac will try again later."
-  }[l.last_error] || (quiet >= GARMIN_QUIET_DAYS ? `Your Mac hasn't checked for ${quiet} days. It only runs while it's awake and online.` : "");
+    key: "Garmin didn't accept your key. Make a new one in Garmin Connect, then put it in the import script.",
+    limit: "Garmin asked us to slow down. It will try again later.",
+    garmin: "Garmin had a problem at the last try. It will try again later."
+  }[l.last_error] || (quiet >= GARMIN_QUIET_DAYS ? `There hasn't been a check for ${quiet} days. The import may have been turned off.` : "");
   return `<div class="card" id="garmin-card">
     <p class="label">Garmin</p>
-    ${p("New runs, rides and swims come in from your Mac, every few hours while it's awake. Only you can see them unless you share one.")}
+    ${p("New runs, rides and swims come in by themselves. Only you can see them unless you share one.")}
     ${p(`Last checked: ${escapeHtml(when)}.`)}
     ${problem ? p(problem, "color:var(--text);margin-top:10px;") : ""}
   </div>`;
