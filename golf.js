@@ -402,7 +402,8 @@ async function handleScorecardUpload(file) {
       body: { imageBase64, mediaType: file.type || "image/jpeg" }
     });
     if (error) console.error("Scorecard parse failed:", error);
-    result = error ? { status: "failed", startedAt, thumb } : { status: "ready", startedAt, thumb, parsed: data };
+    // 429 is the daily limit, set in parse-scorecard.
+    result = error ? { status: error.context?.status === 429 ? "limit" : "failed", startedAt, thumb } : { status: "ready", startedAt, thumb, parsed: data };
   } catch (err) {
     console.error("Unexpected error during scorecard upload:", err);
     result = { status: "failed", startedAt, thumb };
@@ -418,7 +419,9 @@ async function handleScorecardUpload(file) {
     } else {
       clearPendingScorecard();
       buildGolfSetup();
-      form.insertAdjacentHTML("afterbegin", `<p class="sc-note" role="alert">Couldn't read that scorecard. Try a clearer, flatter photo, or enter the round hole by hole.</p>`);
+      form.insertAdjacentHTML("afterbegin", `<p class="sc-note" role="alert">${result.status === "limit"
+        ? "You've used today's scorecard photos. Try again tomorrow, or enter the round hole by hole."
+        : "Couldn't read that scorecard. Try a clearer, flatter photo, or enter the round hole by hole."}</p>`);
     }
   } else {
     refreshFeedIfVisible();
@@ -435,12 +438,14 @@ function pendingScorecardCardHtml() {
     reading: ["Reading your scorecard…", "Usually takes 10 to 30 seconds"],
     ready: ["Scorecard ready to review", escapeHtml(p.parsed?.courseName || "Check the scores, then save the round")],
     failed: ["Couldn't read that scorecard", "Try a clearer, flatter photo"],
+    limit: ["No scorecard photos left today", "Try again tomorrow, or enter the round hole by hole"],
     lost: ["Scorecard didn't finish reading", "The app closed while it was reading. Try again."]
   }[status];
   const actions = {
     reading: `<button type="button" class="chip" data-scorecard-action="watch">Watch</button>`,
     ready: `<button type="button" class="chip" aria-pressed="true" data-scorecard-action="review">Review</button>`,
     failed: `<button type="button" class="chip" data-scorecard-action="retry">Try again</button>`,
+    limit: "",
     lost: `<button type="button" class="chip" data-scorecard-action="retry">Try again</button>`
   }[status];
   return `

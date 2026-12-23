@@ -4,6 +4,17 @@ const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY")!;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 
+// Every photo costs money to read and anyone can sign up, so each person gets
+// this many a day.
+const DAILY_LIMIT = 5;
+const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+// A photo the model never read costs nothing, so it isn't counted.
+async function giveBack(claim: number) {
+  const { error } = await admin.from("scorecard_reads").delete().eq("id", claim);
+  if (error) console.error("Couldn't give a scorecard read back:", error);
+}
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "https://myclubhouse.org",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -68,6 +79,16 @@ Deno.serve(async (req) => {
       });
     }
 
+    // If the count can't be checked, stop: a broken limit shouldn't mean no limit.
+    const { data: claim, error: claimError } = await admin.rpc("claim_scorecard_read", { person: user.id, daily_limit: DAILY_LIMIT });
+    if (claimError) throw claimError;
+    if (claim === null) {
+      return new Response(JSON.stringify({ error: `That's today's ${DAILY_LIMIT} scorecard photos used` }), {
+        status: 429,
+        headers: { ...corsHeaders, "content-type": "application/json" },
+      });
+    }
+
     const anthropicRes = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
@@ -86,9 +107,13 @@ Deno.serve(async (req) => {
           ],
         }],
       }),
+    }).catch(async (err) => {
+      await giveBack(claim);
+      throw err;
     });
 
     if (!anthropicRes.ok) {
+      await giveBack(claim);
       const errText = await anthropicRes.text();
       console.error("Anthropic API error:", errText);
       return new Response(JSON.stringify({ error: "Vision API request failed" }), {
