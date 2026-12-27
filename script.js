@@ -249,7 +249,7 @@ const matchList = document.getElementById("match-list");
 const viewLabel = document.getElementById("view-label");
 const viewTitle = document.getElementById("view-title");
 
-let currentMode = "feed"; // "feed" | "insights" | "teams" | "me"
+let currentMode = "feed"; // "feed" | "goals" | "insights" (the Stats tab) | "teams" | "me"
 let currentView = "all";  // sport filter, only meaningful while currentMode === "feed"
 let matches = [];
 let currentDetailMatchId = null;
@@ -623,7 +623,7 @@ function renderProfileScreen() {
   const APP_MODE_OPTIONS = [
     ["both", "Me and my teams", "Everything: your own activities and your teams."],
     ["individual", "Just me", "Your own activities. Hides the Teams tab."],
-    ["team", "Just my teams", "Teams only. Hides your feed, insights and Log."]
+    ["team", "Just my teams", "Teams only. Hides your feed, goals, stats and Log."]
   ];
   matchList.innerHTML = `
   <div class="field">
@@ -1311,7 +1311,12 @@ function renderViewInner() {
   form.style.display = "none";
   setAppHeaderHidden(false); // the team view hides it while open
   calSyncControls();
+  paintMeButton();
 
+  if (currentMode === "goals") {
+    goalsRender();
+    return;
+  }
   if (currentMode === "insights") {
     renderInsights();
     return;
@@ -1368,8 +1373,8 @@ function setMode(mode) {
 
 // --- "Use The Clubhouse for": me, my teams, or both --------------------------
 //
-// Someone who only plays for a team doesn't need the personal feed, insights
-// or the Log button; someone who only logs their own sport doesn't need
+// Someone who only plays for a team doesn't need the personal feed, goals,
+// stats or the Log button; someone who only logs their own sport doesn't need
 // Teams. Kept on the profile (profiles.app_mode) so it follows them, and
 // cached on the device so the tab bar is right before the profile loads.
 
@@ -1387,6 +1392,41 @@ function modeAllowed(mode, appMode = getAppMode()) {
 function homeMode() {
   return getAppMode() === "team" ? "teams" : "feed";
 }
+// --- The profile button --------------------------------------------------------
+//
+// With everything on, the bar is Feed, Goals, Log, Stats, Teams, and Me is
+// opened from the round button at the top of every main screen. "Just me" and
+// "Just my teams" have room for a Me tab, so they keep it.
+
+const meHasTab = (appMode = getAppMode()) => appMode !== "both";
+let meReturnMode = null; // the tab Done goes back to
+
+function meButtonHtml() {
+  if (meHasTab()) return "";
+  const initial = [...String(userProfile?.display_name || "").trim()][0];
+  const face = initial ? escapeHtml(initial.toUpperCase())
+    : `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.500-4 4.500-6 8-6s6.500 2 8 6"/></svg>`;
+  return `<button type="button" class="me-btn" data-open-me aria-label="Your profile and settings">${face}</button>`;
+}
+
+function paintMeButton() {
+  const onMe = currentMode === "me" && !meHasTab();
+  // People has its own Back, to Me.
+  document.getElementById("me-slot").innerHTML = !onMe ? meButtonHtml()
+    : meSubView ? "" : `<button type="button" class="chip me-done" data-close-me>Done</button>`;
+}
+
+// One listener for both headers that carry the button (this one and a team's).
+document.addEventListener("click", (event) => {
+  const open = event.target.closest("[data-open-me]");
+  if (!open && !event.target.closest("[data-close-me]")) return;
+  if (editingId !== null) return;
+  meSubView = null;
+  currentDetailMatchId = null;
+  setMode(open ? "me" : meReturnMode || homeMode());
+  window.scrollTo(0, 0);
+});
+
 function applyAppMode() {
   const m = getAppMode();
   document.documentElement.dataset.appMode = m;
@@ -1397,7 +1437,9 @@ function applyAppMode() {
   document.querySelectorAll("#tab-bar [data-mode]").forEach(tab => {
     const section = !!tab.dataset.teamSection;
     const swapped = m === "team" ? tab.dataset.mode === "teams" && !section : section;
-    tab.hidden = !modeAllowed(tab.dataset.mode, m) || swapped;
+    // Me lives behind the profile button, unless Teams has left a gap to fill.
+    const behindButton = tab.dataset.mode === "me" && !meHasTab(m);
+    tab.hidden = !modeAllowed(tab.dataset.mode, m) || swapped || behindButton;
   });
   if (m !== "team") { tabBar.removeAttribute("style"); delete tabBar.dataset.sport; }
   addMatchBtn.hidden = m === "team";
@@ -1416,6 +1458,7 @@ applyAppMode();
 
 // The tab bar and feed controls for a tab, without drawing it.
 function setModeChrome(mode) {
+  if (mode === "me" && currentMode !== "me") meReturnMode = currentMode;
   currentMode = mode;
   document.querySelectorAll(".tabs a").forEach(link => {
     // Team sections are marked by paintTeamView, which knows the open tab.
