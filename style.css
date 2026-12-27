@@ -1874,3 +1874,64 @@ button.gym-ex { cursor: pointer; }
 .me-done { min-height: var(--tap-min); padding-inline: var(--s-4); color: var(--text); cursor: pointer; }
 .team-hero__bar:has(.me-btn) { padding-top: var(--s-2); }
 .team-hero__right { display: flex; align-items: center; gap: var(--s-2); }
+
+/* --- Training plans (plans.js): on the Goals tab, and their screens --- */
+.plan-screen { display: flex; flex-direction: column; gap: var(--s-3); }
+.plan-screen > .card { margin: 0; }
+.plan-goal, .plan-week, .plan-review { display: flex; flex-direction: column; gap: var(--s-3); }
+.plan-week .card-head { align-items: baseline; }
+.plan-week .insight-note b { color: var(--text); }
+.plan-goal__top { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--s-3); }
+.plan-goal__top > div { min-width: 0; overflow-wrap: anywhere; }
+.plan-goal__hero { margin: 0; flex: none; max-width: 55%; text-align: right; font: var(--t-body); color: var(--muted); }
+.plan-goal__hero b { color: var(--text); font: 700 2.125rem/1 var(--font-ui); letter-spacing: var(--track-hero); }
+.plan-bar::after { display: none; } /* no pace line: it isn't about a month or year */
+.plan-weeks { display: flex; gap: 3px; }
+.plan-weeks i { flex: 1; min-width: 1px; height: 8px; border-radius: 2px; background: color-mix(in oklab, var(--text) 16%, transparent); }
+.plan-weeks i[data-at="past"] { background: var(--sport); }
+.plan-weeks i[data-at="now"] { background: var(--text); }
+.plan-links { display: flex; flex-wrap: wrap; gap: 0 var(--s-5); margin-bottom: calc(-1 * var(--s-2)); }
+.plan-links .team-link, .plan-delete { min-height: var(--tap-min); color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.plan-delete { align-self: center; }
+.plan-new { margin-top: var(--s-1); }
+.plan-list { list-style: none; margin: 0; padding: 0; }
+.plan-row, .plan-draft { border-top: 1px solid var(--line); }
+.plan-draft:first-child, .plan-week > .plan-list:first-child .plan-row:first-child { border-top: 0; }
+.plan-row__open { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 60px; padding: 10px 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.plan-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.plan-row__name { font: var(--t-value); overflow-wrap: anywhere; }
+.plan-row__meta { font: var(--t-body); color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.plan-row[data-state="skipped"] .plan-row__name { color: var(--muted); }
+.plan-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--sport); }
+.plan-choices { display: flex; flex-direction: column; gap: var(--s-2); }
+.plan-choice { display: flex; flex-direction: column; gap: 2px; padding: 14px var(--s-4); border: 1px solid var(--line-strong); border-radius: var(--r-btn); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
+.plan-choice[aria-pressed="true"] { border-color: var(--sport); box-shadow: inset 0 0 0 1px var(--sport); }
+.plan-choice b { font: var(--t-value); }
+.plan-choice span { font: var(--t-body); color: var(--muted); }
+.plan-choice .plan-choice__phases { margin-top: var(--s-2); color: var(--text); line-height: 1.6; }
+.plan-weeks-out { font: 700 1.5rem/1 var(--font-ui); color: var(--text); }
+.plan-switch { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 56px; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
+.plan-switch b { display: block; font: var(--t-value); }
+.plan-switch small { font: var(--t-body); color: var(--muted); }
+#ps-workout-box:not([hidden]) { display: flex; flex-direction: column; gap: var(--s-2); }
+#ps-workout-box:empty { display: none; }
+.plan-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--s-3); }
+.plan-chip { flex: 0 0 54px; min-height: 54px; padding: 4px; border: 1px solid transparent; border-radius: var(--r-field); background: var(--raised); color: var(--text); cursor: pointer; }
+.plan-chip b { display: block; font: var(--t-value); }
+.plan-chip span { font: var(--t-body); }
+.plan-chip[data-at="past"] { background: color-mix(in oklab, var(--sport) 30%, var(--surface)); }
+.plan-chip[data-at="now"] { background: var(--text); color: var(--bg); }
+.plan-ex { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); }
+.plan-ex:first-child { border-top: 0; }
+.plan-ex b { font: var(--t-value); }
+.plan-ex span { font: var(--t-body); color: var(--muted); }
+.plan-done { display: flex; align-items: center; gap: var(--s-3); }
+.plan-done p { margin: 0; font: var(--t-value); }
+.plan-left .card-title { margin: 2px 0 var(--s-3); }
+.plan-tick:not([hidden]) { display: flex; align-items: center; gap: var(--s-2); margin: var(--s-3) 0 0; font: var(--t-body); color: var(--text); text-align: left; }
+.plan-tick .gym-tick { width: 18px; height: 18px; }
+.plan-tick .gym-tick::after { width: 4px; height: 8px; }
+[data-size="clear"] .plan-row__meta { -webkit-line-clamp: 3; }
+[data-size="clear"] .plan-goal__top { flex-direction: column; align-items: flex-start; }
+[data-size="clear"] .plan-goal__hero { max-width: none; text-align: left; }
+[data-size="clear"] .plan-chip { flex-basis: 64px; min-height: 64px; }

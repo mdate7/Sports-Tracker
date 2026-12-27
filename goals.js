@@ -113,8 +113,9 @@ function goalsRender() {
   viewLabel.textContent = "Goals";
   viewTitle.textContent = "Your goals";
   const all = insightsActivities();
-  matchList.innerHTML = goalsCardHtml(all);
+  matchList.innerHTML = planTabHtml() + goalsCardHtml(all);
   goalsWireCard(all);
+  planWireTab();
 }
 
 function goalsPeriodShown() {

@@ -39,6 +39,7 @@ function flattenMatchRow(row) {
     sport: row.sport,
     userId: row.user_id,
     date: row.date,
+    createdAt: row.created_at ?? "",
     matchRating: row.match_rating,
     notes: row.notes,
     source: row.source ?? null,
@@ -323,6 +324,7 @@ function closeEntryScreen() {
 // Re-render on the way out so a draft left half-done (a round, a session, a
 // practice) shows its Resume card straight away, not only after a reload.
 document.getElementById("screen-back-btn").addEventListener("click", () => {
+  if (typeof planStepBack === "function" && planStepBack()) return; // one screen back within a training plan
   // Opened from somewhere in the back history: step back to it.
   if (history.state?.screen?.kind === "entry" && (history.state.depth || 0) > 0) {
     history.back();
@@ -907,6 +909,7 @@ function renderMatch(match, into = matchList) {
       ${parts.result || parts.sub ? `<span class="feed-card__result">${parts.result}${parts.sub}</span>` : ""}
     </span>
     ${strip}
+    <span class="plan-tick" data-plan-tick="${match.id}" hidden></span>
     <span class="likes-line" data-likes-for="${match.id}" hidden></span>
   `;
   card.addEventListener("click", () => {
@@ -1096,12 +1099,14 @@ function renderMatchDetailScreen() {
       ${golfBreakdown}
       ${graCanOpen(match) ? `<button type="button" id="detail-analysis-btn" class="btn" style="margin-top:var(--s-4);">Round analysis</button>` : ""}
       ${gymBreakdown}
+      <p class="plan-tick" data-plan-tick="${match.id}" hidden></p>
       ${garminDetailHtml(match)}
       ${editButton}
     </div>
   `;
 
 
+  planPaintTicks();
   document.getElementById("detail-back-btn").addEventListener("click", () => {
     navBack(() => {
       currentDetailMatchId = null;
@@ -1361,6 +1366,7 @@ function renderViewInner() {
     renderList(matches.filter(m => m.sport === currentView));
   }
   matchList.insertAdjacentHTML("afterbegin", installTipHtml());
+  planEnsure(); // ticks off planned sessions, and says so on their cards
 }
 
 function setMode(mode) {
