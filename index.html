@@ -101,6 +101,7 @@
   <div class="track">
     <p class="label">Sign in</p>
     <h1 class="title">Welcome to The Clubhouse</h1>
+    <p id="auth-plan" class="tiny" style="color:var(--muted);margin:6px 0 14px;" hidden></p>
     <div class="field">
       <label class="label" for="auth-email">Email</label>
       <input type="email" id="auth-email" placeholder="you@example.com">
@@ -115,6 +116,9 @@
     <button type="button" id="auth-verify-btn" class="btn" style="display:none;">Verify code</button>
   </div>
 </div>
+
+<!-- A shared training plan, for someone who isn't signed in (plan-share.js). -->
+<div id="shared-screen" style="display:none;"></div>
 
 <div id="onboarding-screen" class="wizard" style="display:none;">
   <div class="track">
@@ -253,6 +257,7 @@
 <script src="plan-weights.js"></script>
 <script src="plan-checkins.js"></script>
 <script src="plan-event.js"></script>
+<script src="plan-share.js"></script>
 <script src="year-in-sport.js"></script>
 <script src="calendar.js"></script>
 <script src="nav.js"></script>

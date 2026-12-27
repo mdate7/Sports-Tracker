@@ -1774,6 +1774,7 @@ form.addEventListener("submit", async function (event) {
 // `teamId`: a team just joined during first-run setup, opened instead of
 // the usual start place.
 async function showApp({ teamId = null } = {}) {
+  const wasSharing = planSShowing(); // starting again puts away whatever is open
   document.getElementById("auth-screen").style.display = "none";
   document.getElementById("onboarding-screen").style.display = "none";
   document.querySelector(".app").style.display = "block";
@@ -1782,10 +1783,12 @@ async function showApp({ teamId = null } = {}) {
   await loadFollows();
   // Otherwise opens on the place chosen under Me → "Open the app on".
   await navStart(teamId ? { mode: "teams", teamId, tab: "overview" } : null);
+  planSArrive(wasSharing).catch(err => console.error("Opening a shared plan threw:", err));
   garminLoadLink(); // in the background: only the card on Me needs it
 }
 
 async function handleSignedIn(userId) {
+  planSHide();
   userProfile = await loadProfile(userId);
   if (userProfile?.app_mode) {
     try { localStorage.setItem(APP_MODE_KEY, userProfile.app_mode); } catch (_) { /* fine */ }
@@ -1809,7 +1812,7 @@ async function init() {
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (session) {
     await handleSignedIn(session.user.id);
-  } else {
+  } else if (!(await planSSignedOut())) {
     showAuthScreen();
   }
 }

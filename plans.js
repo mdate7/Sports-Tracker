@@ -20,7 +20,7 @@
 // that assumes it.
 
 // ready: loaded for userId. missing: the tables aren't there yet (SQL not run).
-const planState = { userId: null, goals: [], plans: [], sessions: [], results: null, events: false, ready: false, loading: null, failed: false, missing: false, syncedFor: null };
+const planState = { userId: null, goals: [], plans: [], sessions: [], results: null, events: false, sharing: false, ready: false, loading: null, failed: false, missing: false, syncedFor: null };
 const PLAN_STARTED_KEY = "planStarted"; // the session "Start" was pressed on
 
 const PLAN_TYPES = GOALS_TYPES.map(t => ({ ...t, icon: SPORTS.find(s => s.id === t.colour)?.icon || "" }));
@@ -32,8 +32,9 @@ async function planLoad() {
   const userId = await ensureSignedIn();
   if (!userId) return false;
   const get = (table, order) => supabaseClient.from(table).select("*").eq("user_id", userId).order(order);
-  const [goals, plans, sessions, results, events] = await Promise.all([get("training_goals", "created_at"), get("training_plans", "created_at"), planLoadSessions(userId), get("checkin_results", "date"),
-    supabaseClient.from("training_goals").select("event").limit(1)]); // only asks whether the column is there
+  const [goals, plans, sessions, results, events, sharing] = await Promise.all([get("training_goals", "created_at"), get("training_plans", "created_at"), planLoadSessions(userId), get("checkin_results", "date"),
+    // These two only ask whether the column and the table are there.
+    supabaseClient.from("training_goals").select("event").limit(1), supabaseClient.from("shared_plans").select("id").limit(1)]);
   const absent = (e) => ["42P01", "PGRST205"].includes(e?.code);
   // Without the check-ins table the rest still works: results stays null.
   const error = goals.error || plans.error || sessions.error || (absent(results.error) ? null : results.error);
@@ -44,7 +45,7 @@ async function planLoad() {
     console.error("Failed to load training plans:", error);
     return false;
   }
-  Object.assign(planState, { userId, goals: goals.data || [], plans: plans.data || [], sessions: sessions.data || [], results: results.error ? null : results.data || [], events: !events.error, ready: true, failed: false, missing: false, syncedFor: null });
+  Object.assign(planState, { userId, goals: goals.data || [], plans: plans.data || [], sessions: sessions.data || [], results: results.error ? null : results.data || [], events: !events.error, sharing: !sharing.error, ready: true, failed: false, missing: false, syncedFor: null });
   return true;
 }
 
@@ -549,9 +550,13 @@ async function planCreate(draft) {
       if (!s.workout && workout) planned.push({ workout });
     });
   }
-  const row = { user_id: planState.userId, goal_id: draft.goal.id, name: draft.goal.name, template: draft.template, start_date: draft.start, weeks: draft.weeks, phases: draft.phases };
+  return planInsert({ user_id: planState.userId, goal_id: draft.goal.id, name: draft.goal.name, template: draft.template, start_date: draft.start, weeks: draft.weeks, phases: draft.phases },
+    { weights: planWFromTemplate(planned, 1, draft.goal), checkins: planCFromTemplate(draft.template, draft.weeks) }, rows);
+}
+
+// Saves a new plan and its sessions, both or neither.
+async function planInsert(row, { weights, checkins }, rows) {
   const insert = (more) => supabaseClient.from("training_plans").insert({ ...row, ...more }).select().single();
-  const weights = planWFromTemplate(planned, 1, draft.goal), checkins = planCFromTemplate(draft.template, draft.weeks);
   let plan, error;
   // A column that isn't there yet (its SQL not run) is left out.
   for (const more of [{ weights, checkins }, { weights }, {}]) {
@@ -657,11 +662,13 @@ function planOverviewScreen(plan) {
         }).join("")}</div>
       </section>`).join("")}
     ${planWCardHtml(plan)}
+    ${planState.sharing ? `<button type="button" class="btn btn--ghost" data-share>Share this plan</button>` : ""}
     <button type="button" class="team-link plan-delete" data-end>End this plan</button>`);
   const again = () => planOverviewScreen(plan);
   planOn("[data-weight]", (b) => planWScreen(plan, b.dataset.weight, again));
   planSaves("[data-w-fill]", async () => { if (await planWFill(plan)) again(); });
   planOn("[data-week]", (b) => planWeekScreen(plan, Number(b.dataset.week)));
+  planOn("[data-share]", () => planSShareScreen(plan, again));
   planSaves("[data-end]", () => planEnd(plan));
 }
 
