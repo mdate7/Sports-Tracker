@@ -6,6 +6,7 @@
 //   series   [{ name, type, optional, at(week) }], where at() gives that
 //            week's { detail, exercises? }, or null to leave the week out.
 //            exercises are [name, sets, reps or "500 m"], for gym sessions.
+//   checkins [{ name, kind, sport, metres, from, every, note }] (plan-checkins.js)
 // A phase marked light has lighter weights, and nothing in it builds them up.
 // Types are the ones in GOALS_TYPES (goals.js). The last week is always the
 // week of the event.
@@ -67,6 +68,11 @@ const PLAN_TEMPLATES = [
       const by = (fn, moves) => (week) => (week === weeks ? null : { detail: fn(planPhaseAt(phases, week), week), ...(moves ? { exercises: moves(planPhaseAt(phases, week)) } : {}) });
       return {
         phases,
+        checkins: [
+          { name: "1 km run", kind: "fast", sport: "run", metres: 1000, from: 1, every: 4, note: "As fast as you can, after a warm-up." },
+          { name: "Wall balls in a row", kind: "reps", from: 2, every: 4, note: "With the ball you'll race with, until you have to stop." },
+          { name: "5 km run", kind: "fast", sport: "run", metres: 5000, from: 3, every: 4, note: "As fast as you can. A parkrun works well." }
+        ],
         series: [
           { name: "Strength", type: "gym", at: by(({ i }) => [
             "Squats, deadlifts, lunges and carries. Keep it light and get the movements right.",
@@ -110,6 +116,10 @@ const PLAN_TEMPLATES = [
       const by = (fn) => (week) => (week === weeks ? null : { detail: fn(planPhaseAt(phases, week), week) });
       return {
         phases,
+        checkins: [
+          { name: "1 km run", kind: "fast", sport: "run", metres: 1000, from: 1, every: 4, note: "As fast as you can, after a warm-up." },
+          { name: "5 km run", kind: "fast", sport: "run", metres: 5000, from: 3, every: 4, note: "As fast as you can. A parkrun works well." }
+        ],
         series: [
           { name: "Intervals", type: "run", at: by(({ i, n }) => [
             `${planSteps([6, 6, 8, 8, 10], n)} × 400 m, quick but even, with 90 seconds between.`,

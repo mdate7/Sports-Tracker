@@ -1939,6 +1939,20 @@ button.plan-ex { cursor: pointer; }
 .plan-w-bars { display: flex; align-items: flex-end; gap: 4px; height: 110px; }
 .plan-w-bars i { flex: 1; min-width: 1px; height: var(--h); border-radius: 4px 4px 0 0; background: var(--chart-gym); }
 .plan-w-bars i[data-hit] { background: var(--text); }
+/* Check-ins and progress */
+.plan-c { padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.plan-c:first-child { padding-top: 0; border-top: 0; }
+.plan-c .plan-row:first-child { border-top: 0; }
+.plan-c__big { margin: var(--s-2) 0 var(--s-3); font: var(--t-body); color: var(--muted); }
+.plan-c__big b { color: var(--text); font: 700 2.125rem/1 var(--font-ui); letter-spacing: var(--track-hero); }
+.plan-c__weeks { display: flex; gap: 6px; }
+.plan-c__weeks > div { flex: 1; min-width: 0; max-width: 72px; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; text-align: center; }
+.plan-c__stack { display: flex; flex-direction: column-reverse; gap: 3px; }
+.plan-c__stack i { height: 14px; border-radius: 4px; background: color-mix(in oklab, var(--text) 16%, transparent); }
+.plan-c__stack i[data-on] { background: var(--sport); }
+.plan-c__weeks small { font: var(--t-body); color: var(--muted); }
+.plan-c__axis { margin-top: 0; }
+.plan-c__item .chart { margin-bottom: var(--s-3); }
 .plan-w-ends { display: flex; justify-content: space-between; gap: var(--s-3); font: var(--t-body); color: var(--muted); }
 .plan-done { display: flex; align-items: center; gap: var(--s-3); }
 .plan-done p { margin: 0; font: var(--t-value); }

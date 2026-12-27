@@ -20,7 +20,7 @@
 // that assumes it.
 
 // ready: loaded for userId. missing: the tables aren't there yet (SQL not run).
-const planState = { userId: null, goals: [], plans: [], sessions: [], ready: false, loading: null, failed: false, missing: false, syncedFor: null };
+const planState = { userId: null, goals: [], plans: [], sessions: [], results: null, ready: false, loading: null, failed: false, missing: false, syncedFor: null };
 const PLAN_STARTED_KEY = "planStarted"; // the session "Start" was pressed on
 
 const PLAN_TYPES = GOALS_TYPES.map(t => ({ ...t, icon: SPORTS.find(s => s.id === t.colour)?.icon || "" }));
@@ -32,16 +32,18 @@ async function planLoad() {
   const userId = await ensureSignedIn();
   if (!userId) return false;
   const get = (table, order) => supabaseClient.from(table).select("*").eq("user_id", userId).order(order);
-  const [goals, plans, sessions] = await Promise.all([get("training_goals", "created_at"), get("training_plans", "created_at"), planLoadSessions(userId)]);
-  const error = goals.error || plans.error || sessions.error;
+  const [goals, plans, sessions, results] = await Promise.all([get("training_goals", "created_at"), get("training_plans", "created_at"), planLoadSessions(userId), get("checkin_results", "date")]);
+  const absent = (e) => ["42P01", "PGRST205"].includes(e?.code);
+  // Without the check-ins table the rest still works: results stays null.
+  const error = goals.error || plans.error || sessions.error || (absent(results.error) ? null : results.error);
   if (error) {
     // The tables not existing yet isn't worth an error message on the tab.
-    planState.missing = ["42P01", "PGRST205"].includes(error.code);
+    planState.missing = absent(error);
     planState.failed = true;
     console.error("Failed to load training plans:", error);
     return false;
   }
-  Object.assign(planState, { userId, goals: goals.data || [], plans: plans.data || [], sessions: sessions.data || [], ready: true, failed: false, missing: false, syncedFor: null });
+  Object.assign(planState, { userId, goals: goals.data || [], plans: plans.data || [], sessions: sessions.data || [], results: results.error ? null : results.data || [], ready: true, failed: false, missing: false, syncedFor: null });
   return true;
 }
 
@@ -235,7 +237,7 @@ function planGoalHtml(goal) {
       </div>
       ${bar}
       <div class="plan-links">
-        ${plan ? `<button type="button" class="team-link" data-plan-open="${plan.id}">Whole plan</button>`
+        ${plan ? `<button type="button" class="team-link" data-plan-open="${plan.id}">Whole plan</button><button type="button" class="team-link" data-plan-progress="${plan.id}">Progress</button>`
           : over ? `<button type="button" class="team-link" data-goal-finish="${goal.id}">Move to finished</button>`
           : planActive() ? "" : `<button type="button" class="team-link" data-plan-new="${goal.id}">Add a training plan</button>`}
         <button type="button" class="team-link" data-goal-edit="${goal.id}">${goal.kind === "number" ? "Update" : "Edit goal"}</button>
@@ -262,6 +264,7 @@ function planWeekHtml(plan) {
       <div class="card-head"><h2 class="card-title">${now < 1 ? "First week" : "This week"}</h2><p class="insight-note"><b>${c.done}</b> of ${c.of} done</p></div>
       <p class="insight-note">${now < 1 ? `${planWeekDates(plan, 1)}, in any order` : left ? `${left} to go by Sunday, in any order` : c.of ? "All done for the week" : "Nothing you have to do this week"}</p>
       ${list.length ? `<ul class="plan-list">${list.map(planRowHtml).join("")}</ul>` : ""}
+      ${planCWeekHtml(plan, week)}
     </section>`;
 }
 
@@ -305,6 +308,8 @@ function planWireTab() {
   on("data-goal-finish", (id) => planFinishGoal(goal(id)));
   on("data-plan-new", (id) => planOpen("Training plan", () => planPickScreen(goal(id))));
   on("data-plan-open", (id) => planOpen("Training plan", () => planOverviewScreen(plan(id))));
+  on("data-plan-progress", (id) => planOpen("Progress", () => planCProgressScreen(plan(id))));
+  on("data-checkin", (key) => planOpen("Check-in", () => planCOpen(planActive(), key, null)));
   on("data-plan-review", (id) => planOpen("Left over", () => planReviewScreen(plan(id))));
   on("data-plan-end", (id) => planEnd(plan(id)));
   on("data-plan-session", (id) => planOpen("Session", () => planSessionScreen(id, null)));
@@ -541,8 +546,13 @@ async function planCreate(draft) {
   }
   const row = { user_id: planState.userId, goal_id: draft.goal.id, name: draft.goal.name, template: draft.template, start_date: draft.start, weeks: draft.weeks, phases: draft.phases };
   const insert = (more) => supabaseClient.from("training_plans").insert({ ...row, ...more }).select().single();
-  let { data: plan, error } = await insert({ weights: planWFromTemplate(planned, 1) });
-  if (error?.code === "PGRST204") ({ data: plan, error } = await insert({})); // no weights column yet: SQL not run
+  const weights = planWFromTemplate(planned, 1), checkins = planCFromTemplate(draft.template, draft.weeks);
+  let plan, error;
+  // A column that isn't there yet (its SQL not run) is left out.
+  for (const more of [{ weights, checkins }, { weights }, {}]) {
+    ({ data: plan, error } = await insert(more));
+    if (error?.code !== "PGRST204") break;
+  }
   if (error) return planFailed("create plan", error);
   const { data: sessions, error: e2 } = await supabaseClient.from("plan_sessions").insert(rows.map(r => ({ ...r, plan_id: plan.id }))).select();
   if (e2 || (sessions || []).length !== rows.length) {
@@ -656,9 +666,11 @@ function planWeekScreen(plan, week) {
   planDraw(`
     ${planHead(`Week ${week}`, `${planWeekDates(plan, week)} · ${c.done} of ${c.of} done${c.extra ? `, plus ${c.extra} optional` : ""}`)}
     ${list.length ? `<div class="card plan-week"><ul class="plan-list">${list.map(planRowHtml).join("")}</ul></div>` : `<p class="gym-sub">Nothing planned this week.</p>`}
+    ${planCIn(plan, week).length ? `<div class="card plan-week">${planCWeekHtml(plan, week)}</div>` : ""}
     <button type="button" class="btn btn--ghost" data-add>Add a session</button>`, { back: () => planOverviewScreen(plan) });
   const again = () => planWeekScreen(plan, week);
   planOn("[data-plan-session]", (b) => planSessionScreen(b.dataset.planSession, again));
+  planOn("[data-checkin]", (b) => planCOpen(plan, b.dataset.checkin, again));
   planOn("[data-add]", () => {
     const add = (weeks) => async (fields) => {
       const series = crypto.randomUUID();
