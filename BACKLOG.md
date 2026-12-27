@@ -94,7 +94,7 @@ Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed
 - [x] Check-ins (`plan-checkins.js`, *DB step: one new column and one table*): something repeated every few weeks, such as a 1 km run, with a reminder in its week, logged runs of that distance offered as the result, and a Progress screen.
 - [x] Monthly and yearly goals say which month and year they're for.
 - [ ] Pause a plan (for a holiday or an injury). For now, skip the sessions at the end of the week.
-- [ ] What an event involves, with estimated times: Hyrox stations, goal pace for a run.
+- [x] What an event involves (`plan-event.js`, *DB step: one new column*): a Hyrox's stations, weights and estimated times by division, with your own times over the top; for a run, the pace a target takes and what your recent runs suggest. *Pro doubles and relay aren't in it yet.*
 - [ ] Sharing a plan: anyone with the link can preview it, signing up to use it. They get their own copy; results are never shared.
 
 ## Profile

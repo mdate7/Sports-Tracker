@@ -39,8 +39,8 @@ const planSteps = (list, n) => list[Math.min(n, list.length - 1)];
 
 // The exercises templates use. weight: how it builds up (see plan-weights.js),
 // left out for ones done without any. Targets are Hyrox race weights for men's
-// and mixed doubles, 2026/27, sleds included; the division can be allowed for
-// once goals know it, and until then each can be changed.
+// and mixed doubles, 2026/27, sleds included, used until the goal says which
+// division it is (planERace in plan-event.js).
 const PLAN_RACE_NOTE = "kg, race weight for men's and mixed doubles";
 const PLAN_EXERCISES = {
   "Squat": { muscle: "Legs", weight: { step: 2.5 } },

@@ -1953,6 +1953,22 @@ button.plan-ex { cursor: pointer; }
 .plan-c__weeks small { font: var(--t-body); color: var(--muted); }
 .plan-c__axis { margin-top: 0; }
 .plan-c__item .chart { margin-bottom: var(--s-3); }
+/* What an event involves */
+.plan-e { padding-top: var(--s-4); }
+.plan-e__big { margin: 2px 0 var(--s-3); font: 700 2.5rem/1.1 var(--font-ui); letter-spacing: var(--track-hero); color: var(--text); }
+.plan-e__big small { font: var(--t-body); letter-spacing: 0; color: var(--muted); }
+.plan-e__bar { display: flex; gap: 3px; }
+.plan-e__bar i { height: 10px; border-radius: 3px; background: var(--muted); }
+.plan-e__parts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2) var(--s-4); margin: 10px 0 var(--s-3); }
+.plan-e__parts b { display: block; font: var(--t-value); color: var(--text); }
+.plan-e__parts small { display: inline-flex; align-items: center; gap: 6px; font: var(--t-body); color: var(--muted); }
+.plan-e__parts small i { width: 10px; height: 10px; border-radius: 3px; background: var(--muted); }
+.plan-e .gym-number { border-top: 1px solid var(--line); }
+.plan-e__note { padding-bottom: var(--s-2); }
+.plan-e__n { flex: none; width: 1.25rem; font: var(--t-value); color: var(--muted); }
+.plan-e__time { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+#pe-out { display: flex; flex-direction: column; gap: var(--s-3); }
+#pe-out .card, #pe-out .gym-sub { margin: 0; }
 .plan-w-ends { display: flex; justify-content: space-between; gap: var(--s-3); font: var(--t-body); color: var(--muted); }
 .plan-done { display: flex; align-items: center; gap: var(--s-3); }
 .plan-done p { margin: 0; font: var(--t-value); }
