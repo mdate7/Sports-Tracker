@@ -83,6 +83,18 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [x] "Year in sport" (`year-in-sport.js`): a banner at the top of Insights opens Wrapped-style full-screen cards for the year — activities and sports, days active and longest weekly streak, busiest month with a 12-month chart, sport mix, a card per sport (football W–D–L/goals/assists/best game; golf rounds/best round/birdies/Stableford/match record/practice balls; gym sessions/tonnes lifted/favourite exercise; cricket runs/wickets/top score), top-rated moment, and a shareable summary. In January it shows last year.
 - [x] Personalise Insights: "Customise this page" at the bottom of Insights opens a panel to show/hide and reorder the blocks (Year in sport banner, summary tiles, activity chart, each sport), saved per device; "Reset to default". *Following you across devices would need a `profiles` column (DB step), not done.*
 
+## Goals and training plans
+
+Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed doubles Hyrox on 15 April 2027, but nothing in the design is only for Hyrox.
+
+- [x] New tabs and the profile button (Dec 2026).
+- [ ] Goals of three kinds: an event on a date, a number to reach, and habits (today's monthly and yearly goals).
+- [ ] Training plans: build one or start from a template; a flexible week of sessions, some optional; logged and Garmin activities tick sessions off, with undo; ask what to do with unfinished ones at the end of the week. One plan at first, but the tables should allow several.
+- [ ] Weights that build up from a starting weight, going up only when every set is finished.
+- [ ] Check-ins (repeated results such as a 1 km run) and the Hyrox template.
+- [ ] What an event involves, with estimated times: Hyrox stations, goal pace for a run.
+- [ ] Sharing a plan: anyone with the link can preview it, signing up to use it. They get their own copy; results are never shared.
+
 ## Profile
 
 - [x] **Favourite sports (up to four):** the feed and calendar show only your favourites as filters, in the order you picked them, with the rest behind "More". They lead the Log panel too. Anyone with more than four from before gets their four most-logged until they choose. Uses the existing `profiles.sports_tracked`, so no DB step.
@@ -106,6 +118,8 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 - [ ] Scheduling
 
 ## Done recently
+
+- [x] **New tabs:** Feed, Goals, Log, Stats, Teams. Goals has its own tab, Insights is now called Stats, and Me opens from the profile button at the top of every main screen ("Just me" and "Just my teams" keep a Me tab). First step of training plans. *No DB step.*
 
 - [x] Calendar view: a Calendar button beside the feed's title (direction D of the Dec 2026 calendar mock-ups; the first version had four rows of controls, now one). The sport filters plus your team, where the colours become win/draw/loss. A team game you logged shows once; days show the result itself; tap a day for its cards, or the month's name for the whole season (Aug–Jul). *Not done: opening it from the team page, and the season lanes idea (direction B) for Insights.*
 

@@ -1470,8 +1470,9 @@ html.yis-open { overflow: hidden; }
 
 /* --- Calendar (calendar.js) --- */
 /* List or calendar, level with the screen's title. */
-.app-header { position: relative; }
-.view-switch { position: absolute; right: 0; bottom: 10px; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--text); cursor: pointer; }
+.app-header:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--s-2); }
+.app-header .eyebrow { grid-column: 1 / -1; }
+.view-switch { grid-column: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--text); cursor: pointer; }
 .view-switch[hidden], .segmented[hidden] { display: none; }
 #rail-teams { display: contents; }
 
@@ -1734,12 +1735,10 @@ button.gym-ex { cursor: pointer; }
 .gym-todo-quick__open { display: flex; align-items: center; gap: var(--s-3); width: 100%; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
 .gym-todo-quick__open .gym-quick { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
 
-/* --- Goals (goals.js): the card on Insights, and the screen to set them --- */
+/* --- Goals (goals.js): the tab, and the screen to set them --- */
 .goals { display: flex; flex-direction: column; gap: var(--s-3); }
 .goals .card-head { align-items: center; margin: 0; }
 .goals-edit { min-height: var(--tap-min); color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
-.goals-actions { display: flex; gap: var(--s-2); }
-.goals-actions .btn { flex: 1; }
 .goals-tabs { background: var(--raised); }
 /* Month or year isn't a sport, so it doesn't borrow one's colour. */
 .goals-tabs button { min-height: var(--tap-min); }
@@ -1861,3 +1860,17 @@ button.gym-ex { cursor: pointer; }
 .mp-grid--tees .field-error { font: var(--t-body); }
 [data-size="clear"] .mp-tee select { min-height: 56px; font: 600 1.125rem var(--font-ui); border-width: 2px; }
 [data-size="clear"] .mp-grid__par { font-size: .875rem; }
+
+/* --- The profile button (paintMeButton in script.js), level with the title --- */
+.me-btn {
+  flex: none; width: var(--tap-min); height: var(--tap-min); padding: 0; border: 1px solid var(--line-strong); border-radius: 50%;
+  display: grid; place-items: center; background: var(--raised); color: var(--text); font: 700 1rem var(--font-ui); cursor: pointer;
+}
+/* A long title wraps rather than running under the buttons. */
+#me-slot { grid-column: 3; }
+#me-slot:empty { display: none; }
+.app-header:has(#me-slot:empty):not([hidden]) { grid-template-columns: minmax(0, 1fr) auto; }
+@media (max-width: 350px) { [data-size="clear"] .app-header .title { font-size: 1.5rem; } }
+.me-done { min-height: var(--tap-min); padding-inline: var(--s-4); color: var(--text); cursor: pointer; }
+.team-hero__bar:has(.me-btn) { padding-top: var(--s-2); }
+.team-hero__right { display: flex; align-items: center; gap: var(--s-2); }

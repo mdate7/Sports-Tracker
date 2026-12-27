@@ -574,7 +574,7 @@ function paintTeamView() {
         ${teamOnly ? "" : `
         <div class="team-hero__bar">
           <button type="button" class="team-link" data-team-nav="list">← Teams</button>
-          ${seasonPicker}
+          <div class="team-hero__right">${seasonPicker}${meButtonHtml()}</div>
         </div>`}
         <div class="team-hero__id">
           ${tvBadgeHtml(team)}

@@ -1,4 +1,4 @@
-// Insights tab: streaks, weekly activity and per-sport stats, all computed in
+// The Stats tab (called Insights until Dec 2026, and still in the code): streaks, weekly activity and per-sport stats, all computed in
 // the browser from the person's own `matches`. No extra queries.
 //
 // Charts are hand-built SVG. Colours come from the --chart-* tokens (same
@@ -561,7 +561,6 @@ function cricketHtml(list) {
 // later slot in at the end, shown, so nobody misses them.
 
 const INSIGHT_BLOCKS = [
-  { id: "goals", label: "Goals", hint: "Each month and year, by type" },
   { id: "year", label: "Year in sport banner" },
   { id: "summary", label: "Summary tiles", hint: "This month, streaks, totals" },
   { id: "activity", label: "Activity chart", hint: "By week or month, by sport" },
@@ -605,7 +604,7 @@ function openInsightsCustomise(blocks) {
       <div class="sheet__backdrop" data-close-insights-sheet></div>
       <div class="sheet__panel" role="dialog" aria-modal="true" aria-labelledby="insights-sheet-title">
         <div class="sheet__head">
-          <h2 id="insights-sheet-title" class="sheet__title">Customise Insights</h2>
+          <h2 id="insights-sheet-title" class="sheet__title">Customise Stats</h2>
           <button type="button" class="btn btn--sm" data-close-insights-sheet>Done</button>
         </div>
         <p class="insight-note" style="margin:0 0 8px;">Tick what to show; move things up or down. Saved on this device.</p>
@@ -701,9 +700,8 @@ function squashHtml(list) {
     </section>`;
 }
 
-function renderInsights() {
-  viewLabel.textContent = "Insights";
-  viewTitle.textContent = "Your stats";
+// The activities worth counting, for Stats and Goals.
+function insightsActivities() {
   // One malformed row shouldn't take the whole tab down: anything without a
   // usable date is left out.
   // Rows whose detail row never saved (an old half-failed save) aren't real
@@ -715,7 +713,13 @@ function renderInsights() {
     : isCardio(m.sport) ? m.durationLabel !== undefined
     : m.sport === "football" || m.sport === "cricket" ? m.opponent !== undefined || m.goalsFor !== undefined || m.runsScored !== undefined
     : true;
-  const all = matches.filter(m => typeof m.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(m.date) && hasDetails(m));
+  return matches.filter(m => typeof m.date === "string" && /^\d{4}-\d{2}-\d{2}/.test(m.date) && hasDetails(m));
+}
+
+function renderInsights() {
+  viewLabel.textContent = "Stats";
+  viewTitle.textContent = "Your stats";
+  const all = insightsActivities();
   if (!all.length) {
     matchList.innerHTML = `<div class="card" style="text-align:center;"><p class="stat-value">Nothing to show yet</p>
       <p style="font:var(--t-body);color:var(--muted);margin-top:6px;">Log an activity with the + button and your stats will build up here.</p></div>`;
@@ -740,12 +744,10 @@ function renderInsights() {
   // "Your 2026 in sport" banner, whatever period is picked (it's about the year).
   let banner = "";
   try { banner = typeof yisBannerHtml === "function" ? yisBannerHtml(all) : ""; } catch (err) { console.error("Insights: year banner failed", err); }
-  let goals = "";
-  try { goals = goalsCardHtml(all); } catch (err) { console.error("Insights: goals failed", err); }
   let clubs = "";
   try { clubs = clubsCardHtml(all); } catch (err) { console.error("Insights: club distances failed", err); }
   // Blocks in the order (and with the ones hidden) set under "Customise".
-  const blocks = { goals, clubs, year: banner, summary: overview.summary || "", activity: overview.activity || "", ...(empty ? {} : sportBlocks) };
+  const blocks = { clubs, year: banner, summary: overview.summary || "", activity: overview.activity || "", ...(empty ? {} : sportBlocks) };
   const layout = insightsLayout();
   const body = layout.order.filter(id => !layout.hidden.includes(id) && blocks[id]).map(id => blocks[id]).join("");
   const hiddenWithData = layout.hidden.filter(id => blocks[id]).length;
@@ -758,7 +760,6 @@ function renderInsights() {
     </div>
   </div>`;
   matchList.querySelector("[data-insights-customise]").addEventListener("click", () => openInsightsCustomise(blocks));
-  goalsWireCard(all);
   clubsWireCard(all);
 
   // The picker is redrawn with the tab, so these are fresh elements each

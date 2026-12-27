@@ -171,6 +171,8 @@
         <h1 class="title" id="view-title">Your feed</h1>
         <!-- List or calendar: named for the view it leads to (calendar.js). -->
         <button type="button" class="chip view-switch" id="feed-layout" hidden></button>
+        <!-- Me, when it isn't in the tab bar; Done while you're there (paintMeButton). -->
+        <span id="me-slot"></span>
     </header>
 
 <div class="segmented" id="feed-scope" role="group" aria-label="Whose activities">
@@ -207,8 +209,10 @@
 
 <nav class="tabs" id="tab-bar">
   <a href="#" class="tab-btn" data-mode="feed" aria-current="page">Feed</a>
-  <a href="#" class="tab-btn" data-mode="insights">Insights</a>
+  <a href="#" class="tab-btn" data-mode="goals">Goals</a>
   <button class="log" id="add-match-btn" aria-label="Log an activity"><span class="log__plus" aria-hidden="true">+</span><span class="log__label">Log</span></button>
+  <!-- Still "insights" inside the code, so saved places and layouts carry over. -->
+  <a href="#" class="tab-btn" data-mode="insights">Stats</a>
   <a href="#" class="tab-btn" data-mode="teams">Teams</a>
   <!-- "Just my teams": the team's own sections take over the bar (see applyAppMode). -->
   <a href="#" class="tab-btn" data-mode="teams" data-team-section="overview" hidden>Home</a>

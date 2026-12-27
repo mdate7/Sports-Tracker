@@ -1,10 +1,10 @@
 // Goals: how many activities you want to do each month and each year, overall
-// and by type. A card on Insights shows how you're getting on, and "Set your
-// goals" changes them.
+// and by type. The Goals tab shows how you're getting on, and "Set your goals"
+// changes them.
 //
 // A goal is one number, kept in `activity_goals` (one row per person, period
 // and type) and the same every month or year until it's changed. Progress is
-// never stored: it's counted from `matches` each time, the way Insights
+// never stored: it's counted from `matches` each time, the way Stats
 // counts everything else, so editing or deleting an activity puts it right.
 //
 // Types are the sports, with gym split in two:
@@ -30,7 +30,7 @@ const GOALS_PERIODS = {
 };
 
 // targets: { month: { all: 20, gym: 8 }, year: {} }. Null until loaded.
-const goalsState = { userId: null, targets: null, loading: null, retryAt: 0 };
+const goalsState = { userId: null, targets: null, loading: null, failed: false };
 const GOALS_PERIOD_KEY = "goalsPeriod"; // which side of the card was last open
 
 // --- Loading and saving ------------------------------------------------------------
@@ -39,21 +39,21 @@ async function goalsLoad() {
   const userId = await ensureSignedIn();
   if (!userId || goalsState.userId === userId) return false;
   const { data, error } = await supabaseClient.from("activity_goals").select("*").eq("user_id", userId);
-  // Without goals the rest of Insights still works, so the card just stays away.
-  if (error) { console.error("Failed to load your goals:", error); goalsState.retryAt = Date.now() + 60000; return false; }
+  if (error) { console.error("Failed to load your goals:", error); goalsState.failed = true; return false; }
   const targets = { month: {}, year: {} };
   (data || []).forEach(r => { if (targets[r.period] && r.target > 0) targets[r.period][r.type] = r.target; });
   Object.assign(goalsState, { userId, targets });
   return true;
 }
 
-// Loads once per person, then redraws Insights if that's still what's showing.
+// Loads once per person, then redraws the tab if that's still what's showing.
+// A failure waits for "Try again" rather than looping.
 function goalsEnsure() {
-  if (goalsState.loading || Date.now() < goalsState.retryAt) return;
+  if (goalsState.loading || goalsState.failed) return;
+  const redraw = () => { if (currentMode === "goals" && !navEntryScreenOpen()) goalsRender(); };
   goalsState.loading = goalsLoad()
-    .then(loaded => { if (loaded && currentMode === "insights" && !navEntryScreenOpen()) renderInsights(); })
-    .catch(err => console.error("Loading your goals threw:", err))
-    .finally(() => { goalsState.loading = null; });
+    .catch(err => { console.error("Loading your goals threw:", err); goalsState.failed = true; return false; })
+    .then(loaded => { goalsState.loading = null; if (loaded || goalsState.failed) redraw(); });
 }
 
 // Saves every number on the screen in one go, so they can't half-save. No goal
@@ -107,7 +107,15 @@ function goalsProgress(done, target, gone) {
   };
 }
 
-// --- The card on Insights ------------------------------------------------------------
+// --- The Goals tab -------------------------------------------------------------------
+
+function goalsRender() {
+  viewLabel.textContent = "Goals";
+  viewTitle.textContent = "Your goals";
+  const all = insightsActivities();
+  matchList.innerHTML = goalsCardHtml(all);
+  goalsWireCard(all);
+}
 
 function goalsPeriodShown() {
   const has = (p) => Object.keys(goalsState.targets[p]).length > 0;
@@ -128,17 +136,20 @@ function goalsCardHtml(all) {
   goalsEnsure();
   const { targets, userId } = goalsState;
   // Not loaded yet, or still the last person's on a shared phone.
-  if (!targets || (userProfile && userProfile.id !== userId)) return "";
+  if (!targets || (userProfile && userProfile.id !== userId)) {
+    return goalsState.failed ? `
+      <section class="card goals">
+        <p class="insight-note">Your goals didn't load. Check your signal and try again.</p>
+        <button type="button" class="btn btn--ghost" data-goals-retry>Try again</button>
+      </section>` : `<p class="empty-state">Loading…</p>`;
+  }
 
   if (!Object.values(targets).some(t => Object.keys(t).length)) {
     return `
       <section class="card goals">
         <h2 class="card-title">Set a goal</h2>
         <p class="insight-note">Choose how many activities you want to do each month or year, overall or by type.</p>
-        <div class="goals-actions">
-          <button type="button" class="btn" data-goals-edit>Set a goal</button>
-          <button type="button" class="btn btn--ghost" data-goals-hide>Not now</button>
-        </div>
+        <button type="button" class="btn" data-goals-edit>Set a goal</button>
       </section>`;
   }
 
@@ -152,7 +163,7 @@ function goalsCardHtml(all) {
   return `
     <section class="card goals">
       <div class="card-head">
-        <h2 class="card-title">Goals</h2>
+        <h2 class="card-title">How often you train</h2>
         <button type="button" class="team-link goals-edit" data-goals-edit>Edit</button>
       </div>
       ${goalsTabsHtml(period)}
@@ -181,18 +192,14 @@ function goalsCardHtml(all) {
     </section>`;
 }
 
-// Called after Insights is drawn. The card's elements are new each time.
+// Called after the tab is drawn. The card's elements are new each time.
 function goalsWireCard(all) {
   matchList.querySelector("[data-goals-edit]")?.addEventListener("click", () => goalsOpen(all));
-  matchList.querySelector("[data-goals-hide]")?.addEventListener("click", () => {
-    const layout = insightsLayout();
-    saveInsightsLayout({ ...layout, hidden: [...layout.hidden, "goals"] }); // back under "Customise this page"
-    renderInsights();
-  });
+  matchList.querySelector("[data-goals-retry]")?.addEventListener("click", () => { goalsState.failed = false; goalsRender(); });
   matchList.querySelectorAll(".goals [data-goals-period]").forEach(btn => btn.addEventListener("click", () => {
     const period = btn.dataset.goalsPeriod;
     try { localStorage.setItem(GOALS_PERIOD_KEY, period); } catch (_) { /* storage blocked */ }
-    renderInsights();
+    goalsRender();
     matchList.querySelector(`.goals [data-goals-period="${period}"]`)?.focus();
   }));
 }
