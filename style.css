@@ -1798,3 +1798,54 @@ button.gym-ex { cursor: pointer; }
 [data-size="clear"] .practice-club__main { grid-column: 1 / -1; }
 [data-size="clear"] .clubs-row { grid-template-columns: 6rem minmax(0, 1fr) auto; }
 [data-size="clear"] .clubs-grid { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); }
+
+/* --- Round analysis (golf-round.js) --- */
+#match-form:has(.gra-card) .stat-tile__sub { white-space: normal; }
+.gra-heading { padding-top: var(--s-3); margin: 0; font: var(--t-card); }
+.gra-facts { margin: var(--s-2) 0 0; padding: 0; list-style: none; font: 400 .875rem/1.45 var(--font-ui); }
+.gra-facts li { padding: var(--s-2) 0; }
+.gra-facts li + li { border-top: 1px solid var(--line); }
+.gra-lead { display: block; width: 100%; height: auto; margin-top: var(--s-3); }
+.gra-players, .gra-usual { margin: var(--s-3) 0; }
+.season-table.gra-players th { letter-spacing: 0; }
+.season-table.gra-players small { display: block; font: var(--t-body); color: var(--muted); white-space: nowrap; }
+.season-table.gra-usual td:first-child { font-weight: 400; }
+.gra-verdict { color: var(--muted); }
+.gra-verdict[data-v="better"] { color: var(--text); font-weight: 600; }
+
+.gra-card { width: 100%; border-collapse: collapse; font: var(--t-body); }
+.gra-card th, .gra-card td { padding: 6px 1px; text-align: center; vertical-align: middle; }
+.gra-card thead th { font: var(--t-body); color: var(--muted); padding-bottom: var(--s-2); }
+.gra-card thead th span { display: block; max-width: 4.25rem; margin: 0 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gra-card[data-players="4"] thead th span { max-width: 2.9rem; }
+.gra-card tbody tr { border-top: 1px solid var(--line); }
+.gra-card tbody th { font: var(--t-body); text-align: left; white-space: nowrap; }
+.gra-card tbody th b, .gra-res b { display: block; font: var(--t-value); }
+.gra-card small { display: block; font: 400 .6875rem/1.25 var(--font-ui); color: var(--muted); }
+/* Tint plus the name in "Won by", so the winner never rests on colour alone. */
+.gra-card td[data-won="partner"], .gra-swatch { background: color-mix(in oklab, var(--sport) 26%, transparent); }
+.gra-card td[data-won="opponent"] { background: color-mix(in oklab, var(--negative) 26%, transparent); }
+.gra-swatch { display: inline-block; width: 14px; height: 14px; }
+.gra-mark { width: 26px; height: 26px; border-width: 1.5px; font: 600 .9375rem var(--font-ui); }
+.gra-mark[data-mark="eagle"] { box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 3.5px var(--sport); }
+.gra-mark[data-mark="double"] { color: var(--on-accent); }
+.gra-shots { font: 700 .75rem/1 var(--font-ui); font-style: normal; color: var(--text); }
+.gra-cell { position: relative; display: inline-block; }
+.gra-card .gra-shots { position: absolute; top: -5px; right: -5px; letter-spacing: -.1em; }
+.gra-putts[data-putts="3"] { color: var(--negative); font-weight: 700; }
+.gra-card .gra-res { text-align: left; padding-left: 6px; }
+.gra-card td.gra-res { white-space: nowrap; }
+.gra-res .form-pip { vertical-align: middle; margin-right: 4px; }
+.gra-res > span:not(.form-pip) { display: inline-block; vertical-align: middle; }
+.gra-res span b { font: 600 .75rem/1.25 var(--font-ui); max-width: 3.6rem; overflow: hidden; text-overflow: ellipsis; }
+.gra-total td, .gra-total th { background: color-mix(in oklab, var(--text) 6%, transparent); font-weight: 700; }
+[data-size="clear"] .gra-card { min-width: 30rem; }
+[data-size="clear"] .gra-card small, [data-size="clear"] .gra-res span b { font-size: .875rem; }
+[data-size="clear"] .gra-mark { width: 34px; height: 34px; font-size: 1.125rem; }
+[data-size="clear"] .gra-facts { font-size: 1.0625rem; }
+[data-size="clear"] .gra-card th:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; padding-right: var(--s-2); }
+[data-size="clear"] .gra-players { min-width: 28rem; }
+[data-size="clear"] .gra-players td + td, [data-size="clear"] .gra-players th + th { width: 4rem; }
+[data-size="clear"] .gra-usual td, [data-size="clear"] .gra-usual th { padding-left: var(--s-2); }
+[data-size="clear"] .gra-usual td:first-child { padding-left: 0; }
+[data-size="clear"] .gra-usual th + th { width: 4.25rem; }

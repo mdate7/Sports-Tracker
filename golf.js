@@ -725,7 +725,7 @@ function buildScorecardReview(parsed) {
     par: Number(form.querySelector(`.review-par[data-i="${i}"]`).value) || "",
     si: Number(form.querySelector(`.review-si[data-i="${i}"]`).value) || "",
     strokes: Number(form.querySelector(`.review-strokes[data-i="${i}"]`).value) || "",
-    putts: Number(form.querySelector(`.review-putts[data-i="${i}"]`).value) || ""
+    putts: finiteOrNull(form.querySelector(`.review-putts[data-i="${i}"]`).value) ?? "" // 0 is a chip-in, not a blank
   }));
 
   // Recompute marks, subtotals and the "still missing" count on every edit,
@@ -983,7 +983,7 @@ function finishGolfRound() {
       }
 
       const holeRows = holes.map((h, index) => ({
-        match_id: matchId, hole_number: index + 1, par: h.par, strokes: h.strokes, putts: h.putts,
+        match_id: matchId, hole_number: index + 1, par: h.par || null, strokes: h.strokes || null, putts: finiteOrNull(h.putts),
         stroke_index: h.si || null, yardage: h.yards || null
       }));
       const { error: holesError } = await supabaseClient.from("golf_holes").insert(holeRows);
@@ -1020,7 +1020,7 @@ function finishGolfRound() {
         .from("golf_details")
         .insert({ match_id: matchRow.id, course_name: golfRound.courseName, played_with: playedWithValue, strokes: totalStrokes, par: totalPar, holes_played: golfRound.numHoles, playing_handicap: handicapValue, stableford_points: pointsValue, ...teeColumns(golfRound), ...matchColumns });
       const holeRows = holes.map((h, index) => ({
-        match_id: matchRow.id, hole_number: index + 1, par: h.par, strokes: h.strokes, putts: h.putts,
+        match_id: matchRow.id, hole_number: index + 1, par: h.par || null, strokes: h.strokes || null, putts: finiteOrNull(h.putts),
         stroke_index: h.si || null, yardage: h.yards || null
       }));
       const { error: holesError } = detailError
