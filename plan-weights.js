@@ -155,9 +155,10 @@ function planWWorkout(list) {
 }
 // The template's weights for the exercises these sessions use, starting from
 // what you did last if you've logged it, else to be found.
-function planWFromTemplate(rows, from) {
+// Race weights are the goal's division's, if it has said.
+function planWFromTemplate(rows, from, goal) {
   const names = [...new Set(rows.flatMap(r => (r.workout?.sets || []).map(x => x.exercise)))];
-  return names.filter(n => PLAN_EXERCISES[n]?.weight).map(n => planWNew(n, from, PLAN_EXERCISES[n].weight));
+  return names.filter(n => PLAN_EXERCISES[n]?.weight).map(n => planWNew(n, from, { ...PLAN_EXERCISES[n].weight, ...(PLAN_EXERCISES[n].weight.target ? planERace(goal && planEOf(goal)?.division, n) : {}) }));
 }
 
 // A plan made from a template before it had exercises: what they'd be, for the
@@ -175,7 +176,7 @@ function planWMissing(plan) {
 async function planWFill(plan) {
   const rows = planWMissing(plan);
   const { phases } = PLAN_TEMPLATES.find(x => x.id === plan.template).build(plan.weeks);
-  return (await planWSave(plan, planWFromTemplate(rows, Math.max(1, planWeekNow(plan))), { phases: phases.filter(p => p.weeks) })) && planPut(rows);
+  return (await planWSave(plan, planWFromTemplate(rows, Math.max(1, planWeekNow(plan)), planState.goals.find(g => g.id === plan.goal_id)), { phases: phases.filter(p => p.weeks) })) && planPut(rows);
 }
 
 // --- On a session's screen ----------------------------------------------------------------

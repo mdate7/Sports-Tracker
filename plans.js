@@ -20,7 +20,7 @@
 // that assumes it.
 
 // ready: loaded for userId. missing: the tables aren't there yet (SQL not run).
-const planState = { userId: null, goals: [], plans: [], sessions: [], results: null, ready: false, loading: null, failed: false, missing: false, syncedFor: null };
+const planState = { userId: null, goals: [], plans: [], sessions: [], results: null, events: false, ready: false, loading: null, failed: false, missing: false, syncedFor: null };
 const PLAN_STARTED_KEY = "planStarted"; // the session "Start" was pressed on
 
 const PLAN_TYPES = GOALS_TYPES.map(t => ({ ...t, icon: SPORTS.find(s => s.id === t.colour)?.icon || "" }));
@@ -32,7 +32,8 @@ async function planLoad() {
   const userId = await ensureSignedIn();
   if (!userId) return false;
   const get = (table, order) => supabaseClient.from(table).select("*").eq("user_id", userId).order(order);
-  const [goals, plans, sessions, results] = await Promise.all([get("training_goals", "created_at"), get("training_plans", "created_at"), planLoadSessions(userId), get("checkin_results", "date")]);
+  const [goals, plans, sessions, results, events] = await Promise.all([get("training_goals", "created_at"), get("training_plans", "created_at"), planLoadSessions(userId), get("checkin_results", "date"),
+    supabaseClient.from("training_goals").select("event").limit(1)]); // only asks whether the column is there
   const absent = (e) => ["42P01", "PGRST205"].includes(e?.code);
   // Without the check-ins table the rest still works: results stays null.
   const error = goals.error || plans.error || sessions.error || (absent(results.error) ? null : results.error);
@@ -43,7 +44,7 @@ async function planLoad() {
     console.error("Failed to load training plans:", error);
     return false;
   }
-  Object.assign(planState, { userId, goals: goals.data || [], plans: plans.data || [], sessions: sessions.data || [], results: results.error ? null : results.data || [], ready: true, failed: false, missing: false, syncedFor: null });
+  Object.assign(planState, { userId, goals: goals.data || [], plans: plans.data || [], sessions: sessions.data || [], results: results.error ? null : results.data || [], events: !events.error, ready: true, failed: false, missing: false, syncedFor: null });
   return true;
 }
 
@@ -240,6 +241,7 @@ function planGoalHtml(goal) {
         ${plan ? `<button type="button" class="team-link" data-plan-open="${plan.id}">Whole plan</button><button type="button" class="team-link" data-plan-progress="${plan.id}">Progress</button>`
           : over ? `<button type="button" class="team-link" data-goal-finish="${goal.id}">Move to finished</button>`
           : planActive() ? "" : `<button type="button" class="team-link" data-plan-new="${goal.id}">Add a training plan</button>`}
+        ${planELinkText(goal) ? `<button type="button" class="team-link" data-goal-event="${goal.id}">${planELinkText(goal)}</button>` : ""}
         <button type="button" class="team-link" data-goal-edit="${goal.id}">${goal.kind === "number" ? "Update" : "Edit goal"}</button>
       </div>
     </section>`;
@@ -305,6 +307,7 @@ function planWireTab() {
   on("data-plan-retry", () => { planState.failed = false; goalsRender(); });
   on("data-goal-new", () => planOpen("New goal", () => planGoalScreen(null)));
   on("data-goal-edit", (id) => planOpen("Goal", () => planGoalScreen(goal(id))));
+  on("data-goal-event", (id) => planOpen(planELinkText(goal(id)), () => planEOpen(goal(id))));
   on("data-goal-finish", (id) => planFinishGoal(goal(id)));
   on("data-plan-new", (id) => planOpen("Training plan", () => planPickScreen(goal(id))));
   on("data-plan-open", (id) => planOpen("Training plan", () => planOverviewScreen(plan(id))));
@@ -367,6 +370,7 @@ function planGoalScreen(goal, kind = goal?.kind || "event") {
     ${planField("goal-name", "Name", `<input type="text" id="goal-name" maxlength="60" autocomplete="off" placeholder="${kind === "event" ? "e.g. Hyrox doubles" : "e.g. Golf handicap"}" value="${v(goal?.name)}">`)}
     ${kind === "event" ? `
       ${planField("goal-date", "Date", `<input type="date" id="goal-date" value="${v(goal?.event_date)}">`)}
+      ${planEFieldsHtml(goal, kind)}
       ${planField("goal-target", "Target (optional)", `<input type="text" id="goal-target" maxlength="60" autocomplete="off" placeholder="Decide later" value="${v(goal?.target)}">`)}` : `
       ${goal ? num("goal-now", "Now", goal.current_value) : ""}
       <div class="gym-when">${num("goal-from", goal ? "Started at" : "Now", goal?.start_value)}${num("goal-to", "Target", goal?.target_value)}</div>
@@ -377,6 +381,7 @@ function planGoalScreen(goal, kind = goal?.kind || "event") {
     ${goal ? `<button type="button" class="btn btn--ghost" data-goal-finish>Move to finished</button>
       <button type="button" class="team-link plan-delete" data-goal-delete>Delete goal${planState.plans.some(p => p.goal_id === goal.id) ? " and its plan" : ""}</button>` : ""}`);
 
+  planEWireFields(goal);
   planOn("[data-goal-kind]", (b) => {
     // Habits are the monthly and yearly goals, which have their own screen.
     if (b.dataset.goalKind === "habit") {
@@ -396,7 +401,7 @@ function planGoalScreen(goal, kind = goal?.kind || "event") {
     if (kind === "event" && !goal && planVal("goal-date") < todayISODate()) { showFieldError(document.getElementById("goal-date"), "Pick a date that hasn't been yet."); return; }
     const n = (id) => Number(planVal(id));
     const row = { kind, name: planVal("goal-name"), event_date: planVal("goal-date") || null, ...(kind === "event"
-      ? { target: planVal("goal-target") || null }
+      ? { target: planVal("goal-target") || null, ...planEFromForm(goal, planVal("goal-name")) }
       : { unit: planVal("goal-unit") || null, start_value: n("goal-from"), current_value: goal ? n("goal-now") : n("goal-from"), target_value: n("goal-to") }) };
     const saved = await planSaveGoal(goal, row);
     if (!saved) return;
@@ -546,7 +551,7 @@ async function planCreate(draft) {
   }
   const row = { user_id: planState.userId, goal_id: draft.goal.id, name: draft.goal.name, template: draft.template, start_date: draft.start, weeks: draft.weeks, phases: draft.phases };
   const insert = (more) => supabaseClient.from("training_plans").insert({ ...row, ...more }).select().single();
-  const weights = planWFromTemplate(planned, 1), checkins = planCFromTemplate(draft.template, draft.weeks);
+  const weights = planWFromTemplate(planned, 1, draft.goal), checkins = planCFromTemplate(draft.template, draft.weeks);
   let plan, error;
   // A column that isn't there yet (its SQL not run) is left out.
   for (const more of [{ weights, checkins }, { weights }, {}]) {
@@ -695,6 +700,7 @@ function planSessionScreen(id, back) {
   const others = matches.filter(m => type.counts(m) && !used.has(m.id) && planWeekOf(plan, m.date) === s.week).sort((a, b) => a.date.localeCompare(b.date));
   planDraw(`
     <div><p class="eyebrow">${type.name} · Week ${s.week}${s.optional ? " · Optional" : ""}</p>${planHead(escapeHtml(s.name), s.detail ? escapeHtml(s.detail) : "")}</div>
+    ${planEPaceNote(s, plan) ? `<p class="gym-sub">${planEPaceNote(s, plan)}</p>` : ""}
     ${planWListHtml(s, plan)}
     ${planDone(s) ? `
       <div class="card plan-done"><span class="gym-tick" data-on="true" aria-hidden="true"></span><p>${linked ? `Ticked off by ${escapeHtml(activityTitle(linked) || sportNames[linked.sport])}, ${escapeHtml(planWhen(linked.date))}` : "You ticked this off yourself"}</p></div>
