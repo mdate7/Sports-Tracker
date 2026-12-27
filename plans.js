@@ -501,7 +501,7 @@ function planTypicalScreen(draft) {
       <div class="plan-draft">
         <button type="button" class="plan-row__open" data-edit="${i}">
           <span class="plan-dot" data-sport="${planType(s.type).colour}" aria-hidden="true"></span>
-          <span class="plan-row__text"><span class="plan-row__name">${escapeHtml(s.name)}</span><span class="plan-row__meta">${escapeHtml([s.optional ? "Optional" : "", planType(s.type).name, planOften(draft, s) ? "" : "Last week only", s.at ? "" : s.detail].filter(Boolean).join(" · "))}</span></span>
+          <span class="plan-row__text"><span class="plan-row__name">${escapeHtml(s.name)}</span><span class="plan-row__meta">${escapeHtml([s.optional ? "Optional" : "", planType(s.type).name, planOften(draft, s) ? "" : "Last week only", s.detail].filter(Boolean).join(" · "))}</span></span>
           <span class="gym-chevron" aria-hidden="true">›</span>
         </button>
       </div>`).join("")}</div>` : ""}
@@ -510,11 +510,12 @@ function planTypicalScreen(draft) {
       <button type="button" class="btn" data-create>Create plan</button>` : ""}`, { back: () => planPickScreen(draft.goal, draft.template || "own", draft.start, draft.weeks) });
   const edit = (i) => planEditScreen(draft.list[i] || null, {
     back: () => planTypicalScreen(draft),
-    note: draft.list[i]?.at ? "The template fills in the details week by week. Type something here to use that every week instead." : "",
+    note: draft.list[i]?.at ? "The template fills in the details week by week. Type something here to use that every week instead. You can change the exercises once the plan is made." : "",
     buttons: [["Done", async (fields) => {
       const old = draft.list[i] || { series: crypto.randomUUID() };
-      // Its own words for each week stay unless they were typed over.
-      const next = { ...old, ...fields, at: fields.detail ? undefined : old.at };
+      // The template's weeks stay, with anything typed or picked here over the
+      // top. Changed to another type of session, they don't fit any more.
+      const next = { ...old, ...fields, at: fields.type === (old.type || fields.type) ? old.at : undefined };
       if (draft.list[i]) draft.list[i] = next; else draft.list.push(next);
       planTypicalScreen(draft);
     }]],
@@ -528,16 +529,20 @@ const planOften = (draft, s) => !s.at || draft.weeks === 1 || !!s.at(1);
 
 async function planCreate(draft) {
   if (planActive()) { alert("You already have a plan running. End that one first."); return false; }
-  const rows = [];
+  const rows = [], planned = [];
   for (let week = 1; week <= draft.weeks; week++) {
     draft.list.forEach((s, position) => {
       const at = s.at ? s.at(week) : {};
       if (!at) return;
-      rows.push({ id: crypto.randomUUID(), user_id: planState.userId, series: s.series, week, position, type: s.type, name: s.name, detail: s.detail || at.detail || null, optional: s.optional, workout: s.workout || null });
+      const workout = s.workout || (at.exercises ? planWWorkout(at.exercises) : null);
+      rows.push({ id: crypto.randomUUID(), user_id: planState.userId, series: s.series, week, position, type: s.type, name: s.name, detail: s.detail || at.detail || null, optional: s.optional, workout });
+      if (!s.workout && workout) planned.push({ workout });
     });
   }
-  const { data: plan, error } = await supabaseClient.from("training_plans")
-    .insert({ user_id: planState.userId, goal_id: draft.goal.id, name: draft.goal.name, template: draft.template, start_date: draft.start, weeks: draft.weeks, phases: draft.phases }).select().single();
+  const row = { user_id: planState.userId, goal_id: draft.goal.id, name: draft.goal.name, template: draft.template, start_date: draft.start, weeks: draft.weeks, phases: draft.phases };
+  const insert = (more) => supabaseClient.from("training_plans").insert({ ...row, ...more }).select().single();
+  let { data: plan, error } = await insert({ weights: planWFromTemplate(planned, 1) });
+  if (error?.code === "PGRST204") ({ data: plan, error } = await insert({})); // no weights column yet: SQL not run
   if (error) return planFailed("create plan", error);
   const { data: sessions, error: e2 } = await supabaseClient.from("plan_sessions").insert(rows.map(r => ({ ...r, plan_id: plan.id }))).select();
   if (e2 || (sessions || []).length !== rows.length) {
@@ -636,7 +641,11 @@ function planOverviewScreen(plan) {
           return `<button type="button" class="plan-chip" data-week="${week}" data-at="${week < now ? "past" : week === now ? "now" : "next"}" aria-label="Week ${week}, ${week <= now ? `${c.done} of ${c.of} done` : `${c.of} planned`}"><b>${week}</b><span>${says}</span></button>`;
         }).join("")}</div>
       </section>`).join("")}
+    ${planWCardHtml(plan)}
     <button type="button" class="team-link plan-delete" data-end>End this plan</button>`);
+  const again = () => planOverviewScreen(plan);
+  planOn("[data-weight]", (b) => planWScreen(plan, b.dataset.weight, again));
+  planSaves("[data-w-fill]", async () => { if (await planWFill(plan)) again(); });
   planOn("[data-week]", (b) => planWeekScreen(plan, Number(b.dataset.week)));
   planSaves("[data-end]", () => planEnd(plan));
 }
@@ -672,11 +681,9 @@ function planSessionScreen(id, back) {
   const used = new Set(planState.sessions.filter(x => x.match_id && x.type === s.type).map(x => x.match_id));
   // Something logged that week that could be this one, if it was matched wrongly.
   const others = matches.filter(m => type.counts(m) && !used.has(m.id) && planWeekOf(plan, m.date) === s.week).sort((a, b) => a.date.localeCompare(b.date));
-  const sets = s.workout?.sets || [];
-  const names = [...new Set(sets.map(x => x.exercise).filter(Boolean))];
   planDraw(`
     <div><p class="eyebrow">${type.name} · Week ${s.week}${s.optional ? " · Optional" : ""}</p>${planHead(escapeHtml(s.name), s.detail ? escapeHtml(s.detail) : "")}</div>
-    ${names.length ? `<div class="card gym-list">${names.map(n => `<div class="plan-ex"><b>${escapeHtml(n)}</b><span>${sets.filter(x => x.exercise === n).length} set${sets.filter(x => x.exercise === n).length === 1 ? "" : "s"}, last time ${escapeHtml(describeGymSet(sets.find(x => x.exercise === n)))}</span></div>`).join("")}</div>` : ""}
+    ${planWListHtml(s, plan)}
     ${planDone(s) ? `
       <div class="card plan-done"><span class="gym-tick" data-on="true" aria-hidden="true"></span><p>${linked ? `Ticked off by ${escapeHtml(activityTitle(linked) || sportNames[linked.sport])}, ${escapeHtml(planWhen(linked.date))}` : "You ticked this off yourself"}</p></div>
       <button type="button" class="btn btn--ghost" data-undo>${linked ? "That wasn't this session" : "Undo"}</button>` : `
@@ -687,10 +694,13 @@ function planSessionScreen(id, back) {
     ${!planDone(s) && others.length ? `
       <p class="label gym-part">Or it was one of these</p>
       <div class="card gym-list">${others.map(m => gymEntryRowHtml(`data-link="${m.id}"`, activityTitle(m) || sportNames[m.sport], friendlyDate(m.date))).join("")}</div>` : ""}
+    ${s.type === "gym" && !planDone(s) ? `<button type="button" class="btn btn--ghost" data-exercises>${s.workout ? "Change exercises" : "Add exercises"}</button>` : ""}
     <button type="button" class="team-link plan-delete" data-edit>Edit session</button>`, { sport: type.colour, back });
   // An activity set loose here may be a different session's, so look again.
   const put = (change) => async () => { if (await planPut([{ ...s, ...change }])) { planState.syncedFor = null; again(); } };
   planOn("[data-edit]", () => planEditSaved(s, again));
+  planOn("[data-exercises]", () => planWEditScreen(s, plan, again));
+  planOn("[data-weight]", (b) => planWScreen(plan, b.dataset.weight, again));
   planOn("[data-start]", () => planStart(s));
   planSaves("[data-tick]", put({ done_manual: true, skipped: false }));
   planSaves("[data-unskip]", put({ skipped: false }));
@@ -710,7 +720,7 @@ function planStart(s) {
   setView(sport);
   if (s.type === "gym" && s.workout?.sets?.length) {
     openScreen("Log a session");
-    gymSession = { type: s.workout.type, name: s.name, sets: copySetsForRepeat(s.workout.sets).map(x => ({ ...x, todo: true })), repeatedFrom: null, entry: null };
+    gymSession = { type: s.workout.type, name: s.name, sets: planWSets(s).map(x => ({ ...x, todo: true })), tips: planWTips(s), repeatedFrom: null, entry: null };
     gymEntrySave();
     renderGymSets();
   } else if (s.type === "core") {

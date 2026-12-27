@@ -90,7 +90,7 @@ Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed
 - [x] New tabs and the profile button (Dec 2026).
 - [x] Goals of three kinds: an event on a date, a number to reach, and habits (today's monthly and yearly goals).
 - [x] Training plans (`plans.js`, *DB step: three new tables*): build one or start from a template (Hyrox or 10 km run); a flexible week of sessions, some optional; logged and Garmin activities tick sessions off, with undo; ask what to do with unfinished ones at the end of the week. One plan at first, but the tables should allow several.
-- [ ] Weights that build up from a starting weight, going up only when every set is finished.
+- [x] Exercises in a planned gym session, with weights that build up from a starting weight, or one found in the first session (`plan-weights.js`, *DB step: one new column*). They go up only when every set is finished, and ease off before the event.
 - [ ] Check-ins (repeated results such as a 1 km run).
 - [ ] Pause a plan (for a holiday or an injury). For now, skip the sessions at the end of the week.
 - [ ] What an event involves, with estimated times: Hyrox stations, goal pace for a run.

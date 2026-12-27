@@ -24,6 +24,7 @@
 //          draft is what the numbers show; it only becomes a set when it's
 //          logged, so opening an exercise never leaves an empty set behind.
 //          editing is the index of the set being changed, or null for a new one.
+//   tips   { exercise key: what the training plan asks for }, if started from one
 //   extra  { date, rating, notes }, kept here so going back to an exercise
 //          doesn't lose them.
 // A repeated session's sets start as `todo`: last time's numbers, waiting to
@@ -399,6 +400,7 @@ function gymEntryExerciseScreen() {
           <option value="time"${time ? " selected" : ""}>Time</option>
         </select>
       </div>` : ""}
+    ${gymSession.tips?.[normExercise(e.name)] ? `<p class="gym-sub">${escapeHtml(gymSession.tips[normExercise(e.name)])}</p>` : ""}
     ${last ? `<p class="gym-sub">Last time ${escapeHtml(last)}</p>` : ""}
     <div class="gym-pills" role="group" aria-label="Sets">
       ${at.map((i, n) => { const s = gymSession.sets[i]; return `<button type="button" class="set-pill num" data-gym-set="${i}" data-done="${!s.todo}" data-todo="${!!s.todo}" aria-pressed="${i === e.editing}" aria-label="Set ${n + 1}, ${escapeHtml(shortSetLabel(s))}, ${s.todo ? "not done yet" : "done"}">${escapeHtml(shortSetLabel(s))}</button>`; }).join("")}

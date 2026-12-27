@@ -1921,10 +1921,25 @@ button.gym-ex { cursor: pointer; }
 .plan-chip span { font: var(--t-body); }
 .plan-chip[data-at="past"] { background: color-mix(in oklab, var(--sport) 30%, var(--surface)); }
 .plan-chip[data-at="now"] { background: var(--text); color: var(--bg); }
-.plan-ex { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); }
-.plan-ex:first-child { border-top: 0; }
-.plan-ex b { font: var(--t-value); }
-.plan-ex span { font: var(--t-body); color: var(--muted); }
+.plan-ex { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 60px; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); font: var(--t-body); text-align: left; }
+button.plan-ex { cursor: pointer; }
+.gym-list > .plan-ex:first-child { border-top: 0; }
+.plan-ex__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.plan-ex__text b { font: var(--t-value); }
+.plan-ex__text small, .plan-ex__side { font: var(--t-body); color: var(--muted); }
+.plan-ex__side { flex: none; max-width: 45%; text-align: right; }
+.plan-ex__side b { color: var(--text); font: 700 1.25rem/1.2 var(--font-ui); white-space: nowrap; }
+/* How a weight builds up */
+.plan-w .plan-switch { width: 100%; padding: var(--s-3) 0; }
+#match-form .plan-w .gym-number input { border: 1px solid var(--line-strong); border-radius: var(--r-badge); }
+.plan-w__part { display: flex; flex-direction: column; gap: 10px; padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+.plan-w__part b { font: var(--t-value); }
+.plan-wrap { flex-wrap: wrap; }
+.plan-w-chart { display: flex; flex-direction: column; gap: var(--s-2); }
+.plan-w-bars { display: flex; align-items: flex-end; gap: 4px; height: 110px; }
+.plan-w-bars i { flex: 1; min-width: 1px; height: var(--h); border-radius: 4px 4px 0 0; background: var(--chart-gym); }
+.plan-w-bars i[data-hit] { background: var(--text); }
+.plan-w-ends { display: flex; justify-content: space-between; gap: var(--s-3); font: var(--t-body); color: var(--muted); }
 .plan-done { display: flex; align-items: center; gap: var(--s-3); }
 .plan-done p { margin: 0; font: var(--t-value); }
 .plan-left .card-title { margin: 2px 0 var(--s-3); }
