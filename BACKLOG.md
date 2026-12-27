@@ -88,10 +88,11 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed doubles Hyrox on 15 April 2027, but nothing in the design is only for Hyrox.
 
 - [x] New tabs and the profile button (Dec 2026).
-- [ ] Goals of three kinds: an event on a date, a number to reach, and habits (today's monthly and yearly goals).
-- [ ] Training plans: build one or start from a template; a flexible week of sessions, some optional; logged and Garmin activities tick sessions off, with undo; ask what to do with unfinished ones at the end of the week. One plan at first, but the tables should allow several.
+- [x] Goals of three kinds: an event on a date, a number to reach, and habits (today's monthly and yearly goals).
+- [x] Training plans (`plans.js`, *DB step: three new tables*): build one or start from a template (Hyrox or 10 km run); a flexible week of sessions, some optional; logged and Garmin activities tick sessions off, with undo; ask what to do with unfinished ones at the end of the week. One plan at first, but the tables should allow several.
 - [ ] Weights that build up from a starting weight, going up only when every set is finished.
-- [ ] Check-ins (repeated results such as a 1 km run) and the Hyrox template.
+- [ ] Check-ins (repeated results such as a 1 km run).
+- [ ] Pause a plan (for a holiday or an injury). For now, skip the sessions at the end of the week.
 - [ ] What an event involves, with estimated times: Hyrox stations, goal pace for a run.
 - [ ] Sharing a plan: anyone with the link can preview it, signing up to use it. They get their own copy; results are never shared.
 
