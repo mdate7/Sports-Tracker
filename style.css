@@ -1849,3 +1849,15 @@ button.gym-ex { cursor: pointer; }
 [data-size="clear"] .gra-usual td, [data-size="clear"] .gra-usual th { padding-left: var(--s-2); }
 [data-size="clear"] .gra-usual td:first-child { padding-left: 0; }
 [data-size="clear"] .gra-usual th + th { width: 4.25rem; }
+
+/* --- Different tees in a match (golf-match.js) --- */
+.mp-tee { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s-3); font: var(--t-body); color: var(--muted); }
+.mp-tee select {
+  flex: 1; min-width: 0; min-height: var(--tap-min); padding: 0 var(--s-3); box-sizing: border-box;
+  border-radius: var(--r-field); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: var(--t-value);
+}
+.mp-player:has(.mp-tee) + .mp-player { margin-top: var(--s-2); }
+.mp-grid__par { display: block; font: 400 .6875rem/1.3 var(--font-ui); color: var(--muted); }
+.mp-grid--tees .field-error { font: var(--t-body); }
+[data-size="clear"] .mp-tee select { min-height: 56px; font: 600 1.125rem var(--font-ui); border-width: 2px; }
+[data-size="clear"] .mp-grid__par { font-size: .875rem; }

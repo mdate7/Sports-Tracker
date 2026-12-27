@@ -128,6 +128,7 @@ function flattenMatchRow(row) {
       stablefordPoints: d.stableford_points ?? null,
       // "Yellow · 6,120 yds", from course search. Empty for typed-in rounds.
       teeLabel: d.tee_name ? `${d.tee_name}${d.tee_yards ? ` · ${Number(d.tee_yards).toLocaleString("en-GB")} yds` : ""}` : null,
+      courseApiId: d.course_api_id ?? null,
       teeName: d.tee_name ?? null,
       teeYards: d.tee_yards ?? null,
       courseRating: d.course_rating ?? null,
@@ -145,7 +146,7 @@ function flattenMatchRow(row) {
         allowance: d.match_allowance ?? null,
         players: (row.golf_match_players || [])
           .sort((a, b) => a.position - b.position)
-          .map(p => ({ name: p.name, side: p.side, playingHandicap: p.playing_handicap ?? "", strokes: p.strokes || [] }))
+          .map(p => ({ name: p.name, side: p.side, playingHandicap: p.playing_handicap ?? "", strokes: p.strokes || [], tee: p.tee_name ?? null, pars: p.pars ?? null, sis: p.stroke_indexes ?? null }))
       } : null
     };
   }

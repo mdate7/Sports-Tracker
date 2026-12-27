@@ -215,6 +215,7 @@ function wireCourseSearch() {
       box.querySelectorAll("[data-tee]").forEach(b => b.setAttribute("aria-pressed", String(b === teeBtn)));
       document.getElementById("golf-course-name").value = pickedCourse.name;
       document.getElementById("golf-num-holes").value = t.holes.length;
+      refreshMatchTees();
     }
   });
 
@@ -224,6 +225,7 @@ function wireCourseSearch() {
     if (pickedCourse && e.target.value.trim() !== pickedCourse.name) {
       pickedCourse = null;
       box.innerHTML = "";
+      refreshMatchTees();
     }
   });
 }
@@ -283,7 +285,7 @@ async function startGolfRound() {
     };
   }
   saveRoundProgress();
-  renderHoleStep();
+  matchAskTees(golfRound, renderHoleStep);
 }
 
 function fileToBase64(file) {
@@ -560,6 +562,11 @@ function renderHoleStep() {
   document.getElementById("hole-par").addEventListener("input", refreshLabel);
   document.getElementById("hole-si").addEventListener("input", refreshLabel);
   wireMatchHole(refreshLabel);
+  document.getElementById("mp-hole-tees")?.addEventListener("click", () => {
+    saveCurrentHoleInputs();
+    if (!golfRound.editingMatchId) saveRoundProgress();
+    renderMatchTees(golfRound, renderHoleStep);
+  });
   refreshLabel();
 
   if (holeIndex > 0) {
@@ -1064,6 +1071,7 @@ function editGolfRound(match) {
   golfRound = {
     editingMatchId: match.id,
     courseName: match.courseName,
+    courseApiId: match.courseApiId, // lets the tees screen offer the course's tees
     playingHandicap: Number.isFinite(match.playingHandicap) ? match.playingHandicap : "",
     numHoles: match.holes.length,
     holes: match.holes.map(h => ({ ...h })),

@@ -153,7 +153,7 @@ function graPeople(match) {
 const graGross = (match, key, i) => finiteOrNull(key === "me" ? match.holes[i].strokes : match.golfMatch.players[key].strokes?.[i]) || null;
 
 function graPointsFor(match, key) {
-  const holes = match.holes.map((h, i) => ({ ...h, strokes: graGross(match, key, i) }));
+  const holes = matchPlayerHoles(match.holes, match.golfMatch, key).map((h, i) => ({ ...h, strokes: graGross(match, key, i) }));
   const hcp = key === "me" ? match.playingHandicap : match.golfMatch.players[key].playingHandicap;
   return holes.some(h => h.strokes) ? stablefordFor(holes, hcp) : null;
 }
@@ -182,13 +182,15 @@ function graMatchHtml(match, people, contests, sixes) {
 
   const row = (p) => {
     const t = tally[p.key] || { won: 0, shared: 0, counted: 0 };
-    const scores = match.holes.map((h, i) => ({ s: graGross(match, p.key, i), par: Number(h.par) || 0 })).filter(x => x.s);
-    const total = scores.reduce((s, x) => s + x.s, 0);
+    const scores = match.holes.map((_, i) => graGross(match, p.key, i)).filter(Boolean);
+    const total = scores.reduce((s, x) => s + x, 0);
+    const gap = matchParGap(match.holes, g, p.key);
+    const tee = [p.key !== "me" && g.players[p.key].tee ? `${g.players[p.key].tee} tees` : "", gap ? `par ${match.holes.reduce((s, h) => s + (Number(h.par) || 0), 0) + gap}` : ""].filter(Boolean).join(", ");
     const points = graPointsFor(match, p.key);
     // A total with holes missing isn't a score, so say how many there were.
     const full = scores.length === match.holes.length;
     return `<tr data-side="${p.side}">
-      <td>${escapeHtml(p.short)}${scores.length && !full ? `<small>${graS(scores.length, "hole")}</small>` : ""}</td>
+      <td>${escapeHtml(p.short)}${scores.length && !full ? `<small>${graS(scores.length, "hole")}</small>` : ""}${tee ? `<small>${escapeHtml(tee)}</small>` : ""}</td>
       <td class="num">${t.won}</td>
       ${f.id === "fourball" ? `<td class="num">${t.shared}</td><td class="num">${t.counted}</td>` : ""}
       ${sixes ? `<td class="num">${sixes.rows.find(r => r.key === p.key).total}</td>` : ""}
@@ -232,6 +234,7 @@ function graMatchHtml(match, people, contests, sixes) {
       ${tiles ? `<div class="stat-grid">${tiles}</div>` : ""}
       ${extra ? `<p class="insight-note">Holes won include ${mine.length > 1 ? "holes" : graS(extra, "hole")} played after the match was decided.</p>` : ""}
       ${mine.some(c => c.noSi) ? `<p class="insight-note">Some stroke indexes are missing, so handicap shots on those holes aren't counted.</p>` : ""}
+      ${matchGapNotes(match.holes, match.playingHandicap, g) ? `<p class="insight-note">${escapeHtml(matchGapNotes(match.holes, match.playingHandicap, g))}</p>` : ""}
       ${table}
       ${swings}
     </section>`;
@@ -272,6 +275,7 @@ function graCardHtml(match, people, contests, sixes) {
   const nameOf = (k) => people.find(p => p.key === k)?.short || "";
   const shotsFor = (key, i) => (sixes ? sixes.rows.find(r => r.key === key)?.shots[i] : one?.shots[key]?.[i]) || 0;
 
+  const own = Object.fromEntries(people.map(p => [p.key, matchPlayerHoles(holes, match.golfMatch, p.key)]));
   const row = (h, i) => {
     const o = one?.holes[i];
     const sixTop = sixes?.rows.filter(r => r.points[i] === 4).map(r => r.key) || [];
@@ -280,8 +284,9 @@ function graCardHtml(match, people, contests, sixes) {
       const s = graGross(match, p.key, i);
       const shots = shotsFor(p.key, i);
       const won = winners.includes(p.key);
-      const say = `${p.name}: ${s ?? "no score"}${shots ? `, ${shots > 0 ? "gets" : "gives back"} ${graS(Math.abs(shots), "shot")}` : ""}${won ? ", won the hole" : ""}`;
-      return `<td${won ? ` data-won="${p.side}"` : ""}><span class="gra-cell"><span class="score-mark gra-mark" data-mark="${s ? getScoreMark(s, Number(h.par)) : "par"}" role="img" aria-label="${escapeHtml(say)}">${s ?? "–"}</span>${shots ? `<i class="gra-shots" aria-hidden="true">${shots > 0 ? "•".repeat(Math.min(shots, 3)) : "+"}</i>` : ""}</span></td>`;
+      const par = Number(own[p.key][i].par), otherPar = par !== Number(h.par);
+      const say = `${p.name}: ${s ?? "no score"}${otherPar ? ` on a par ${par}` : ""}${shots ? `, ${shots > 0 ? "gets" : "gives back"} ${graS(Math.abs(shots), "shot")}` : ""}${won ? ", won the hole" : ""}`;
+      return `<td${won ? ` data-won="${p.side}"` : ""}><span class="gra-cell"><span class="score-mark gra-mark" data-mark="${s ? getScoreMark(s, par) : "par"}" role="img" aria-label="${escapeHtml(say)}">${s ?? "–"}</span>${shots ? `<i class="gra-shots" aria-hidden="true">${shots > 0 ? "•".repeat(Math.min(shots, 3)) : "+"}</i>` : ""}</span>${otherPar ? `<small aria-hidden="true">par ${par}</small>` : ""}</td>`;
     }).join("");
     const pip = (r) => (r === null ? "" : `<span class="form-pip" data-outcome="${r === 1 ? "W" : r === -1 ? "L" : "D"}">${r === 1 ? "W" : r === -1 ? "L" : "H"}</span>`);
     let result = "";
