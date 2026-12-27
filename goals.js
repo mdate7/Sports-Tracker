@@ -25,8 +25,8 @@ const GOALS_ALL = { id: "all", name: "All activities", counts: () => true };
 
 // by: how far one tap moves the number. A year's goal can also be typed.
 const GOALS_PERIODS = {
-  month: { label: "Month", every: "month", by: 1, max: 200 },
-  year: { label: "Year", every: "year", by: 5, max: 2000 }
+  month: { every: "month", by: 1, max: 200 },
+  year: { every: "year", by: 5, max: 2000 }
 };
 
 // targets: { month: { all: 20, gym: 8 }, year: {} }. Null until loaded.
@@ -86,6 +86,8 @@ function goalsPeriodNow(period) {
   const days = (a, b) => Math.round((b - a) / 86400000); // rounded: clocks change
   const length = month ? 7 : 4; // "2026-12" or "2026"
   return {
+    name: month ? d.toLocaleDateString("en-GB", { month: "long" }) : String(y),
+    full: month ? d.toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : String(y),
     key: today.slice(0, length),
     beforeKey: isoDate(before).slice(0, length),
     beforeName: month ? before.toLocaleDateString("en-GB", { month: "long" }) : String(y - 1),
@@ -125,9 +127,10 @@ function goalsPeriodShown() {
   return GOALS_PERIODS[saved] ? saved : !has("month") && has("year") ? "year" : "month";
 }
 
+// Named for the month and year they're about ("December", "2026").
 const goalsTabsHtml = (shown) => `
   <div class="gym-kind goals-tabs" role="group" aria-label="Month or year">
-    ${Object.entries(GOALS_PERIODS).map(([id, p]) => `<button type="button" data-goals-period="${id}" aria-pressed="${id === shown}">${p.label}</button>`).join("")}
+    ${Object.keys(GOALS_PERIODS).map(id => `<button type="button" data-goals-period="${id}" aria-pressed="${id === shown}">${goalsPeriodNow(id).name}</button>`).join("")}
   </div>`;
 
 const goalsBarHtml = (p, gone, colour) => `
@@ -160,7 +163,7 @@ function goalsCardHtml(all) {
   const types = GOALS_TYPES.filter(t => targets[period][t.id]);
   const overall = targets[period].all ? progress(GOALS_ALL) : null;
   const toGo = overall ? Math.max(0, overall.target - overall.done) : 0;
-  const daysLeft = now.left ? `${now.left} day${now.left === 1 ? "" : "s"} left` : `Last day of the ${GOALS_PERIODS[period].every}`;
+  const daysLeft = now.left ? `${now.left} day${now.left === 1 ? "" : "s"} left in ${now.name}` : `Last day of ${now.name}`;
   return `
     <section class="card goals">
       <div class="card-head">
@@ -177,7 +180,7 @@ function goalsCardHtml(all) {
         ${goalsBarHtml(overall, now.gone)}` : ""}
       ${overall || types.length
         ? `<p class="insight-note">${toGo ? `${toGo} to go · ` : ""}${daysLeft}. Line marks today's pace.</p>`
-        : `<p class="insight-note">No goals for the ${GOALS_PERIODS[period].every} yet. Tap Edit to set some.</p>`}
+        : `<p class="insight-note">No goals for ${now.full} yet. Tap Edit to set some.</p>`}
       ${types.map(t => {
         const p = progress(t);
         return `
@@ -225,14 +228,14 @@ function goalsScreen(all, draft, period, showAll) {
     <div class="gym-number gym-number--small" data-goals-type="${t.id}">
       <span class="gym-number__name">${t.name}<small>${goalsCount(all, t, now.beforeKey)} in ${now.beforeName}</small></span>
       <button type="button" data-by="-1" aria-label="Lower the ${t.name} goal">−</button>
-      <div class="gym-number__value"><input class="num" type="number" inputmode="numeric" autocomplete="off" min="0" max="${p.max}" value="${draft[period][t.id] || ""}" placeholder="–" aria-label="${t.name} goal for the ${p.every}"></div>
+      <div class="gym-number__value"><input class="num" type="number" inputmode="numeric" autocomplete="off" min="0" max="${p.max}" value="${draft[period][t.id] || ""}" placeholder="–" aria-label="${t.name} goal for ${now.full}"></div>
       <button type="button" data-by="1" aria-label="Raise the ${t.name} goal">+</button>
     </div>`;
   delete form.dataset.sport; // a gym screen may have left its colour behind
   form.innerHTML = `
     <div>
-      <h2 class="gym-heading">Set your goals</h2>
-      <p class="gym-sub">The same each ${p.every} until you change it. Leave any blank for no goal.</p>
+      <h2 class="gym-heading">Goals for ${now.full}</h2>
+      <p class="gym-sub">They carry on every ${p.every} after that until you change them. Leave any blank for no goal.</p>
     </div>
     ${goalsTabsHtml(period)}
     <div class="card goals-set">${row(GOALS_ALL)}</div>
