@@ -4,7 +4,10 @@
 //
 // A round's match, while entering (golfRound.match) and once saved
 // (match.golfMatch), is:
-//   { format, allowance, players: [{ name, side: "partner" | "opponent", playingHandicap, strokes: [per hole] }] }
+//   { format, allowance, players: [{ name, side: "partner" | "opponent", playingHandicap, strokes: [per hole],
+//                                    tee, pars, sis }] }
+// tee, pars and sis (per hole) are only there for someone off different tees
+// from you; anything empty means the same as the round's own holes.
 // You are never in `players`: your score is the round's own holes. So:
 //   singles    [opponent]
 //   threeball  [opponent, opponent]          three singles matches at once: yours
@@ -57,6 +60,31 @@ function placeShots(holes, n) {
   return holes.map(() => null); // a 9-hole card needs every SI to rank them
 }
 
+// The holes as one player plays them: their own par and stroke index where
+// they're off different tees, the round's otherwise.
+function matchPlayerHoles(holes, match, key) {
+  const p = key === "me" ? null : match?.players?.[key];
+  if (!p || (!p.pars && !p.sis)) return holes;
+  return holes.map((h, i) => ({ ...h, par: finiteOrNull(p.pars?.[i]) || h.par, si: finiteOrNull(p.sis?.[i]) || h.si }));
+}
+
+// How many more shots par is off their tees than off yours (minus if fewer).
+function matchParGap(holes, match, key) {
+  return matchPlayerHoles(holes, match, key).reduce((s, h, i) => (
+    Number(h.par) && Number(holes[i].par) ? s + Number(h.par) - Number(holes[i].par) : s), 0);
+}
+
+// Shots for each player in one match, from the lowest: handicap × allowance,
+// plus the difference in par, which WHS adds after the allowance (Rule 6.2b:
+// off a higher par, a handicap to par is worth that many shots less). Null
+// when a handicap is missing. Stableford needs no such change.
+function matchShotsGiven(people, holes, match, pct) {
+  const values = people.map(p => (p.hcp === null ? null : (p.hcp * pct + matchParGap(holes, match, p.key) * 100) / 100));
+  if (values.some(v => v === null)) return null;
+  const low = Math.min(...values);
+  return values.map(v => Math.round(Number((v - low).toFixed(6)))); // toFixed: 4.499999 is 4.5
+}
+
 const netScores = (gross, shots) => gross.map((g, i) => (g === null ? null : g - (shots[i] || 0)));
 const bestOf = (...rows) => rows[0].map((_, i) => {
   const vals = rows.map(r => r[i]).filter(v => v !== null);
@@ -100,8 +128,9 @@ function matchFromNets(ours, theirs) {
 function matchContests(holes, myPH, match) {
   if (!match) return [];
   const f = matchFormat(match.format);
-  const pct = matchAllowance(match) / 100;
+  const pct = matchAllowance(match);
   const P = match.players || [];
+  const place = (key, n) => placeShots(matchPlayerHoles(holes, match, key), n);
   const gross = (i) => holes.map((h, k) => finiteOrNull(i === "me" ? h.strokes : P[i].strokes?.[k]) || null);
   const hcp = (i) => finiteOrNull(i === "me" ? myPH : P[i].playingHandicap);
   const zero = holes.map(() => 0);
@@ -115,12 +144,8 @@ function matchContests(holes, myPH, match) {
 
   if (f.id === "singles" || f.id === "threeball") {
     const single = (one, two) => {
-      const a = hcp(one), b = hcp(two);
-      let ones = zero, twos = zero;
-      if (a !== null && b !== null && a !== b) {
-        const given = placeShots(holes, Math.round(Math.abs(b - a) * pct));
-        if (b > a) twos = given; else ones = given;
-      }
+      const given = matchShotsGiven([one, two].map(key => ({ key, hcp: hcp(key) })), holes, match, pct);
+      const ones = given ? place(one, given[0]) : zero, twos = given ? place(two, given[1]) : zero;
       return contest([two], netScores(gross(one), ones), netScores(gross(two), twos), { [one]: ones, [two]: twos });
     };
     const yours = opps.map(o => single("me", o));
@@ -129,24 +154,21 @@ function matchContests(holes, myPH, match) {
   }
   if (f.id === "fourball") {
     const everyone = ["me", ...partners, ...opps];
-    const hs = everyone.map(hcp);
-    const low = hs.every(h => h !== null) ? Math.min(...hs) : null;
+    const given = matchShotsGiven(everyone.map(key => ({ key, hcp: hcp(key) })), holes, match, pct);
     const shots = {};
-    everyone.forEach((k, j) => { shots[k] = low === null ? zero : placeShots(holes, Math.round((hs[j] - low) * pct)); });
+    everyone.forEach((k, j) => { shots[k] = given ? place(k, given[j]) : zero; });
     const net = (k) => netScores(gross(k), shots[k]);
     return [contest(opps, bestOf(...["me", ...partners].map(net)), bestOf(...opps.map(net)), shots)];
   }
   if (f.id === "foursomes") {
     // Each side's handicap is a share (50%) of the pair's combined handicaps;
     // the higher side gets the difference.
-    const side = (list) => (list.every(k => hcp(k) !== null) ? list.reduce((s, k) => s + hcp(k), 0) * pct : null);
-    const us = side(["me", ...partners]), them = side(opps);
-    let mine = zero, theirs = zero;
-    if (us !== null && them !== null && Math.round(Math.abs(them - us))) {
-      const given = placeShots(holes, Math.round(Math.abs(them - us)));
-      if (them > us) theirs = given; else mine = given;
-    }
+    // One ball a side, so one set of tees a side: yours, and the first
+    // opponent's for them.
+    const side = (list) => (list.every(k => hcp(k) !== null) ? list.reduce((s, k) => s + hcp(k), 0) : null);
     const lead = opps[0];
+    const given = matchShotsGiven([{ key: "me", hcp: side(["me", ...partners]) }, { key: lead, hcp: side(opps) }], holes, match, pct);
+    const mine = given ? place("me", given[0]) : zero, theirs = given ? place(lead, given[1]) : zero;
     return [contest(opps, netScores(gross("me"), mine), netScores(gross(lead), theirs), { me: mine, [lead]: theirs })];
   }
   return [];
@@ -168,16 +190,15 @@ function sixesPoints(nets) {
 // in. Everyone gets shots from the lowest handicap; without all three
 // handicaps it's played level.
 function sixesGame(holes, myPH, match) {
-  const pct = matchAllowance(match) / 100;
   const people = [
     { key: "me", name: "You", hcp: finiteOrNull(myPH), gross: holes.map(h => finiteOrNull(h.strokes) || null) },
     ...(match.players || []).map((p, i) => ({
       key: i, name: p.name, hcp: finiteOrNull(p.playingHandicap), gross: holes.map((_, k) => finiteOrNull(p.strokes?.[k]) || null)
     }))
   ];
-  const low = people.every(p => p.hcp !== null) ? Math.min(...people.map(p => p.hcp)) : null;
-  people.forEach(p => {
-    p.shots = low === null ? holes.map(() => 0) : placeShots(holes, Math.round((p.hcp - low) * pct));
+  const given = matchShotsGiven(people, holes, match, matchAllowance(match));
+  people.forEach((p, j) => {
+    p.shots = given ? placeShots(matchPlayerHoles(holes, match, p.key), given[j]) : holes.map(() => 0);
     p.net = netScores(p.gross, p.shots);
   });
   const perHole = holes.map((_, i) => (people.every(p => p.net[i] !== null) ? sixesPoints(people.map(p => p.net[i])) : null));
@@ -303,19 +324,32 @@ function renderMatchFields(formatId) {
   const box = document.getElementById("golf-match-fields");
   // Keep whatever's been typed when switching format.
   const typed = [...box.querySelectorAll("[data-mp-name]")].map(i => ({
-    name: i.value, hcp: box.querySelector(`[data-mp-hcp="${i.dataset.mpName}"]`)?.value || ""
+    name: i.value, hcp: box.querySelector(`[data-mp-hcp="${i.dataset.mpName}"]`)?.value || "",
+    tee: box.querySelector(`[data-mp-tee="${i.dataset.mpName}"]`)?.value || ""
   }));
+  const teeOptions = matchSetupTees();
   box.hidden = !formatId;
   if (!formatId) { box.innerHTML = ""; return; }
   const f = matchFormat(formatId);
   const partners = f.id === "scramble" ? matchSetupSize - 1 : f.partners;
   let n = 0;
+  // Whose own tees matter: not a scramble's (one team score), and in
+  // foursomes one choice for the other side's one ball.
+  const teeSelect = (i) => {
+    if (f.id === "scramble" || (f.id === "foursomes" && i !== partners)) return "";
+    const label = f.id === "foursomes" ? "Their tees" : "Tees";
+    return `
+      <label class="mp-tee"><span>${label}</span>
+        <select data-mp-tee="${i}">${teeOptions.map(o => `<option value="${escapeHtml(o.value)}"${typed[i]?.tee === o.value ? " selected" : ""}>${escapeHtml(o.label)}</option>`).join("")}</select>
+      </label>`;
+  };
   const row = (placeholder) => {
     const i = n++;
     return `
       <div class="mp-player">
         <input type="text" data-mp-name="${i}" maxlength="60" list="golf-player-names" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}" value="${escapeHtml(typed[i]?.name || "")}">
         <input type="text" inputmode="numeric" data-mp-hcp="${i}" placeholder="Hcp" aria-label="${placeholder}: handicap" value="${escapeHtml(typed[i]?.hcp || "")}">
+        ${teeSelect(i)}
       </div>`;
   };
   const partnerRows = Array.from({ length: partners }, (_, k) => row(f.id === "scramble" ? `Teammate ${k + 1}` : "Your partner")).join("");
@@ -335,7 +369,38 @@ function renderMatchFields(formatId) {
           <label class="label" for="golf-match-allowance">Handicap allowance</label>
           <span><input type="number" inputmode="numeric" id="golf-match-allowance" min="0" max="100" value="${f.allowance}"> %</span>
         </div>
-        <p class="mp-setup__note">${f.id === "foursomes" ? "Of each pair's combined handicaps; the higher pair gets the difference." : "Of the difference from the lowest handicap, who plays off 0."} ${f.id === "sixes" ? "Full difference is usual; change it if you play it another way." : "The WHS default; change it if your club uses another."}</p>`}`;
+        <p class="mp-setup__note">${f.id === "foursomes" ? "Of each pair's combined handicaps; the higher pair gets the difference." : "Of the difference from the lowest handicap, who plays off 0."} ${f.id === "sixes" ? "Full difference is usual; change it if you play it another way." : "The WHS default; change it if your club uses another."}</p>
+        <p class="mp-setup__note">Different tees: enter each handicap for the tees they're playing. If par is different too, the extra shots are added for you.</p>`}`;
+}
+
+// The tees someone else can be put on: the course's own when it came from
+// course search, else just "different", which asks for their pars next.
+function matchSetupTees() {
+  const course = document.getElementById("golf-course-name") ? pickedCourse : null;
+  return [
+    { value: "", label: "Same as you" },
+    ...(course?.tees || []).map((t, i) => ({ value: `${course.id}:${i}`, label: matchTeeLabel(t) })),
+    { value: "other", label: course ? "Other tees" : "Different tees" }
+  ];
+}
+const matchTeeName = (t) => (t.gender === "women" ? `${t.name} (W)` : t.name);
+const matchTeeLabel = (t) => `${matchTeeName(t)} · par ${t.par}${t.yards ? ` · ${Number(t.yards).toLocaleString("en-GB")} yds` : ""}`;
+
+// A tee's holes put on a player, for as many holes as the round has.
+function matchPutTee(player, name, holes, numHoles) {
+  player.tee = name ? String(name).slice(0, 60) : null;
+  player.pars = Array.from({ length: numHoles }, (_, i) => finiteOrNull(holes[i]?.par) || null);
+  player.sis = Array.from({ length: numHoles }, (_, i) => finiteOrNull(holes[i]?.si) || null);
+}
+function matchClearTee(player) {
+  player.tee = null; player.pars = null; player.sis = null;
+}
+const matchHasTee = (p) => !!(p.tee || (p.pars || []).some(Boolean) || (p.sis || []).some(Boolean));
+
+// The course or tee changed: offer its tees, keeping what's been typed.
+function refreshMatchTees() {
+  const format = document.querySelector("#golf-match-format [aria-pressed='true']")?.dataset.matchFormat;
+  if (format) renderMatchFields(format);
 }
 
 function wireMatchSetup() {
@@ -396,15 +461,23 @@ function readMatchSetup(numHoles) {
   if (empty) return { missing: empty };
   const partners = f.id === "scramble" ? matchSetupSize - 1 : f.partners;
   const allowance = finiteOrNull(document.getElementById("golf-match-allowance")?.value);
+  const teeOf = (i) => box.querySelector(`[data-mp-tee="${i}"]`)?.value || "";
+  const withTee = (player, value) => {
+    const t = value && value !== "other" ? pickedCourse?.tees[Number(value.split(":").pop())] : null;
+    if (t) matchPutTee(player, matchTeeName(t), t.holes, numHoles);
+    return player;
+  };
   return {
     format,
+    // Someone's pars still to be typed in: the tees screen comes next, on them.
+    askTees: nameInputs.findIndex((_, i) => teeOf(i) === "other"),
     allowance: f.id === "scramble" ? null : Math.max(0, Math.min(100, allowance ?? f.allowance)),
-    players: nameInputs.map((input, i) => ({
+    players: nameInputs.map((input, i) => withTee({
       name: input.value.trim(),
       side: i < partners ? "partner" : "opponent",
       playingHandicap: readHandicapText(box.querySelector(`[data-mp-hcp="${i}"]`).value),
       strokes: Array.from({ length: numHoles }, () => null)
-    }))
+    }, teeOf(i)))
   };
 }
 
@@ -453,6 +526,7 @@ function matchHoleHtml(match, holeIndex) {
     <div class="card mp-hole">
       ${rows}
       ${Array.from({ length: states }, (_, c) => `<p class="mp-hole__state" data-mp-state="${c}" aria-live="polite"></p>`).join("")}
+      ${rows ? `<button type="button" class="btn btn--ghost btn--sm" id="mp-hole-tees">Tees and pars</button>` : ""}
     </div>`;
 }
 
@@ -487,6 +561,16 @@ function shotNote(s, who) {
   return s > 0 ? `${who === "You" ? "You get" : "Gets"} ${what} here` : `${who === "You" ? "You give" : "Gives"} ${what} back here`;
 }
 
+// "Par 5, SI 3 · " before someone's shots, when this hole is different for them.
+function matchTeeNote(holes, match, key, i) {
+  const own = matchPlayerHoles(holes, match, key)[i], yours = holes[i];
+  const bits = [
+    Number(own.par) !== Number(yours.par) ? `Par ${own.par}` : "",
+    Number(own.si) !== Number(yours.si) ? `SI ${own.si}` : ""
+  ].filter(Boolean);
+  return bits.length ? `${bits.join(", ")} · ` : "";
+}
+
 function paintMatchHole(match, holesNow, i, myPH) {
   if (!match) return;
   const f = matchFormat(match.format);
@@ -501,7 +585,7 @@ function paintMatchHole(match, holesNow, i, myPH) {
   if (f.id === "sixes") {
     const g = sixesGame(holesNow, myPH, m);
     const shots = (key) => g.rows.find(r => r.key === key)?.shots[i] ?? null;
-    document.querySelectorAll("[data-mp-note]").forEach(el => { el.textContent = shotNote(shots(Number(el.dataset.mpNote)), "Them"); });
+    document.querySelectorAll("[data-mp-note]").forEach(el => { el.textContent = matchTeeNote(holesNow, m, Number(el.dataset.mpNote), i) + shotNote(shots(Number(el.dataset.mpNote)), "Them"); });
     const note = shotNote(shots("me"), "You");
     const mine = document.getElementById("mp-my-note");
     if (mine) mine.textContent = note ? ` · ${note}` : "";
@@ -517,7 +601,7 @@ function paintMatchHole(match, holesNow, i, myPH) {
     const c = contests.find(c => c.shots[k] !== undefined);
     return c ? c.shots[k][i] : 0;
   };
-  document.querySelectorAll("[data-mp-note]").forEach(el => { el.textContent = shotNote(shotsFor(Number(el.dataset.mpNote)), "Them"); });
+  document.querySelectorAll("[data-mp-note]").forEach(el => { el.textContent = matchTeeNote(holesNow, m, Number(el.dataset.mpNote), i) + shotNote(shotsFor(Number(el.dataset.mpNote)), "Them"); });
   // Three-ball: your shots can differ per match, so say it per match below.
   const mine = document.getElementById("mp-my-note");
   if (mine) mine.textContent = f.id === "threeball" ? "" : (shotNote(shotsFor("me"), "You") ? ` · ${shotNote(shotsFor("me"), "You")}` : "");
@@ -614,10 +698,16 @@ function matchColumnsFor(holes, myPH, match) {
 }
 
 function matchPlayerRowsFor(matchId, holes, match) {
+  // The tee columns only go in when someone has their own tees, so every
+  // other round saves even where the columns don't exist yet. All rows in one
+  // insert need the same columns.
+  const anyTee = (match?.players || []).some(matchHasTee);
+  const perHole = (list) => (list?.some(Boolean) ? holes.map((_, i) => finiteOrNull(list[i]) || null) : null);
   return (match?.players || []).map((pl, index) => ({
     match_id: matchId, position: index + 1, name: pl.name, side: pl.side,
     playing_handicap: finiteOrNull(pl.playingHandicap),
-    strokes: holes.map((_, i) => Number(pl.strokes?.[i]) || null)
+    strokes: holes.map((_, i) => Number(pl.strokes?.[i]) || null),
+    ...(anyTee ? { tee_name: pl.tee || null, pars: perHole(pl.pars), stroke_indexes: perHole(pl.sis) } : {})
   }));
 }
 
@@ -659,7 +749,10 @@ function golfMatchDetailHtml(match) {
   if (!g || !(g.players || []).length) return "";
   const f = matchFormat(g.format);
   const partners = g.players.filter(p => p.side === "partner").map(p => p.name);
-  const hcp = (p) => (finiteOrNull(p.playingHandicap) !== null ? ` (${handicapLabel(p.playingHandicap)})` : "");
+  const hcp = (p) => {
+    const bits = [finiteOrNull(p.playingHandicap) !== null ? handicapLabel(p.playingHandicap) : "", p.tee ? `${p.tee} tees` : ""].filter(Boolean);
+    return bits.length ? ` (${bits.join(", ")})` : "";
+  };
 
   if (f.id === "scramble") {
     const t = scrambleTeam(match.holes, match.playingHandicap, g);
@@ -672,7 +765,9 @@ function golfMatchDetailHtml(match) {
   }
 
   const allowance = matchAllowance(g);
-  const allowanceNote = allowance !== f.allowance ? `<p class="mp-detail__sub">${allowance}% handicap allowance</p>` : "";
+  const gaps = matchGapNotes(match.holes, match.playingHandicap, g);
+  const allowanceNote = (allowance !== f.allowance ? `<p class="mp-detail__sub">${allowance}% handicap allowance</p>` : "")
+    + (gaps ? `<p class="mp-detail__sub">${escapeHtml(gaps)}</p>` : "");
   const n = match.holes.length;
 
   if (f.id === "sixes") {
@@ -714,7 +809,7 @@ function golfMatchDetailHtml(match) {
     return `
       <div class="mp-detail">
         <p class="label">${f.label}${f.id === "threeball" ? ` · match ${k + 1}` : ""} v ${escapeHtml(opps.map(p => `${p.name}${hcp(p)}`).join(" & "))}</p>
-        ${partners.length ? `<p class="mp-detail__sub">With ${escapeHtml(partners.join(", "))}${f.teamScore ? " · team score" : ""}</p>` : ""}
+        ${partners.length ? `<p class="mp-detail__sub">With ${escapeHtml(g.players.filter(p => p.side === "partner").map(p => `${p.name}${hcp(p)}`).join(", "))}${f.teamScore ? " · team score" : ""}</p>` : ""}
         <p class="mp-result mp-result--left">${escapeHtml(headline)}</p>
         ${n > 9 ? row(c, 0, 9) + row(c, 9, n) : row(c, 0, n)}
         ${allowanceNote}
@@ -729,11 +824,27 @@ function golfMatchDetailHtml(match) {
 // scores edited. The others' scores go in on one scorecard-style grid
 // rather than hole by hole, since your own are already in.
 
+// "Priya's par is 74 to your 72, so 2 extra shots." "" when pars match.
+function matchGapNotes(holes, myPH, match) {
+  // Without every handicap the match is played level, extra shots included.
+  const level = [myPH, ...match.players.map(p => p.playingHandicap)].some(h => finiteOrNull(h) === null);
+  const total = (list) => list.reduce((s, h) => s + (Number(h.par) || 0), 0);
+  return matchStepperPlayers(match).map(({ i, label }) => {
+    const gap = matchParGap(holes, match, i);
+    if (!gap) return "";
+    const n = Math.abs(gap);
+    const theirs = `${label}: par ${total(holes) + gap} to ${matchFormat(match.format).id === "foursomes" ? "your side's" : "your"} ${total(holes)}`;
+    if (level) return `${theirs}. Add everyone's handicaps to allow for that.`;
+    return `${theirs}, worth ${n} extra shot${n === 1 ? "" : "s"} to ${gap > 0 ? "them" : "you"}.`;
+  }).filter(Boolean).join(" ");
+}
+
 function matchFinishActionsHtml(match) {
   if (match) {
     return `
       <div class="mp-actions">
-        ${matchStepperPlayers(match).length ? `<button type="button" class="btn btn--ghost btn--sm" id="mp-edit-scores">Edit everyone's scores</button>` : ""}
+        ${matchStepperPlayers(match).length ? `<button type="button" class="btn btn--ghost btn--sm" id="mp-edit-scores">Edit everyone's scores</button>
+        <button type="button" class="btn btn--ghost btn--sm" id="mp-tees">Tees and pars</button>` : ""}
         <button type="button" class="btn btn--ghost btn--sm" id="mp-remove">Remove match</button>
       </div>`;
   }
@@ -764,8 +875,12 @@ function wireMatchFinishActions(round, stash, back) {
     if (m.missing) { m.missing.focus(); return; }
     round.match = m;
     stash();
-    if (matchStepperPlayers(m).length) renderMatchScoresGrid(round, back);
-    else back(); // scramble: only the team's score, which is the round's
+    if (!matchStepperPlayers(m).length) { back(); return; } // scramble: only the team's score, which is the round's
+    matchAskTees(round, () => renderMatchScoresGrid(round, back));
+  });
+  document.getElementById("mp-tees")?.addEventListener("click", () => {
+    stash();
+    renderMatchTees(round, back);
   });
   document.getElementById("mp-edit-scores")?.addEventListener("click", () => {
     stash();
@@ -811,6 +926,13 @@ function renderMatchScoresGrid(round, back) {
     <div id="mp-grid-summary" class="mp-result"></div>
     <button type="button" class="btn" id="mp-grid-done" style="margin-top:12px;">Done</button>`;
 
+  // Someone off different tees: their par beside the box, where it isn't yours.
+  form.querySelectorAll("[data-mp-grid]").forEach(input => {
+    const [p, i] = input.dataset.mpGrid.split(":").map(Number);
+    const par = matchPlayerHoles(holes, match, p)[i].par;
+    if (Number(par) !== Number(holes[i].par)) input.insertAdjacentHTML("afterend", `<small class="mp-grid__par">par ${Number(par)}</small>`);
+  });
+
   const paint = () => {
     // Your own matches only; the opponents' one is in the summary below.
     const contests = matchContests(holes, round.playingHandicap, match).filter(c => !c.others);
@@ -837,6 +959,141 @@ function renderMatchScoresGrid(round, back) {
   }));
   paint();
   document.getElementById("mp-grid-done").addEventListener("click", back);
+}
+
+// --- Tees and pars -----------------------------------------------------------------
+//
+// Who's off different tees, and their par and stroke index per hole. Opened
+// at the start ("Different tees"), from the hole screen, and from the finish
+// screen, so a round already saved can be put right through Edit round.
+
+// Straight to the tees screen if the setup said someone's pars are to come.
+function matchAskTees(round, next) {
+  const who = round.match?.askTees;
+  if (round.match) delete round.match.askTees;
+  if (who >= 0) renderMatchTees(round, next, who);
+  else next();
+}
+
+// Tees used at this course before, by anyone, for courses typed in by hand.
+function matchTeesPlayed(round) {
+  const byName = new Map();
+  const add = (name, holes) => {
+    if (name && holes.length >= round.numHoles && holes.some(h => Number(h.par))) byName.set(name.toLowerCase(), { name, holes });
+  };
+  matches
+    .filter(m => m.golfKind === "round" && (m.courseName || "").trim().toLowerCase() === (round.courseName || "").trim().toLowerCase())
+    .sort((a, b) => (a.date || "").localeCompare(b.date || ""))
+    .forEach(m => {
+      add(m.teeName, m.holes || []);
+      (m.golfMatch?.players || []).forEach((p, k) => { if (p.tee) add(p.tee, matchPlayerHoles(m.holes || [], m.golfMatch, k)); });
+    });
+  return [...byName.values()];
+}
+
+function renderMatchTees(round, back, who = null) {
+  const match = round.match;
+  const people = matchStepperPlayers(match);
+  const holes = round.holes;
+  const foursomes = matchFormat(match.format).id === "foursomes";
+  let current = people.some(p => p.i === who) ? who : people[0].i;
+  let tees = matchTeesPlayed(round);
+  const sum = (list) => list.reduce((s, h) => s + (Number(h.par) || 0), 0);
+
+  // On their own, so the course's tees can appear without redrawing boxes
+  // someone may be typing in.
+  const chips = () => {
+    const p = match.players[current], own = matchHasTee(p);
+    return `
+      <button type="button" class="chip" data-tee-pick="same" aria-pressed="${!own}">Same as ${foursomes ? "yours" : "you"}</button>
+      ${tees.map((t, k) => `<button type="button" class="chip" data-tee-pick="${k}" aria-pressed="${own && p.tee === t.name}">${escapeHtml(t.name)} · par ${sum(t.holes.slice(0, holes.length))}</button>`).join("")}`;
+  };
+
+  const draw = () => {
+    const p = match.players[current];
+    const label = people.find(x => x.i === current).label;
+    const nines = holes.length > 9 ? [[0, 9], [9, holes.length]] : [[0, holes.length]];
+    form.dataset.sport = "golf";
+    form.innerHTML = `
+      <div>
+        <h2 class="gym-heading">Tees and pars</h2>
+        <p class="gym-sub">For anyone playing off different tees from ${foursomes ? "your side" : "you"}.</p>
+      </div>
+      ${people.length > 1 ? `
+        <div class="chips" role="group" aria-label="Player">
+          ${people.map(x => `<button type="button" class="chip" data-tee-who="${x.i}" aria-pressed="${x.i === current}">${escapeHtml(x.label)}</button>`).join("")}
+        </div>` : ""}
+      <p class="label">${escapeHtml(label)}'s tees</p>
+      <div class="chips course-tees" id="mp-tee-chips" role="group" aria-label="${escapeHtml(label)}'s tees">${chips()}</div>
+      <div class="field">
+        <label class="label" for="mp-tee-name">Tee name (optional)</label>
+        <input type="text" id="mp-tee-name" maxlength="60" placeholder="e.g. Red" value="${escapeHtml(p.tee || "")}">
+      </div>
+      <p class="sc-note">Only fill in the holes that are different. Empty boxes are the same as yours, shown in grey.</p>
+      ${nines.map(([from, to]) => `
+        <table class="mp-grid mp-grid--tees">
+          <thead><tr><th>Hole</th><th>Your par</th><th>Their par</th><th>Their SI</th></tr></thead>
+          <tbody>${holes.slice(from, to).map((h, j) => {
+            const i = from + j;
+            return `<tr>
+              <td class="num">${i + 1}</td>
+              <td class="num">${h.par || "–"}</td>
+              <td><input type="number" inputmode="numeric" class="mp-grid__input" data-tee-par="${i}" value="${p.pars?.[i] ?? ""}" placeholder="${h.par || ""}" aria-label="${escapeHtml(label)}, hole ${i + 1} par"></td>
+              <td><input type="number" inputmode="numeric" class="mp-grid__input" data-tee-si="${i}" value="${p.sis?.[i] ?? ""}" placeholder="${h.si || ""}" aria-label="${escapeHtml(label)}, hole ${i + 1} stroke index"></td>
+            </tr>`;
+          }).join("")}</tbody>
+        </table>`).join("")}
+      <p id="mp-tee-gap" class="mp-result" aria-live="polite"></p>
+      <button type="button" class="btn" id="mp-tees-done" style="margin-top:12px;">Done</button>`;
+
+    const gap = () => { document.getElementById("mp-tee-gap").textContent = matchGapNotes(holes, round.playingHandicap, match) || "Same par as you."; };
+    const keep = () => { if (!round.editingMatchId) saveRoundProgress(); };
+    const checks = () => holes.flatMap((_, i) => [
+      { el: form.querySelector(`[data-tee-par="${i}"]`), rule: "holePar", label: `Hole ${i + 1} par` },
+      { el: form.querySelector(`[data-tee-si="${i}"]`), rule: "si", label: `Hole ${i + 1} SI` }
+    ]);
+    form.querySelectorAll("[data-tee-par], [data-tee-si]").forEach(input => input.addEventListener("input", () => {
+      const isPar = input.dataset.teePar !== undefined;
+      const i = Number(isPar ? input.dataset.teePar : input.dataset.teeSi);
+      const field = isPar ? "pars" : "sis";
+      if (!p[field]) p[field] = holes.map(() => null);
+      // Half-typed or impossible numbers aren't kept (Done points them out).
+      p[field][i] = validationMessage(input.value, VALIDATION_RULES[isPar ? "holePar" : "si"]) ? null : finiteOrNull(input.value);
+      gap(); keep();
+    }));
+    document.getElementById("mp-tee-name").addEventListener("input", (e) => { p.tee = e.target.value.trim() || null; keep(); });
+    form.querySelectorAll("[data-tee-who]").forEach(b => b.addEventListener("click", () => {
+      if (!validateFields(checks())) return;
+      current = Number(b.dataset.teeWho);
+      draw();
+    }));
+    document.getElementById("mp-tee-chips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-tee-pick]");
+      if (!b) return;
+      if (b.dataset.teePick === "same") matchClearTee(p);
+      else { const t = tees[Number(b.dataset.teePick)]; matchPutTee(p, t.name, t.holes, holes.length); }
+      keep(); draw();
+    });
+    document.getElementById("mp-tees-done").addEventListener("click", () => {
+      if (!validateFields(checks())) return;
+      back();
+      window.scrollTo(0, 0);
+    });
+    gap();
+  };
+  draw();
+  window.scrollTo(0, 0);
+
+  // A course from course search has every tee's scorecard. They arrive a
+  // moment later; anything typed meanwhile is already on the player.
+  const apiId = round.tee?.apiId || round.courseApiId;
+  if (apiId) {
+    golfCoursesCall({ action: "course", id: apiId }).then(({ course }) => {
+      if (!document.getElementById("mp-tees-done") || golfRound !== round || !course?.tees?.length) return;
+      tees = course.tees.map(t => ({ name: matchTeeName(t), holes: t.holes }));
+      document.getElementById("mp-tee-chips").innerHTML = chips();
+    }).catch(() => { /* typing the pars in still works */ });
+  }
 }
 
 // --- Insights: your match-play record ----------------------------------------------
