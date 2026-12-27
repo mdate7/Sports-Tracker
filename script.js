@@ -1093,6 +1093,7 @@ function renderMatchDetailScreen() {
       <div class="stats" style="margin-top:12px;">${statBlocks}</div>
       ${extraRows ? `<ul class="detail-list">${extraRows}</ul>` : ""}
       ${golfBreakdown}
+      ${graCanOpen(match) ? `<button type="button" id="detail-analysis-btn" class="btn" style="margin-top:var(--s-4);">Round analysis</button>` : ""}
       ${gymBreakdown}
       ${garminDetailHtml(match)}
       ${editButton}
@@ -1116,6 +1117,8 @@ function renderMatchDetailScreen() {
     currentDetailMatchId = null;
     repeatGymSession(match);
   });
+
+  document.getElementById("detail-analysis-btn")?.addEventListener("click", () => graOpen(match));
 
   document.getElementById("detail-edit-btn")?.addEventListener("click", () => {
     if (match.golfKind === "practice") {

@@ -41,6 +41,8 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Golf
 
+- [x] **Round analysis** (`golf-round.js`): a button on a saved round opens every hole with everyone's scores, your putts, who won it and the state of the match, plus most holes won, the lead chart, player by player, putting, greens hit, par saves and how it compares with your usual. Works on past rounds, any format. *No DB step.*
+- [ ] Putts for the other players in a match (only yours are recorded). *Needs a column on `golf_match_players`.*
 - [x] Match play, singles: pick "Singles (1 v 1)" when starting a round, enter the opponent's score each hole; handicap shots (full difference, by SI), live "2 UP" / dormie, result like "Won 3&2" on the finish screen, feed card and detail page (W/H/L per hole). *New table `golf_match_players` + `golf_details.match_*`: DB step.*
 - [x] Match play, all formats: four-ball (better ball, 90%), three-ball (two singles at once), foursomes (one ball a side, 50% of combined) and scramble (team stroke play, 25/20/15/10 · 30/20/10 · 35/15 team handicap). WHS allowances by default, editable per match. Foursomes and scramble save the team's score, kept out of your Insights. Fixed: a remembered handicap filled in as you tapped the box, so typing added to it.
 - [x] Three-ball: the two opponents' own match is scored too (hole screen, summary and detail page; never in your record). **Split Sixes:** three players, 6 points a hole (4–2–0, ties 3–3–0, 4–1–1, 2–2–2), shots from the lowest handicap at 100%, kept out of the W–H–L record. *DB step: allows `sixes` in `golf_details.match_format`.*
