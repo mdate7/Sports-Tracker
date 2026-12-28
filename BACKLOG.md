@@ -93,6 +93,7 @@ Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed
 - [x] Exercises in a planned gym session, with weights that build up from a starting weight, or one found in the first session (`plan-weights.js`, *DB step: one new column*). They go up only when every set is finished, and ease off before the event.
 - [x] Check-ins (`plan-checkins.js`, *DB step: one new column and one table*): something repeated every few weeks, such as a 1 km run, with a reminder in its week, logged runs of that distance offered as the result, and a Progress screen.
 - [x] Monthly and yearly goals say which month and year they're for.
+- [x] Setting and changing the start date (`plan-start.js`, *DB step: one new function*): any week when making a plan, and later from Whole plan. The event stays put, so weeks come off or go on the front.
 - [ ] Pause a plan (for a holiday or an injury). For now, skip the sessions at the end of the week.
 - [x] What an event involves (`plan-event.js`, *DB step: one new column*): a Hyrox's stations, weights and estimated times by division, with your own times over the top; for a run, the pace a target takes and what your recent runs suggest. *Pro doubles and relay aren't in it yet.*
 - [x] Sharing a plan (`plan-share.js`, *DB step: one new table and a function*): a link anyone can look through, signing up to use it. They get their own copy, fitted to their date and starting weights; results are never shared. *Sending it to someone you follow inside the app isn't in it.*

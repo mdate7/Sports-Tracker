@@ -1877,7 +1877,8 @@ button.gym-ex { cursor: pointer; }
 
 /* --- Training plans (plans.js): on the Goals tab, and their screens --- */
 .plan-screen { display: flex; flex-direction: column; gap: var(--s-3); }
-.plan-screen > .card { margin: 0; }
+.plan-screen > .card, .plan-part > .card { margin: 0; }
+.plan-part { display: contents; }
 .plan-goal, .plan-week, .plan-review { display: flex; flex-direction: column; gap: var(--s-3); }
 .plan-week .card-head { align-items: baseline; }
 .plan-week .insight-note b { color: var(--text); }

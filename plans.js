@@ -20,7 +20,7 @@
 // that assumes it.
 
 // ready: loaded for userId. missing: the tables aren't there yet (SQL not run).
-const planState = { userId: null, goals: [], plans: [], sessions: [], results: null, events: false, sharing: false, ready: false, loading: null, failed: false, missing: false, syncedFor: null };
+const planState = { userId: null, goals: [], plans: [], sessions: [], results: null, events: false, sharing: false, moving: false, ready: false, loading: null, failed: false, missing: false, syncedFor: null };
 const PLAN_STARTED_KEY = "planStarted"; // the session "Start" was pressed on
 
 const PLAN_TYPES = GOALS_TYPES.map(t => ({ ...t, icon: SPORTS.find(s => s.id === t.colour)?.icon || "" }));
@@ -32,9 +32,10 @@ async function planLoad() {
   const userId = await ensureSignedIn();
   if (!userId) return false;
   const get = (table, order) => supabaseClient.from(table).select("*").eq("user_id", userId).order(order);
-  const [goals, plans, sessions, results, events, sharing] = await Promise.all([get("training_goals", "created_at"), get("training_plans", "created_at"), planLoadSessions(userId), get("checkin_results", "date"),
-    // These two only ask whether the column and the table are there.
-    supabaseClient.from("training_goals").select("event").limit(1), supabaseClient.from("shared_plans").select("id").limit(1)]);
+  const [goals, plans, sessions, results, events, sharing, moving] = await Promise.all([get("training_goals", "created_at"), get("training_plans", "created_at"), planLoadSessions(userId), get("checkin_results", "date"),
+    // These only ask whether the column, the table and the function are there.
+    supabaseClient.from("training_goals").select("event").limit(1), supabaseClient.from("shared_plans").select("id").limit(1),
+    supabaseClient.rpc("move_plan", { p_plan: null, p_from: null, p_change: null, p_sessions: null, p_drop: null })]);
   const absent = (e) => ["42P01", "PGRST205"].includes(e?.code);
   // Without the check-ins table the rest still works: results stays null.
   const error = goals.error || plans.error || sessions.error || (absent(results.error) ? null : results.error);
@@ -45,7 +46,7 @@ async function planLoad() {
     console.error("Failed to load training plans:", error);
     return false;
   }
-  Object.assign(planState, { userId, goals: goals.data || [], plans: plans.data || [], sessions: sessions.data || [], results: results.error ? null : results.data || [], events: !events.error, sharing: !sharing.error, ready: true, failed: false, missing: false, syncedFor: null });
+  Object.assign(planState, { userId, goals: goals.data || [], plans: plans.data || [], sessions: sessions.data || [], results: results.error ? null : results.data || [], events: !events.error, sharing: !sharing.error, moving: !moving.error, ready: true, failed: false, missing: false, syncedFor: null });
   return true;
 }
 
@@ -456,13 +457,15 @@ function planDefaultStart() {
 // Up to and including the week of the event. Null when there's no date.
 const planWeeksTo = (start, goal) => (goal.event_date ? Math.floor(planDays(start, goal.event_date) / 7) + 1 : null);
 
-function planPickScreen(goal, pick = null, start = null, weeks = 8) {
+// keep: the date box is being typed in, so draw everything but that.
+function planPickScreen(goal, pick = null, start = null, weeks = 8, keep = false) {
   const thisMonday = weekStartIso(todayISODate()), nextMonday = addDaysIso(thisMonday, 7);
   start = start || planDefaultStart();
   if (goal.event_date && start > goal.event_date) start = thisMonday; // the event is this week
   const toEvent = planWeeksTo(start, goal);
   // A plan is at most 52 weeks: for something further off, start nearer to it.
-  if (toEvent > 52) { start = addDaysIso(start, 7 * (toEvent - 52)); }
+  const late = toEvent > 52;
+  if (late) { start = addDaysIso(start, 7 * (toEvent - 52)); }
   const n = toEvent === null ? weeks : Math.min(52, Math.max(1, toEvent));
   const fits = n >= 4 || toEvent === null;
   pick = pick || (/hyrox/i.test(goal.name) ? "hyrox" : /\b10 ?k/i.test(goal.name) ? "10k" : "own");
@@ -473,14 +476,14 @@ function planPickScreen(goal, pick = null, start = null, weeks = 8) {
     <button type="button" class="plan-choice" data-pick="${id}" aria-pressed="${id === pick}"><b>${name}</b><span>${sub}</span>
       ${id === pick && phases.length ? `<span class="plan-choice__phases">${phases.map(p => `${p.weeks} week${p.weeks === 1 ? "" : "s"}: ${p.name.toLowerCase()}`).join("<br>")}</span>` : ""}
     </button>`;
-  planDraw(`
-    ${planHead("Add a training plan", `For ${escapeHtml(goal.name)}`)}
-    ${start === thisMonday || start === nextMonday ? `
-      <p class="label gym-part">Start</p>
-      <div class="chips" role="group" aria-label="Start">
+  const gone = Math.round(planDays(start, thisMonday) / 7);
+  // Neither can be picked when the event is over a year off.
+  const chips = late ? "" : `<div class="chips" role="group" aria-label="Start">
         ${[[thisMonday, "This week"], [nextMonday, "Next week"]].filter(([d]) => !goal.event_date || d <= goal.event_date)
           .map(([d, name]) => `<button type="button" class="chip" data-start="${d}" aria-pressed="${d === start}">${name}, from ${shortDate(d)}</button>`).join("")}
-      </div>` : `<p class="gym-sub">It would start on Monday ${shortDate(start)}, a year before the event.</p>`}
+      </div>`;
+  const rest = `
+    <p class="gym-sub" role="status">${late ? `A plan can be up to 52 weeks, so it would start on ${planMDay(start)}.` : `Week 1 is ${shortDate(start)} to ${shortDate(addDaysIso(start, 6))}.${gone > 0 ? ` ${gone === 1 ? "One week has" : `${gone} weeks have`} already gone by, and what you logged then counts.` : ""}`}</p>
     ${toEvent === null ? `
       <div class="card goals-set"><div class="gym-number gym-number--small">
         <span class="gym-number__name">Weeks</span>
@@ -491,7 +494,28 @@ function planPickScreen(goal, pick = null, start = null, weeks = 8) {
       <p class="label gym-part">Or make your own</p>` : ""}
     <div class="plan-choices">${choice("own", "Build it myself", "Set up one week and repeat it")}</div>
     <button type="button" class="btn" data-next>${pick === "own" ? "Set up my week" : "Use this template"}</button>
-    <button type="button" class="btn btn--ghost" data-later>Not now</button>`);
+    <button type="button" class="btn btn--ghost" data-later>Not now</button>`;
+  if (keep) {
+    form.querySelector("[data-pick-chips]").innerHTML = chips;
+    form.querySelector("[data-pick-rest]").innerHTML = rest;
+  } else {
+    planDraw(`
+      ${planHead("Add a training plan", `For ${escapeHtml(goal.name)}`)}
+      <p class="label gym-part">Start</p>
+      <div class="plan-part" data-pick-chips>${chips}</div>
+      ${planField("pp-date", "Or pick a date", `<input type="date" id="pp-date" value="${start}">`)}
+      <div class="plan-part" data-pick-rest>${rest}</div>`);
+  }
+  // Set, not added, so drawing around it doesn't leave the last one behind.
+  // Any day will do: the plan starts on that week's Monday.
+  const date = document.getElementById("pp-date");
+  date.oninput = () => {
+    const monday = date.value && weekStartIso(date.value);
+    const bad = monday ? planMBad(monday, planWeeksTo(monday, goal) ?? n, goal) : "Pick a date.";
+    showFieldError(date, bad);
+    if (bad) form.querySelector("[data-next]").disabled = true;
+    else planPickScreen(goal, pick, monday, n, true);
+  };
   planOn("[data-start]", (b) => planPickScreen(goal, pick, b.dataset.start, n));
   planOn("[data-weeks]", (b) => planPickScreen(goal, pick, start, Math.min(52, Math.max(1, n + Number(b.dataset.weeks)))));
   planOn("[data-pick]", (b) => planPickScreen(goal, b.dataset.pick, start, n));
@@ -662,12 +686,14 @@ function planOverviewScreen(plan) {
         }).join("")}</div>
       </section>`).join("")}
     ${planWCardHtml(plan)}
+    ${planState.moving && now <= plan.weeks ? `<button type="button" class="btn btn--ghost" data-move>Change the start date</button>` : ""}
     ${planState.sharing ? `<button type="button" class="btn btn--ghost" data-share>Share this plan</button>` : ""}
     <button type="button" class="team-link plan-delete" data-end>End this plan</button>`);
   const again = () => planOverviewScreen(plan);
   planOn("[data-weight]", (b) => planWScreen(plan, b.dataset.weight, again));
   planSaves("[data-w-fill]", async () => { if (await planWFill(plan)) again(); });
   planOn("[data-week]", (b) => planWeekScreen(plan, Number(b.dataset.week)));
+  planOn("[data-move]", () => planMScreen(plan, again));
   planOn("[data-share]", () => planSShareScreen(plan, again));
   planSaves("[data-end]", () => planEnd(plan));
 }
