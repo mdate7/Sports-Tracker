@@ -512,7 +512,10 @@ function gymHtml(list) {
   // and don't drag down sets a session.
   const quick = sessions.flatMap(m => gymCounts(m.sets).quick);
   const quickSecs = quick.reduce((s, b) => s + (Number(b.work) || 0), 0);
-  const full = sessions.filter(m => !gymQuickOnly(m.sets)).length;
+  // Garmin sessions have a time but usually no sets, so they don't drag it
+  // down either.
+  const full = sessions.filter(m => !gymQuickOnly(m.sets) && !(m.sessionSeconds && !m.sets.length)).length;
+  const garminSecs = sessions.reduce((s, m) => s + (m.sessionSeconds || 0), 0);
   const km = sets.reduce((s, x) => s + (x.measure === "time" ? Number(x.distance) || 0 : 0), 0);
   const secs = sets.reduce((s, x) => s + (x.measure === "time" && !isGymQuick(x.block) ? Number(x.duration) || 0 : 0), 0);
 
@@ -521,7 +524,8 @@ function gymHtml(list) {
       <p class="eyebrow">Gym</p>
       <div class="stat-grid">
         ${statTile("Sessions", sessions.length, `${monthSessions} this month`)}
-        ${statTile("Sets", setCount, full ? `${(setCount / full).toFixed(1)} a session` : "")}
+        ${setCount || !garminSecs ? statTile("Sets", setCount, full ? `${(setCount / full).toFixed(1)} a session` : "") : ""}
+        ${garminSecs ? statTile("Session time", formatDuration(garminSecs), "from Garmin") : ""}
         ${km ? statTile("Distance", km.toLocaleString("en-GB", { maximumFractionDigits: 1 }), "km logged") : ""}
         ${secs ? statTile("Cardio time", formatDuration(secs)) : ""}
         ${quickSecs ? statTile("Core & stretch", `${Math.round(quickSecs / 60)} min`, `${quick.length} time${quick.length === 1 ? "" : "s"}`) : ""}

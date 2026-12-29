@@ -52,7 +52,7 @@ function garminCardHtml() {
   }[l.last_error] || (quiet >= GARMIN_QUIET_DAYS ? `There hasn't been a check for ${quiet} days. The import may have been turned off.` : "");
   return `<div class="card" id="garmin-card">
     <p class="label">Garmin</p>
-    ${p("New runs, rides and swims come in by themselves. Only you can see them unless you share one.")}
+    ${p(`New runs, rides${l.include_gym ? ", swims and gym sessions" : " and swims"} come in by themselves. Only you can see them unless you share one.`)}
     ${p(`Last checked: ${escapeHtml(when)}.`)}
     ${problem ? p(problem, "color:var(--text);margin-top:10px;") : ""}
   </div>`;

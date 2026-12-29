@@ -1,5 +1,6 @@
 // Takes in Garmin activities sent by tools/garmin_google.gs (Google) or
-// tools/garmin_sync.py (Mac), and saves the runs, rides and swims. "The Mac"
+// tools/garmin_sync.py (Mac), and saves the runs, rides and swims, and gym
+// sessions for anyone with garmin_links.include_gym. "The Mac"
 // below means whichever of the two is set up.
 //
 // Garmin refuses to issue tokens to cloud servers (since 4 Dec 2026), so the
@@ -73,7 +74,7 @@ Deno.serve(async (req) => {
     const items: any[] = [];
     let others = 0;
     for (const a of activities) {
-      const item = mapActivity(a);
+      const item = mapActivity(a, !!link.include_gym);
       if (!item) others++;
       else if (item.date >= from) items.push(item);
     }

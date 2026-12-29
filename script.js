@@ -159,6 +159,9 @@ if (row.sport === "gym" && row.gym_details) {
     type: d.type,
     typeLabel: gymTypeLabel(d.type),
     sessionName: d.name || "",
+    // From Garmin: how long the session was, and often nothing about sets.
+    sessionSeconds: d.duration_seconds ?? null,
+    heartRate: d.avg_heart_rate ?? null,
     sets: (row.gym_sets || [])
       .sort((a, b) => a.set_number - b.set_number)
       .map(s => ({
@@ -480,7 +483,15 @@ function renderGolfDetailHtml(match) {
 }
 
 function renderGymDetailHtml(match) {
-  if (!match.sets || match.sets.length === 0) return "";
+  const heartHtml = match.heartRate ? `<div><span class="stat-value num">${match.heartRate}</span><p class="label">Avg heart rate</p></div>` : "";
+  if (!match.sets || match.sets.length === 0) {
+    if (!match.sessionSeconds && !heartHtml) return "";
+    return `
+      <div class="stats" style="margin-top:12px;">
+        ${match.sessionSeconds ? `<div><span class="stat-value num">${formatDuration(match.sessionSeconds)}</span><p class="label">Time</p></div>` : ""}
+        ${heartHtml}
+      </div>`;
+  }
 
   const focusAreas = [...new Set(match.sets.map(s => s.muscleGroup).filter(Boolean))];
   const counts = gymCounts(match.sets);
@@ -501,7 +512,7 @@ function renderGymDetailHtml(match) {
     </div>
   `).join("");
 
-  const totalSeconds = match.sets.reduce((sum, s) => sum + (s.measure === "time" ? Number(s.duration) || 0 : 0), 0);
+  const totalSeconds = match.sessionSeconds || match.sets.reduce((sum, s) => sum + (s.measure === "time" ? Number(s.duration) || 0 : 0), 0);
   const totalKm = match.sets.reduce((sum, s) => sum + (s.measure === "time" ? Number(s.distance) || 0 : 0), 0);
 
   if (gymQuickOnly(match.sets)) return blocksHtml; // it says the time itself
@@ -511,6 +522,7 @@ function renderGymDetailHtml(match) {
       ${counts.exercises ? `<div><span class="stat-value num">${counts.exercises}</span><p class="label">Exercises</p></div>` : ""}
       ${totalSeconds ? `<div><span class="stat-value num">${formatDuration(totalSeconds)}</span><p class="label">Time</p></div>` : ""}
       ${totalKm ? `<div><span class="stat-value num">${totalKm.toLocaleString("en-GB", { maximumFractionDigits: 2 })}</span><p class="label">km</p></div>` : ""}
+      ${heartHtml}
     </div>
       ${focusAreas.length ? `<p class="label" style="margin-top:10px;">Focus areas</p><p class="stat-value" style="font-size:0.95rem;margin-top:2px;">${escapeHtml(focusAreas.join(", "))}</p>` : ""}
     ${blocksHtml}
@@ -843,6 +855,14 @@ function feedCardParts(match) {
   if (match.sport === "gym" && gymQuickOnly(match.sets)) {
     return { result: "", sub: "", meta: gymQuickMoves(match.sets).length ? [gymQuickMoves(match.sets).join(", ")] : [], chips: [] };
   }
+  if (match.sport === "gym" && !(match.sets || []).length && match.sessionSeconds) {
+    return {
+      result: `<span class="feed-result num">${formatDuration(match.sessionSeconds)}</span>`,
+      sub: "",
+      meta: [gymTypeLabel(match.type), match.heartRate ? `${match.heartRate} bpm` : ""].filter(Boolean),
+      chips: []
+    };
+  }
   if (match.sport === "gym") {
     const sets = match.sets || [];
     const allTimed = sets.length && sets.every(s => s.measure === "time");
@@ -1084,7 +1104,7 @@ function renderMatchDetailScreen() {
   const editNoun = isCardio(match.sport) ? CARDIO[match.sport].noun : match.golfKind === "practice" ? "session" : match.sport === "golf" ? "round" : match.sport === "gym" ? "session" : "match";
   const editButton = `
     <div class="detail-actions">
-      <button type="button" id="detail-edit-btn" class="btn btn--ghost btn--sm">Edit ${editNoun}</button>
+      <button type="button" id="detail-edit-btn" class="btn btn--ghost btn--sm">${match.sport === "gym" && match.sessionSeconds && !(match.sets || []).length ? "Add exercises" : `Edit ${editNoun}`}</button>
       ${match.sport === "gym" && (match.sets || []).length ? `<button type="button" id="detail-repeat-btn" class="btn btn--sm">Repeat session</button>` : ""}
       <button type="button" id="detail-delete-btn" class="btn btn--ghost btn--sm">Delete</button>
     </div>`;

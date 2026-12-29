@@ -175,7 +175,7 @@ def send(token, action, since, activities):
 
 
 def in_words(added):
-    names = (("run", "run", "runs"), ("ride", "ride", "rides"), ("swim", "swim", "swims"))
+    names = (("run", "run", "runs"), ("ride", "ride", "rides"), ("swim", "swim", "swims"), ("gym", "gym session", "gym sessions"))
     bits = ["%d %s" % (added[s], one if added[s] == 1 else many) for s, one, many in names if added.get(s)]
     return (", ".join(bits[:-1]) + " and " + bits[-1]) if len(bits) > 1 else "".join(bits)
 
@@ -301,7 +301,7 @@ def setup():
     if seen["linked"]:
         print("Left as they are, because you've logged them by hand: %d." % seen["linked"])
     if seen["others"]:
-        print("Left out (gym, golf, walks and so on): %d." % seen["others"])
+        print("Left out (golf, walks and so on, and gym unless it's turned on): %d." % seen["others"])
     if input("\nGo ahead, and check for new ones every 3 hours? (y/n): ").strip().lower() not in ("y", "yes"):
         raise Problem("Stopped. Nothing was imported, and the key wasn't saved.")
 

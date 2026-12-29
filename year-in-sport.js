@@ -163,7 +163,9 @@ function yisCards(all, year) {
   if (gym.length) {
     const sets = gym.flatMap(m => m.sets);
     const kg = sets.reduce((s, x) => s + (x.measure !== "time" ? (Number(x.weight) || 0) * (Number(x.reps) || 0) * (Number(x.rounds) || 1) : 0), 0);
-    const seconds = sets.reduce((s, x) => s + (x.measure === "time" ? Number(x.duration) || 0 : 0), 0);
+    // Garmin times the whole session, so its sets aren't added on top.
+    const seconds = gym.reduce((n, m) => n + (m.sessionSeconds || m.sets.reduce((s, x) => s + (x.measure === "time" ? Number(x.duration) || 0 : 0), 0)), 0);
+    const setCount = gym.reduce((n, m) => n + gymCounts(m.sets).sets, 0);
     const byEx = new Map();
     sets.forEach(x => { const k = String(x.exercise || "").trim(); if (k && !isGymQuick(x.block)) byEx.set(k, (byEx.get(k) || 0) + 1); });
     const fav = [...byEx.entries()].sort((a, b) => b[1] - a[1])[0];
@@ -173,7 +175,7 @@ function yisCards(all, year) {
       html: `
         <p class="yis-kicker">Gym</p>
         <p class="yis-mega num">${gym.length}</p>
-        <p class="yis-lead">${gym.length === 1 ? "session" : "sessions"} · ${yisPlural(gym.reduce((n, m) => n + gymCounts(m.sets).sets, 0), "set")}</p>
+        <p class="yis-lead">${gym.length === 1 ? "session" : "sessions"}${setCount || !gym.some(m => m.sessionSeconds) ? ` · ${yisPlural(setCount, "set")}` : ""}</p>
         ${kg ? `<p class="yis-stat">You lifted <span class="num">${tonnes}</span> in total.</p>` : ""}
         ${seconds >= 600 ? `<p class="yis-stat"><span class="num">${Math.round(seconds / 3600 * 10) / 10}</span> hours of timed work.</p>` : ""}
         ${fav ? `<p class="yis-stat">Most done: ${escapeHtml(fav[0])} (${yisPlural(fav[1], "set")}).</p>` : ""}`
