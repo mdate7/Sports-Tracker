@@ -34,6 +34,9 @@
  * Mihir's own copy is older and uses the Supabase secret GARMIN_UPLOAD_TOKEN
  * instead of a link code. It carries on working as it is.
  *
+ * Gym sessions (strength, HIIT, Pilates, cardio) can come in too: ask Mihir to
+ * turn them on. There's nothing to change here.
+ *
  * To stop, run turnOff. Google emails you if the checks start failing.
  */
 
@@ -72,7 +75,7 @@ function preview() {
   console.log("From " + since + ", to import: " + (inWords_(seen.added) || "nothing new") + ".");
   if (seen.linked) console.log("Left as they are, because you've logged them by hand: " + seen.linked + ".");
   if (seen.already) console.log("Already dealt with: " + seen.already + ".");
-  if (seen.others) console.log("Left out (gym, golf, walks and so on): " + seen.others + ".");
+  if (seen.others) console.log("Left out (golf, walks and so on, and gym unless it's turned on for you): " + seen.others + ".");
   console.log("If that looks right, run turnOn.");
 }
 
@@ -281,7 +284,7 @@ function removeTriggers_() {
 }
 
 function inWords_(added) {
-  const bits = [["run", "run", "runs"], ["ride", "ride", "rides"], ["swim", "swim", "swims"]]
+  const bits = [["run", "run", "runs"], ["ride", "ride", "rides"], ["swim", "swim", "swims"], ["gym", "gym session", "gym sessions"]]
     .filter(n => added[n[0]])
     .map(n => added[n[0]] + " " + (added[n[0]] === 1 ? n[1] : n[2]));
   return bits.length > 1 ? bits.slice(0, -1).join(", ") + " and " + bits[bits.length - 1] : bits.join("");

@@ -178,6 +178,7 @@ function matchHeroHtml(match) {
   }
   if (match.sport === "gym") {
     const sets = match.sets || [];
+    if (!sets.length && match.sessionSeconds) return `<span class="delta num">${formatDuration(match.sessionSeconds)}</span>`;
     const allTimed = sets.length && sets.every(s => s.measure === "time");
     const seconds = sets.reduce((sum, s) => sum + (Number(s.duration) || 0), 0);
     return allTimed && seconds && !gymQuickOnly(sets)
