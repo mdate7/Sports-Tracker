@@ -5,6 +5,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 ## Next up
 
 - [x] **Garmin import:** Mihir's runs, rides and swims from Garmin Connect into Run / Ride / Swim. A script on his Mac (`tools/garmin_sync.py`) checks every 3 hours and sends new ones to the `garmin-sync` function; it started as a cloud import, but Garmin stopped giving tokens to cloud servers on 4 Dec 2026. Nothing comes in twice, hand-logged ones are matched rather than repeated, deleted ones stay deleted, and imports are hidden from followers unless shared one by one. Now it can run from Google instead (`tools/garmin_google.gs`), so the Mac needn't be awake. Google still gets tokens as of Dec 2026, but Garmin may stop that too; the Mac script stays as the fallback.
+- [x] **Garmin for a second person** (*DB step, and `garmin-sync` needs redeploying*): each person runs their own copy of `tools/garmin_google.gs` with their own key, and has their own upload token, so their activities only ever go into their own account. Linked by hand with `supabase/scripts/garmin_link_person.sql`.
 
 ## Fixes and tidy-ups
 
@@ -109,7 +110,7 @@ Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed
 
 ## Integrations
 
-- [ ] **More from Garmin:** steps and distance walked on golf rounds, heart rate and calories on gym sessions, training load or body battery in Insights. The Personal API has activities and daily health data, but not golf scorecards (business tier only). Teammates linking their own Garmin also needs the business tier.
+- [ ] **More from Garmin:** steps and distance walked on golf rounds, heart rate and calories on gym sessions, training load or body battery in Insights. The Personal API has activities and daily health data, but not golf scorecards (business tier only). Offering Garmin to teammates in general needs the business tier.
 
 ## General
 

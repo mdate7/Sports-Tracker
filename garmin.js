@@ -6,8 +6,8 @@
 // reads Garmin and sends the list to the garmin-sync Edge Function, because
 // Garmin refuses Supabase. The app can't tell which one it is. New activities are simply there
 // the next time the app loads. Garmin's personal key only covers its owner's
-// own data, so one person is linked (garmin_links, added by hand); nobody
-// else sees any of this.
+// own data, so each linked person runs their own script (garmin_links, added
+// by hand); nobody else sees any of this.
 //
 // Imports start hidden from followers (matches.only_me), because Garmin's
 // terms are for personal use and don't clearly cover showing the data to

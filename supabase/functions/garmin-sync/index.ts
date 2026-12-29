@@ -3,13 +3,15 @@
 // below means whichever of the two is set up.
 //
 // Garmin refuses to issue tokens to cloud servers (since 4 Dec 2026), so the
-// linked person's Mac reads Garmin and posts the list here. The Garmin key
-// never comes here.
+// linked person's Mac reads Garmin and posts the list here. Garmin keys never
+// come here: each person runs their own script with their own key.
 //
 // The Mac isn't signed in as anyone: it sends a random token, made by its
-// set-up and saved as the secret GARMIN_UPLOAD_TOKEN. So this function must be
-// deployed with --no-verify-jwt (see config.toml) and checks that itself. All
-// the token can do is add activities for the one person in garmin_links.
+// set-up. So this function must be deployed with --no-verify-jwt (see
+// config.toml) and checks that itself. The token also says who it is: its hash
+// is in that person's garmin_links row, or it's the secret GARMIN_UPLOAD_TOKEN,
+// for the one row without a hash. All a token can do is add activities for its
+// own person.
 //
 // POST { action: "status" }                          → { import_from, last_synced_at }
 // POST { action: "preview", from, activities }       → what would be added. Saves nothing.
@@ -27,21 +29,31 @@ const MAX_BATCH = 500;
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-// Compares hashes, so how long it takes says nothing about the token.
-async function sameToken(given: string) {
-  const hash = async (s: string) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
-  const [a, b] = await Promise.all([hash(given), hash(UPLOAD_TOKEN)]);
-  return a.reduce((diff, byte, i) => diff | (byte ^ b[i]), 0) === 0;
+const sha256 = async (s: string) =>
+  [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))]
+    .map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+// Whose script is this? Undefined if the token is no good, null if it's the
+// secret but nobody is linked to it. Only hashes are compared, so how long it
+// takes says nothing about the token.
+async function linkFor(given: string) {
+  if (given.length < 32) return undefined;
+  const hash = await sha256(given);
+  const own = await admin.from("garmin_links").select("*").eq("token_hash", hash).maybeSingle();
+  if (own.error) throw own.error;
+  if (own.data) return own.data;
+  // Never open up just because the secret hasn't been set.
+  if (UPLOAD_TOKEN.length < 32 || hash !== (await sha256(UPLOAD_TOKEN))) return undefined;
+  const shared = await admin.from("garmin_links").select("*").is("token_hash", null).maybeSingle();
+  if (shared.error) throw shared.error;
+  return shared.data;
 }
 
 Deno.serve(async (req) => {
   try {
     if (req.method !== "POST") return json({ error: "POST only" }, 405);
-    // Never open up just because the secret hasn't been set.
-    if (UPLOAD_TOKEN.length < 32 || !(await sameToken(req.headers.get("x-garmin-upload") ?? ""))) return json({ error: "Unauthorized" }, 401);
-
-    const { data: link, error: linkError } = await admin.from("garmin_links").select("*").maybeSingle();
-    if (linkError) throw linkError;
+    const link = await linkFor((req.headers.get("x-garmin-upload") ?? "").trim());
+    if (link === undefined) return json({ error: "Unauthorized" }, 401);
     if (!link) return json({ error: "No account is linked. Run the garmin_links SQL first." }, 409);
     const update = async (fields: Record<string, unknown>) => {
       const { error } = await admin.from("garmin_links").update(fields).eq("user_id", link.user_id);

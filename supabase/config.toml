@@ -430,8 +430,8 @@ verify_jwt = false
 import_map = "./functions/league-table/deno.json"
 entrypoint = "./functions/league-table/index.ts"
 
-# Called by a script on Mihir's Mac, which has no sign-in. It checks its own
-# token instead (GARMIN_UPLOAD_TOKEN).
+# Called by scripts in Google or on a Mac, which have no sign-in. It checks
+# their upload tokens instead (garmin_links.token_hash, GARMIN_UPLOAD_TOKEN).
 [functions.garmin-sync]
 enabled = true
 verify_jwt = false

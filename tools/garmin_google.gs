@@ -2,31 +2,37 @@
  * Brings your runs, rides and swims from Garmin Connect into The Clubhouse,
  * from your own Google account, so no computer needs to be awake.
  *
- * It does the same job as garmin_sync.py on the Mac. Use one or the other:
- * the app accepts one upload token at a time, so whichever was set up last
- * is the one that works.
+ * Everyone runs their own copy, in their own Google account, with their own
+ * Garmin key. Never put someone else's key in yours: Garmin doesn't allow it,
+ * and their runs would be saved as yours.
  *
  * Why Google: Garmin has refused tokens to most cloud servers, Supabase
  * included, since 4 Dec 2026, but has still answered Google. Garmin hasn't
- * said why, so this may stop working one day. If it does, go back to the Mac:
- *   python3 tools/garmin_sync.py setup
+ * said why, so this may stop working one day. (Mihir's fallback is the Mac:
+ * python3 tools/garmin_sync.py setup.)
  *
  * Only the basics are sent on (type, name, date, distance, time, climb, heart
  * rate). No GPS or location. The Garmin key stays in this project's settings:
  * never paste it into this file, and don't share the project with anyone.
  *
  * SETTING UP (script.google.com, easiest on a laptop)
- *   1. New project. Replace what's in Code.gs with this file, and save.
- *   2. Project Settings > Script Properties. Add GARMIN_KEY, with your Garmin
+ *   1. Sign up at myclubhouse.org, if you haven't.
+ *   2. Make your Garmin key: Garmin Connect on the web > Settings > Personal
+ *      API Key.
+ *   3. New Apps Script project. Replace what's in Code.gs with this file, and
+ *      save.
+ *   4. Project Settings > Script Properties. Add GARMIN_KEY, with your Garmin
  *      key as the value.
- *   3. Run testGarmin. Allow the access it asks for. Stop here if Garmin
- *      refuses.
- *   4. Back in Script Properties, copy the value of UPLOAD_TOKEN, which has
- *      just been made. In Supabase, Edge Functions > Secrets, save it as
- *      GARMIN_UPLOAD_TOKEN.
- *   5. Run preview, and check the counts look right.
- *   6. Run turnOn. It imports, then checks every 3 hours.
- *   7. If the Mac was set up: python3 tools/garmin_sync.py remove
+ *   5. Run testGarmin. Allow the access it asks for. Stop here if Garmin
+ *      refuses. It ends by giving you a link code.
+ *   6. Send Mihir the link code and the email you use for The Clubhouse. The
+ *      code is safe to send. Your Garmin key and UPLOAD_TOKEN aren't: keep
+ *      those to yourself. (He runs supabase/scripts/garmin_link_person.sql.)
+ *   7. Once he's linked you, run preview, and check the counts look right.
+ *   8. Run turnOn. It imports, then checks every 3 hours.
+ *
+ * Mihir's own copy is older and uses the Supabase secret GARMIN_UPLOAD_TOKEN
+ * instead of a link code. It carries on working as it is.
  *
  * To stop, run turnOff. Google emails you if the checks start failing.
  */
@@ -55,7 +61,8 @@ function testGarmin() {
   if (!props.getProperty("UPLOAD_TOKEN")) {
     props.setProperty("UPLOAD_TOKEN", newToken_());
   }
-  console.log("Next: in Project Settings > Script Properties, copy the value of UPLOAD_TOKEN into Supabase as the secret GARMIN_UPLOAD_TOKEN. Then run preview.");
+  console.log("Your link code: " + linkCode_(props.getProperty("UPLOAD_TOKEN")));
+  console.log("Next: send that code to Mihir, with the email you use for The Clubhouse. Once he's linked you, run preview.");
 }
 
 /** Counts what would come in. Saves nothing. */
@@ -122,7 +129,7 @@ function problem_(message, code) {
 function garminProblem_(status, doing) {
   if (status === 401 || status === 403) return problem_("Garmin didn't accept the key while " + doing + " (" + status + "). It may be mistyped, expired or deleted.", "key");
   if (status === 429) return problem_("Garmin is asking us to slow down. Try again later.", "limit");
-  return problem_("Garmin sent back an error while " + doing + " (" + status + "). If this is a 500 every time, Garmin may have started refusing Google too: go back to the Mac.", "garmin");
+  return problem_("Garmin sent back an error while " + doing + " (" + status + "). If this is a 500 every time, Garmin may have started refusing Google too: tell Mihir.", "garmin");
 }
 
 function garminToken_() {
@@ -220,7 +227,7 @@ function clubhouse_(body) {
   const status = response.getResponseCode();
   if (status === 200) return JSON.parse(response.getContentText());
   if (status === 404) throw problem_("The garmin-sync function isn't deployed yet.");
-  if (status === 401) throw problem_("The Clubhouse didn't accept this script. Check the Supabase secret GARMIN_UPLOAD_TOKEN is the same as UPLOAD_TOKEN here (setting up the Mac replaces it), and that garmin-sync was deployed with --no-verify-jwt. A new secret can take a minute to work.");
+  if (status === 401) throw problem_("The Clubhouse didn't accept this script. Mihir may not have linked you yet, or your link code has changed: run testGarmin and send him the code. (For Mihir: if this copy uses the Supabase secret GARMIN_UPLOAD_TOKEN, check it matches UPLOAD_TOKEN here, as setting up the Mac replaces it, and that garmin-sync was deployed with --no-verify-jwt.)");
   let reason = "";
   try {
     reason = JSON.parse(response.getContentText()).error || "";
@@ -260,6 +267,13 @@ function today_() {
 
 function newToken_() {
   return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ""); // 64 characters
+}
+
+// The token's SHA-256: enough for the app to recognise it, but no use for
+// uploading, so it can be sent in a message.
+function linkCode_(token) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token, Utilities.Charset.UTF_8)
+    .map(b => ("0" + (b & 0xff).toString(16)).slice(-2)).join("");
 }
 
 function removeTriggers_() {
