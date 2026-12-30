@@ -124,6 +124,8 @@ Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed
 
 ## Done recently
 
+- [x] **Shared links, for anything** (`share.js`, *DB step: `shared_plans` becomes `shared_items`*): sharing by link no longer belongs to plans, so other things can use it later. "Open a shared link" on Goals, Me and the sign-in screen takes a pasted link, because iPhones never open one in the installed app. In a browser, a shared link offers to copy itself for the app. Links already sent still work.
+
 - [x] **Icons on the calendar:** each day shows what you did as an icon with its number underneath (two on one day show as icons side by side, more as "+1"). Gym has its own icons for weights, HIIT, classes, cardio, core and stretch, and golf practice has a ball on a tee. The feed cards use the same set (`ACTIVITY_ICONS` in `sports.js`). Timed gym sessions, core and stretch show minutes. The season view keeps its coloured squares.
 
 - [x] **New tabs:** Feed, Goals, Log, Stats, Teams. Goals has its own tab, Insights is now called Stats, and Me opens from the profile button at the top of every main screen ("Just me" and "Just my teams" keep a Me tab). First step of training plans. *No DB step.*

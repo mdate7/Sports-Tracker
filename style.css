@@ -1961,6 +1961,8 @@ button.plan-ex { cursor: pointer; }
 .plan-c__item .chart { margin-bottom: var(--s-3); }
 /* Shared plans */
 #shared-screen { max-width: 560px; margin: 0 auto; padding: var(--s-5) var(--gutter); }
+.share-app .btn { margin-top: var(--s-3); }
+.share-paste { display: block; min-height: var(--tap-min); margin: var(--s-2) auto 0; }
 .plan-s-week { border-top: 1px solid var(--line); }
 .plan-s-week summary { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); min-height: 52px; cursor: pointer; font: var(--t-body); color: var(--muted); list-style: none; }
 .plan-s-week summary::-webkit-details-marker { display: none; }

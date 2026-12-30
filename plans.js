@@ -34,7 +34,7 @@ async function planLoad() {
   const get = (table, order) => supabaseClient.from(table).select("*").eq("user_id", userId).order(order);
   const [goals, plans, sessions, results, events, sharing, moving] = await Promise.all([get("training_goals", "created_at"), get("training_plans", "created_at"), planLoadSessions(userId), get("checkin_results", "date"),
     // These only ask whether the column, the table and the function are there.
-    supabaseClient.from("training_goals").select("event").limit(1), supabaseClient.from("shared_plans").select("id").limit(1),
+    supabaseClient.from("training_goals").select("event").limit(1), shareReady(),
     supabaseClient.rpc("move_plan", { p_plan: null, p_from: null, p_change: null, p_sessions: null, p_drop: null })]);
   const absent = (e) => ["42P01", "PGRST205"].includes(e?.code);
   // Without the check-ins table the rest still works: results stays null.
@@ -300,13 +300,15 @@ function planTabHtml() {
         <h2 class="card-title">Training for something?</h2>
         <p class="insight-note">Set a race, an event or a number to reach, and build a weekly plan towards it.</p>
       </section>`}
-    <button type="button" class="btn${goals.length ? " btn--ghost" : ""} plan-new" data-goal-new>New goal</button>`;
+    <button type="button" class="btn${goals.length ? " btn--ghost" : ""} plan-new" data-goal-new>New goal</button>
+    ${sharePasteButtonHtml()}`;
 }
 
 function planWireTab() {
   const on = (attr, fn) => matchList.querySelectorAll(`[${attr}]`).forEach(b => b.addEventListener("click", () => fn(b.getAttribute(attr))));
   const goal = (id) => planState.goals.find(g => g.id === id), plan = (id) => planState.plans.find(p => p.id === id);
   on("data-plan-retry", () => { planState.failed = false; goalsRender(); });
+  on("data-share-paste", () => sharePasteScreen());
   on("data-goal-new", () => planOpen("New goal", () => planGoalScreen(null)));
   on("data-goal-edit", (id) => planOpen("Goal", () => planGoalScreen(goal(id))));
   on("data-goal-event", (id) => planOpen(planELinkText(goal(id)), () => planEOpen(goal(id))));
