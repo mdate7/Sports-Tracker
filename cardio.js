@@ -98,8 +98,12 @@ function cardioCalText(m) {
     const km = m.distanceM / 1000;
     return `${Number(km.toFixed(km < 100 ? 1 : 0))}K`;
   }
-  if (!m.durationS) return "✓";
-  const mins = Math.max(1, Math.round(m.durationS / 60));
+  return m.durationS ? calMinutes(m.durationS) : "";
+}
+
+// A length of time short enough for a calendar day. Gym sessions use it too.
+function calMinutes(seconds) {
+  const mins = Math.max(1, Math.round(seconds / 60));
   if (mins < 100) return `${mins}min`;
   // "120min" doesn't fit: "2h", "1h45".
   return `${Math.floor(mins / 60)}h${mins % 60 ? String(mins % 60).padStart(2, "0") : ""}`;

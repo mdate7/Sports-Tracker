@@ -124,6 +124,8 @@ Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed
 
 ## Done recently
 
+- [x] **Icons on the calendar:** each day shows what you did as an icon with its number underneath (two on one day show as icons side by side, more as "+1"). Gym has its own icons for weights, HIIT, classes, cardio, core and stretch, and golf practice has a ball on a tee. The feed cards use the same set (`ACTIVITY_ICONS` in `sports.js`). Timed gym sessions, core and stretch show minutes. The season view keeps its coloured squares.
+
 - [x] **New tabs:** Feed, Goals, Log, Stats, Teams. Goals has its own tab, Insights is now called Stats, and Me opens from the profile button at the top of every main screen ("Just me" and "Just my teams" keep a Me tab). First step of training plans. *No DB step.*
 
 - [x] Calendar view: a Calendar button beside the feed's title (direction D of the Dec 2026 calendar mock-ups; the first version had four rows of controls, now one). The sport filters plus your team, where the colours become win/draw/loss. A team game you logged shows once; days show the result itself; tap a day for its cards, or the month's name for the whole season (Aug–Jul). *Not done: opening it from the team page, and the season lanes idea (direction B) for Insights.*

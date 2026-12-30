@@ -784,22 +784,9 @@ function friendlyDate(iso, { long = false } = {}) {
   }).replace(",", "");
 }
 
-// Small stroke icons, coloured by the card's sport accent (currentColor).
-const FEED_ICONS = {
-  football: '<circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 4.5h-5L8 10z"/><path d="M12 3v4M20.5 9.5 16 10M17.5 19l-3-4.5M6.5 19l3-4.5M3.5 9.5 8 10"/>',
-  golf: '<path d="M7 21V3l10 4-10 4"/><path d="M4 21h10"/>',
-  practice: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".6"/>',
-  gym: '<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>',
-  cricket: '<path d="M14.5 3.5l6 6-9 9-6-6z"/><path d="M5.5 12.5 3 15l6 6 2.5-2.5"/><circle cx="18.5" cy="18.5" r="2"/>',
-  // A racket: strung oval head, long handle, and the ball.
-  squash: '<ellipse cx="9" cy="8.5" rx="4.6" ry="6" transform="rotate(-45 9 8.5)"/><path d="M6.2 7.4 10.3 11.5M7.6 5.6l4.1 4.1M5.7 10.2l2.9-4.6M7.9 12.1l3.9-5"/><path d="M12.4 12 20 19.6"/><circle cx="19" cy="6" r="1.6"/>',
-  run: '<circle cx="14.5" cy="4" r="1.8"/><path d="M7 9.5 11 7l3.5 1.5 2 3 3 .5M14 8.5l-2.5 5 3 3-.5 5M11.5 13.5 10 17l-5 1"/>',
-  ride: '<circle cx="6" cy="16" r="3.8"/><circle cx="18" cy="16" r="3.8"/><path d="M6 16l3.5-7h6L18 16M9.5 9l3 7h-6.500M15.500 9l-3 7M8 9h3M15.500 9 15 6h2.500"/>',
-  swim: '<circle cx="17.500" cy="7" r="1.800"/><path d="M5 13l5-4.500 5 5M8 6.500l5 1.500"/><path d="M3 17c1.500 1.300 3 1.300 4.500 0s3-1.300 4.500 0 3 1.300 4.500 0 3-1.300 4.500 0M3 21c1.500 1.300 3 1.300 4.500 0s3-1.300 4.500 0 3 1.300 4.500 0 3-1.300 4.500 0"/>'
-};
+// The activity's icon (sports.js), coloured by the card's sport accent.
 function feedIconHtml(match) {
-  const key = match.golfKind === "practice" ? "practice" : match.sport;
-  return `<span class="feed-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${FEED_ICONS[key] || FEED_ICONS.gym}</svg></span>`;
+  return `<span class="feed-icon">${activityIconSvg(activityIconKey(match), 22, 2)}</span>`;
 }
 
 // One coloured tick per hole: birdie or better, par, bogey, double or worse.
