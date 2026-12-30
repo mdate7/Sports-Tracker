@@ -1961,6 +1961,14 @@ button.plan-ex { cursor: pointer; }
 .plan-c__item .chart { margin-bottom: var(--s-3); }
 /* Shared plans */
 #shared-screen { max-width: 560px; margin: 0 auto; padding: var(--s-5) var(--gutter); }
+.share-inbox { display: flex; flex-direction: column; gap: var(--s-3); margin-bottom: var(--s-3); }
+.share-inbox:empty { display: none; }
+.share-in { border-color: color-mix(in oklab, var(--football) 40%, transparent); }
+.share-in + .share-in { margin-top: 0; }
+.share-in .card-title { margin: var(--s-1) 0 var(--s-3); overflow-wrap: anywhere; }
+.share-in__do { display: flex; gap: var(--s-2); }
+.share-in__do .btn { width: auto; }
+.person-row[hidden] { display: none; }
 .share-app .btn { margin-top: var(--s-3); }
 .share-paste { display: block; min-height: var(--tap-min); margin: var(--s-2) auto 0; }
 .plan-s-week { border-top: 1px solid var(--line); }

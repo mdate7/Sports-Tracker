@@ -98,7 +98,7 @@ Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed
 - [x] Setting and changing the start date (`plan-start.js`, *DB step: one new function*): any week when making a plan, and later from Whole plan. The event stays put, so weeks come off or go on the front.
 - [ ] Pause a plan (for a holiday or an injury). For now, skip the sessions at the end of the week.
 - [x] What an event involves (`plan-event.js`, *DB step: one new column*): a Hyrox's stations, weights and estimated times by division, with your own times over the top; for a run, the pace a target takes and what your recent runs suggest. *Pro doubles and relay aren't in it yet.*
-- [x] Sharing a plan (`plan-share.js`, *DB step: one new table and a function*): a link anyone can look through, signing up to use it. They get their own copy, fitted to their date and starting weights; results are never shared. *Sending it to someone you follow inside the app isn't in it.*
+- [x] Sharing a plan (`plan-share.js`, *DB step: one new table and a function*): a link anyone can look through, signing up to use it. They get their own copy, fitted to their date and starting weights; results are never shared.
 
 ## Profile
 
@@ -123,6 +123,8 @@ Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed
 - [ ] Scheduling
 
 ## Done recently
+
+- [x] **Send a plan to someone in the app** (`share-people.js`, *DB step: `shared_sends`*): pick someone you follow from Share this plan and it's waiting at the top of their feed and Goals, and on Me. They can look, use it or clear it. No link involved, so it works the same on iPhone. *No phone notification: they see it next time they open the app.*
 
 - [x] **Shared links, for anything** (`share.js`, *DB step: `shared_plans` becomes `shared_items`*): sharing by link no longer belongs to plans, so other things can use it later. "Open a shared link" on Goals, Me and the sign-in screen takes a pasted link, because iPhones never open one in the installed app. In a browser, a shared link offers to copy itself for the app. Links already sent still work.
 

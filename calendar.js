@@ -357,6 +357,7 @@ function calPaint() {
   const month = calState.zoom === "month";
 
   matchList.innerHTML = `
+    ${sharePInboxHtml()}
     ${renderInProgressCards()}
     <section class="cal" aria-label="Calendar">
       <div class="cal-nav">

@@ -228,6 +228,8 @@ async function shareShow() {
   o.s = s;
   if (o.use && !s.mine && !s.kind.blocked?.()) s.kind.use(o); else sharePreview();
 }
+// Made theirs: nothing left waiting to be looked at.
+function shareUsed() { sharePUsed(shareOpened.id); shareOpened = null; }
 function shareLeave() { shareOpened = null; planClose(); }
 
 function sharePreview() {
