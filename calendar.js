@@ -74,28 +74,34 @@ async function calLoadFixtures() {
   return true;
 }
 
-// The short text in a day's chip.
+// The short text under a day's icon, or "" when there's nothing to add to it.
 function calMatchText(m) {
   const num = Number.isFinite;
-  if (m.sport === "football") return num(m.goalsFor) && num(m.goalsAgainst) ? `${m.goalsFor}–${m.goalsAgainst}` : "✓";
-  if (m.sport === "squash") return m.gamesWon || m.gamesLost ? `${m.gamesWon || 0}–${m.gamesLost || 0}` : "✓";
-  if (m.golfKind === "practice") return num(m.totalBalls) ? String(m.totalBalls) : "✓";
+  if (m.sport === "football") return num(m.goalsFor) && num(m.goalsAgainst) ? `${m.goalsFor}–${m.goalsAgainst}` : "";
+  if (m.sport === "squash") return m.gamesWon || m.gamesLost ? `${m.gamesWon || 0}–${m.gamesLost || 0}` : "";
+  if (m.golfKind === "practice") return num(m.totalBalls) ? String(m.totalBalls) : "";
   if (m.sport === "golf") {
     const round = calGolfRound(m);
-    return round ? formatVsPar(round.vs) : num(m.strokes) ? String(m.strokes) : "✓";
+    return round ? formatVsPar(round.vs) : num(m.strokes) ? String(m.strokes) : "";
   }
   if (isCardio(m.sport)) return cardioCalText(m);
-  if (m.sport === "cricket") return num(m.runsScored) ? String(m.runsScored) : "✓";
-  if (m.sport === "gym") return gymFocus(m); // "" shows as a dumbbell (calChipHtml)
-  return "✓";
+  if (m.sport === "cricket") return num(m.runsScored) ? String(m.runsScored) : "";
+  if (m.sport === "gym") return calGymText(m);
+  return "";
 }
 
-const CAL_DUMBBELL = '<svg viewBox="0 0 24 12" width="22" height="11" fill="currentColor" aria-hidden="true"><rect x="0" y="4" width="2.500" height="4" rx="1"/><rect x="3" y="0.500" width="4" height="11" rx="1.300"/><rect x="7" y="4.750" width="10" height="2.500"/><rect x="17" y="0.500" width="4" height="11" rx="1.300"/><rect x="21.500" y="4" width="2.500" height="4" rx="1"/></svg>';
+// Weights: the body area, else how long. The icon already says what the
+// others were, so they lead with how long.
+function calGymText(m) {
+  if (gymQuickOnly(m.sets)) return `${gymQuickMinutes(m.sets[0].block)}min`;
+  const time = m.sessionSeconds ? calMinutes(m.sessionSeconds) : "";
+  return activityIconKey(m) === "gym" ? gymFocus(m) || time : time || gymFocus(m);
+}
+
 // Golf shows the score against par ("+16", "E"), with "(9)" after it unless it
-// was 18 holes ("9h" would look like the hours on a long ride). Without par it's the shots, and a flag says so; a practice
-// session's number is balls hit, with a ball. calLegendHtml explains each.
-const CAL_FLAG = '<svg viewBox="0 0 10 12" width="8" height="10" fill="currentColor" aria-hidden="true"><path d="M1 0.500h1.300v11H1z"/><path d="M2.300 0.800 9.500 3.600 2.300 6.400z"/></svg>';
-const CAL_BALL = '<svg viewBox="0 0 10 12" width="8" height="10" fill="currentColor" aria-hidden="true"><circle cx="5" cy="6" r="4"/></svg>';
+// was 18 holes ("9h" would look like the hours on a long ride). Without par
+// it's the shots; a practice session's number is balls hit. calLegendHtml
+// explains each.
 // How a round went: { vs, holes } against par, or null if par isn't known.
 function calGolfRound(m) {
   const scored = (m.holes || []).filter(h => Number(h.strokes) > 0);
@@ -108,16 +114,21 @@ function calGolfRound(m) {
 }
 
 // "par", "shots", "practice", or "" when there's no number to explain.
-const calGolfKind = (e) => (e.sport !== "golf" || !e.match || e.text === "✓" ? ""
+const calGolfKind = (e) => (e.sport !== "golf" || !e.match || !e.text ? ""
   : e.match.golfKind === "practice" ? "practice" : calGolfRound(e.match) ? "par" : "shots");
 const calShortRound = (e) => {
   const holes = calGolfKind(e) === "par" ? calGolfRound(e.match).holes : 18;
   return holes === 18 ? 0 : holes;
 };
-function calChipHtml(e) {
-  if (e.sport === "gym" && !e.text) return CAL_DUMBBELL;
+const calIconKey = (e) => activityIconKey(e.match || { sport: e.sport });
+
+// A day with one thing on it has room for its number; two share the row as
+// icons, and the numbers are in the cards underneath.
+function calChipHtml(e, iconOnly) {
   const short = calShortRound(e);
-  return `${{ practice: CAL_BALL, shots: CAL_FLAG }[calGolfKind(e)] || ""}${escapeHtml(e.text)}${short ? `<small>(${short})</small>` : ""}`;
+  const wide = e.text.length > 3 || short;
+  return `<span class="cal-chip${wide ? " cal-chip--wide" : ""}" ${calMarkAttrs(e)}>${activityIconSvg(calIconKey(e), 17)}${
+    e.text && !iconOnly ? `<span class="num">${escapeHtml(e.text).replace(/min$/, "<small>min</small>")}${short ? `<small>(${short})</small>` : ""}</span>` : ""}</span>`;
 }
 
 function calMatchEvent(m) {
@@ -210,7 +221,10 @@ function calEventLabel(e) {
     return `Golf, ${vs ? `${Math.abs(vs)} ${vs > 0 ? "over" : "under"} par` : "level par"} for ${holes} holes`;
   }
   if (isCardio(e.sport) && e.match?.distanceM) return `${sportNames[e.sport]} ${cardioDistance(e.sport, e.match.distanceM)}`;
-  return `${sportNames[e.sport] || e.sport} ${e.text === "✓" ? "" : e.text}`.trim();
+  // The icon's meaning, in words: "HIIT 30min", "Core 10min", "Gym Legs".
+  const kind = calIconKey(e);
+  const name = e.sport === "gym" && kind !== "gym" ? gymTypeLabel(kind) : sportNames[e.sport] || e.sport;
+  return `${name} ${e.text}`.trim();
 }
 
 // With a team's chip on, a mark's colour is the result, not the sport.
@@ -238,14 +252,13 @@ function calMonthHtml([from, to], byDay) {
   const cells = Array(lead).fill(`<span></span>`);
   for (let d = from; d <= to; d = addDaysIso(d, 1)) {
     const ev = byDay.get(d) || [];
-    const shown = ev.length > 2 ? ev.slice(0, 1) : ev;
     const long = parseIso(d).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
     cells.push(`
       <button type="button" class="cal-day${ev.length ? " cal-day--on" : ""}${d === today ? " cal-day--today" : ""}" data-cal-day="${d}"
         aria-pressed="${d === calState.day}" aria-label="${escapeHtml(`${long}${d === today ? ", today" : ""}: ${ev.map(calEventLabel).join("; ") || "nothing on"}`)}">
         <span class="cal-day__n num">${Number(d.slice(8))}</span>
-        ${shown.map(e => `<span class="cal-chip num${e.sport === "gym" ? " cal-chip--word" : calGolfKind(e) ? " cal-chip--golf" : ""}${e.text.length > 4 || calShortRound(e) || /\dm$/.test(e.text) ? " cal-chip--wide" : ""}" ${calMarkAttrs(e)}>${calChipHtml(e)}</span>`).join("")}
-        ${ev.length > 2 ? `<span class="cal-more num">+${ev.length - 1}</span>` : ""}
+        ${ev.length ? `<span class="cal-chips">${ev.slice(0, 2).map(e => calChipHtml(e, ev.length > 1)).join("")}</span>` : ""}
+        ${ev.length > 2 ? `<span class="cal-more num">+${ev.length - 2}</span>` : ""}
       </button>`);
   }
   return `
@@ -289,8 +302,8 @@ function calLegendHtml(events) {
   // Only the month view has numbers to explain.
   const golf = calState.zoom === "month" ? events.map(calGolfKind) : [];
   if (golf.includes("par")) keys.push(`<span>Golf: score against par${events.some(calShortRound) ? ". (9) means 9 holes" : ""}</span>`);
-  if (golf.includes("shots")) keys.push(`<span>${CAL_FLAG}Golf shots</span>`);
-  if (golf.includes("practice")) keys.push(`<span>${CAL_BALL}Practice balls</span>`);
+  if (golf.includes("shots")) keys.push(`<span>Golf${golf.includes("par") ? " with no + or −" : ""}: shots taken</span>`);
+  if (golf.includes("practice")) keys.push(`<span>${activityIconSvg("practice", 14)}Practice balls</span>`);
   return keys.length ? `<p class="cal-legend">${keys.join("")}</p>` : "";
 }
 
