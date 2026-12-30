@@ -1,17 +1,10 @@
-// Sharing a training plan by link, and using one someone else shared. Loads
-// after plan-event.js. Functions prefixed `planS`.
+// Sharing a training plan, and using one someone else shared. The links
+// themselves (opening, previewing, sending) are share.js, which this adds plans
+// to. Loads after plan-event.js. Functions prefixed `planS`.
 //
-// The link is /?plan=<id of a shared_plans row>. The row holds a copy of the
-// plan (planSCopy), so later changes only show once it's updated, and results
-// can't leak: what isn't put in the copy can't be read. Anyone with the link
-// can look through it, signed in or not; using it makes their own plan from it.
-//
-// What comes back was written by someone else, so planSRead rebuilds it field
-// by field before anything is drawn or saved.
-
-const PLAN_S_KEY = "sharedPlanWaiting"; // { id, name, at }: one to come back to after signing up
-const PLAN_S_WAIT = 7 * 86400000;
-const PLAN_S_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// What's shared is a copy of the plan (planSCopy) without results, dates or
+// ticks. What comes back was written by someone else, so planSRead rebuilds it
+// field by field before anything is drawn or saved.
 
 // --- The copy ----------------------------------------------------------------------
 
@@ -49,7 +42,7 @@ function planSCopy(plan, { weights = false } = {}) {
 
 // --- Reading one safely ---------------------------------------------------------------
 
-const planSText = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+const planSText = shareText;
 const planSNum = (v, max) => { const n = Number(v); return v !== "" && v !== null && Number.isFinite(n) && n > 0 && n <= max ? n : ""; };
 const planSInt = (v, min, max, or) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= min && n <= max ? n : or; };
 const planSArray = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []).filter(x => x && typeof x === "object");
@@ -85,17 +78,6 @@ function planSRead(raw) {
   };
 }
 
-// { status: "ok", id, name, by, mine, plan } or { status: "gone" | "failed" }.
-async function planSFetch(id) {
-  if (!PLAN_S_ID.test(id)) return { status: "gone" };
-  try {
-    const { data, error } = await supabaseClient.rpc("shared_plan", { p_id: id });
-    if (error) { console.error("Failed to load a shared plan:", error); return { status: "failed" }; }
-    const plan = data && planSRead(data.plan);
-    return plan ? { status: "ok", id, name: planSText(data.name, 60) || "Training plan", by: planSText(data.by, 40), mine: data.mine === true, plan } : { status: "gone" };
-  } catch (err) { console.error("Loading a shared plan threw:", err); return { status: "failed" }; }
-}
-
 // --- Looking through one ------------------------------------------------------------------
 
 function planSUsual(p) {
@@ -113,7 +95,7 @@ function planSExercises(w) {
   return [...names.map(n => `${n}, ${planWWords(planWOf(w.sets, n))}`), ...gymSetGroups(w.sets).filter(g => g.block).map(g => `${gymTypeLabel(g.block.kind).replace(/^./, x => x.toUpperCase())}: ${[...new Set(g.sets.map(x => x.exercise).filter(Boolean))].join(", ")}`)];
 }
 
-function planSBodyHtml({ plan: p }) {
+function planSBodyHtml(p) {
   let from = 1;
   const row = (name, sub) => `<div class="plan-ex"><span class="plan-ex__text"><b>${escapeHtml(name)}</b><small>${escapeHtml(sub)}</small></span></div>`;
   return `
@@ -129,124 +111,28 @@ function planSBodyHtml({ plan: p }) {
     ${p.checkins.length ? `<section class="card"><h2 class="card-title">Check-ins</h2>${p.checkins.map(c => row(c.name, `Every ${c.every === 1 ? "week" : `${c.every} weeks`}, from week ${c.from}`)).join("")}</section>` : ""}`;
 }
 const planSBuild = (w) => `${planWKg(w.step)} more every ${w.every === 1 ? "week" : `${w.every} weeks`}${w.target ? `, up to ${planWKg(w.target)}` : ""}`;
-const planSBy = (s) => (s.by ? `Shared by ${escapeHtml(s.by)}. ` : "");
 
-// --- Arriving by link --------------------------------------------------------------------------
-
-const planSLinkId = () => new URLSearchParams(location.search).get("plan");
-function planSWaiting() {
-  try {
-    const w = JSON.parse(localStorage.getItem(PLAN_S_KEY) || "null");
-    if (w && PLAN_S_ID.test(w.id) && Date.now() - w.at < PLAN_S_WAIT) return w;
-  } catch (_) { /* unreadable: nothing waiting */ }
-  return null;
-}
-function planSWait(w) {
-  try { if (w) localStorage.setItem(PLAN_S_KEY, JSON.stringify({ ...w, at: Date.now() })); else localStorage.removeItem(PLAN_S_KEY); } catch (_) { /* the link still works */ }
-}
-
-// Signed out: the plan to look through instead of the sign-in screen. False if
-// there's no link to show. The address keeps the link, so reloading works.
-async function planSSignedOut() {
-  const id = planSLinkId(), el = document.getElementById("shared-screen"), waiting = planSWaiting();
-  planSAuthNote(waiting?.name);
-  if (!id) return false;
-  const draw = (html) => { el.innerHTML = `<main class="plan-screen plan-s">${html}</main>`; el.style.display = "block"; window.scrollTo(0, 0); };
-  const signIn = `<button type="button" class="btn btn--ghost" data-in>Go to sign in</button>`;
-  const wire = (s) => {
-    el.querySelectorAll("[data-in]").forEach(b => b.addEventListener("click", () => {
-      // Kept on this device: the email's link opens the site without it.
-      if (s) planSWait({ id, name: s.name });
-      planSAuthNote(s?.name);
-      showAuthScreen();
-      window.scrollTo(0, 0);
-      document.getElementById("auth-email").focus();
-    }));
-    el.querySelector("[data-retry]")?.addEventListener("click", () => planSSignedOut());
-  };
-  draw(`<p class="empty-state">Loading…</p>`);
-  const s = await planSFetch(id);
-  if (await ensureSignedIn()) return true; // signed in meanwhile: the app has taken over
-  if (s.status !== "ok") {
-    draw(s.status === "gone" ? `${planHead("This link doesn't work any more", "Ask whoever sent it for a new one.")}${signIn}`
-      : `${planHead("The plan didn't load", "Check your signal and try again.")}<button type="button" class="btn" data-retry>Try again</button>${signIn}`);
-    wire(null);
-    return true;
-  }
-  draw(`
-    <p class="label">The Clubhouse</p>
-    ${planHead(escapeHtml(s.name), `${planSBy(s)}${planSUsual(s.plan)}.`)}
-    <button type="button" class="btn" data-in>Sign up to use this plan</button>
-    <p class="gym-sub">You get your own copy to change. Already have an account? The same button signs you in.</p>
-    ${planSBodyHtml(s)}
-    <button type="button" class="btn" data-in>Sign up to use this plan</button>`);
-  wire(s);
-  return true;
-}
-function planSAuthNote(name) {
-  const el = document.getElementById("auth-plan");
-  el.hidden = !name;
-  el.textContent = name ? `Sign up or sign in with your email to use “${name}”. It opens once you're in.` : "";
-}
-const planSHide = () => { document.getElementById("shared-screen").style.display = "none"; };
-
-// Signing in can start the app more than once in a row, and each start goes
-// back to the opening tab. So the plan is opened after each of them, until
-// it's been used or left.
-let planSOpened = null; // { id, at, s, d }: the one on screen, with what's been typed
-const planSShowing = () => !!form.querySelector(".plan-screen [data-shared]") && navEntryScreenOpen();
-
-async function planSArrive(wasShowing) {
-  const link = planSLinkId(), waiting = planSWaiting();
-  if (link) {
-    // Used up: a reload shouldn't bring it back.
-    const url = new URL(location.href);
-    url.searchParams.delete("plan");
-    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
-  }
-  const again = planSOpened && (wasShowing || Date.now() - planSOpened.at < 10000) ? planSOpened : null;
-  const id = link || waiting?.id || again?.id;
-  if (!id) return;
-  planSWait(null);
-  const kept = again?.id === id ? again : null;
-  planSOpened = { id, at: Date.now(), s: kept?.s || null, d: kept?.d || null, use: kept?.use || waiting?.id === id };
-  await planSShow();
-}
-
-async function planSShow() {
-  const o = planSOpened, here = () => planSOpened === o && planSShowing();
-  if (modeAllowed("goals")) setMode("goals");
-  openScreen("Shared plan");
-  const draw = (html) => planDraw(`<div data-shared hidden></div>${html}`, { back: planSLeave });
-  draw(`<p class="empty-state">Loading…</p>`);
-  if (!planReady()) { planEnsure(); await planState.loading; }
-  const s = o.s || await planSFetch(o.id);
-  if (!here()) return; // left while it was loading
-  if (s.status === "ok" && planReady()) {
-    o.s = s;
-    if (o.use && !s.mine && !planActive()) planSUseScreen(); else planSPreview();
-    return;
-  }
-  draw(s.status === "gone" ? planHead("This link doesn't work any more", "Ask whoever sent it for a new one.")
-    : `${planHead("The plan didn't load", "Check your signal and try again.")}<button type="button" class="btn" data-retry>Try again</button>`);
-  planOn("[data-retry]", () => { planState.failed = false; planSShow(); });
-}
-function planSLeave() { planSOpened = null; planClose(); }
-
-function planSPreview() {
-  const o = planSOpened, s = o.s, running = planActive();
-  o.use = false;
-  const button = s.mine ? `<p class="gym-sub">This is your own link: it's what other people see.</p><button type="button" class="btn btn--ghost" data-stop>Stop sharing</button>`
-    : running ? `<p class="gym-sub">You already have a plan running (${escapeHtml(running.name)}). To use this one, end that first under Goals, then Whole plan, and open the link again.</p>`
-    : `<button type="button" class="btn" data-use>Use this plan</button>`;
-  planDraw(`<div data-shared hidden></div>
-    ${planHead(escapeHtml(s.name), `${s.mine ? "" : planSBy(s)}${planSUsual(s.plan)}.`)}
-    ${button}
-    ${planSBodyHtml(s)}
-    ${s.mine || running ? "" : `<button type="button" class="btn" data-use>Use this plan</button>`}`, { back: planSLeave });
-  planOn("[data-use]", () => planSUseScreen());
-  planSaves("[data-stop]", async () => { if (await planSStop(o.id)) planSLeave(); });
-}
+SHARE_KINDS.plan = {
+  noun: "training plan",
+  title: "Shared plan",
+  read: planSRead,
+  sub: (p) => `${planSUsual(p)}.`,
+  bodyHtml: planSBodyHtml,
+  useLabel: "Use this plan",
+  copyNote: "You get your own copy to change.",
+  prepare: async () => {
+    if (planReady()) return true;
+    planState.failed = false; // so trying again does
+    planEnsure();
+    await planState.loading;
+    return planReady();
+  },
+  blocked: () => {
+    const running = planActive();
+    return running ? `<p class="gym-sub">You already have a plan running (${escapeHtml(running.name)}). To use this one, end that first under Goals, then Whole plan, and open the link again.</p>` : "";
+  },
+  use: () => planSUseScreen()
+};
 
 // --- Making it yours -----------------------------------------------------------------------------
 
@@ -264,8 +150,7 @@ function planSFitText(p, { start, skip }) {
 }
 
 function planSUseScreen() {
-  const o = planSOpened, s = o.s, p = s.plan, event = p.goal.kind === "event";
-  o.use = true;
+  const o = shareOpened, s = o.s, p = s.content, event = p.goal.kind === "event";
   // A goal of the same kind you've already set can have it.
   const mine = planState.goals.filter(g => !g.finished_at && !planFor(g) && g.kind === p.goal.kind && (!event || g.event_date >= todayISODate()));
   const hyrox = p.goal.event?.kind === "hyrox" && planState.events, own = (id) => mine.find(g => g.id === id);
@@ -280,7 +165,7 @@ function planSUseScreen() {
   const division = goal ? planEOf(goal)?.division || d.division : d.division;
   const input = (id, label, attrs, value) => planField(`su-${id}`, label, `<input id="su-${id}" ${attrs} value="${escapeHtml(String(value))}">`);
   const thisMonday = weekStartIso(todayISODate()), y = window.scrollY;
-  planDraw(`<div data-shared hidden></div>
+  planDraw(`${SHARE_MARK}
     ${planHead("Make it yours", `${escapeHtml(s.name)}. ${planSUsual(p)}.`)}
     ${mine.length ? planField("su-goal", "What it's for", `<select id="su-goal"><option value="">A new goal</option>${mine.map(g => `<option value="${g.id}"${g.id === d.goal ? " selected" : ""}>${escapeHtml(g.name)}</option>`).join("")}</select>`) : ""}
     ${goal ? "" : `${input("name", event ? "Your event" : "Your goal", `type="text" maxlength="60" autocomplete="off"`, d.name)}
@@ -292,7 +177,7 @@ function planSUseScreen() {
       ${p.weights.map((w, i) => { const race = /race weight/.test(w.note) && planERace(division, w.name); return `<div class="plan-ex"><label class="plan-ex__text" for="su-kg-${i}"><b>${escapeHtml(w.name)}</b><small>${escapeHtml(planSBuild({ ...w, ...race }))}</small></label><input class="plan-s-kg num" type="number" step="any" inputmode="decimal" id="su-kg-${i}" placeholder="–" value="${escapeHtml(String(d.kg[w.key]))}"></div>`; }).join("")}</section>` : ""}
     ${getAppMode() === "team" ? `<p class="gym-sub">You're using “Just my teams”, which has no Goals tab. Starting this plan changes that to “Me and my teams”, which you can change back on Me.</p>` : ""}
     <button type="button" class="btn" data-go>Start this plan</button>
-    <button type="button" class="btn btn--ghost" data-look>Look through the weeks</button>`, { back: () => { read(); planSPreview(); } });
+    <button type="button" class="btn btn--ghost" data-look>Look through the weeks</button>`, { back: () => { read(); sharePreview(); } });
   window.scrollTo(0, o.drawn ? y : 0);
   o.drawn = true;
   document.getElementById("su-goal")?.addEventListener("change", (e) => { read(); d.goal = e.target.value; planSUseScreen(); });
@@ -301,7 +186,7 @@ function planSUseScreen() {
     document.getElementById("su-fit").textContent = e.target.value >= todayISODate() ? planSFitText(p, planSFit(p, e.target.value)) : "Put in the date to see when it starts.";
   });
   planOn("[data-start]", (b) => { read(); d.start = b.dataset.start; planSUseScreen(); });
-  planOn("[data-look]", () => { read(); planSPreview(); });
+  planOn("[data-look]", () => { read(); sharePreview(); });
   planSaves("[data-go]", async () => {
     read();
     const need = (id, label) => ({ id: `su-${id}`, rule: { required: true, label } });
@@ -309,7 +194,7 @@ function planSUseScreen() {
       ...p.weights.map((w, i) => ({ id: `su-kg-${i}`, rule: { min: 0, max: 1000, label: "Weight" } }))])) return;
     if (!goal && event && d.date < todayISODate()) { const el = document.getElementById("su-date"); showFieldError(el, "Pick a date that hasn't been yet."); el.focus(); return; }
     if (!(await planSUse(p, d, goal, division))) return;
-    planSOpened = null;
+    shareOpened = null;
     if (getAppMode() === "team") await setAppMode("both");
     if (currentMode !== "goals") { closeEntryScreen(); setMode("goals"); } else planClose();
   });
@@ -344,21 +229,10 @@ async function planSUse(p, d, goal, division) {
 
 // --- Sharing yours ----------------------------------------------------------------------------------
 
-const planSUrl = (id) => `${location.origin}${location.pathname.replace(/index\.html$/, "")}?plan=${id}`;
-// Postgres gives jsonb back with its keys in another order.
-const planSSorted = (v) => (Array.isArray(v) ? v.map(planSSorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, planSSorted(v[k])])) : v);
-const planSSame = (a, b) => JSON.stringify(planSSorted(a)) === JSON.stringify(planSSorted(b));
-
-async function planSStop(id) {
-  if (!confirm("Stop sharing? The link stops working. Anyone already using the plan keeps their copy.")) return false;
-  const { error } = await supabaseClient.from("shared_plans").delete().eq("id", id);
-  return error ? planFailed("stop sharing", error) : true;
-}
-
 async function planSShareScreen(plan, back) {
   planDraw(`${planHead("Share your plan")}<p class="empty-state">Loading…</p>`, { back });
   const waiting = form.firstElementChild;
-  const { data, error } = await supabaseClient.from("shared_plans").select("*").eq("plan_id", plan.id).maybeSingle();
+  const { data, error } = await shareLoad("plan", plan.id);
   if (!waiting.isConnected) return; // left while it was loading
   if (error) {
     console.error("Failed to load sharing:", error);
@@ -370,21 +244,15 @@ async function planSShareScreen(plan, back) {
 }
 
 function planSShareDraw(plan, back, row, d = null, note = "") {
-  d = d || { name: row?.name || plan.name, by: row?.shared_by || String(userProfile?.display_name || "").slice(0, 40), kg: row ? (row.plan.weights || []).some(w => w.start) || (row.plan.workouts || []).some(w => w.sets.some(x => x.weight)) : false };
+  d = d || { name: row?.name || plan.name, by: row?.shared_by || String(userProfile?.display_name || "").slice(0, 40), kg: row ? (row.content.weights || []).some(w => w.start) || (row.content.workouts || []).some(w => w.sets.some(x => x.weight)) : false };
   const copy = planSCopy(plan, { weights: d.kg }), y = window.scrollY;
-  const changed = row && (!planSSame(copy, row.plan) || d.name !== row.name || d.by !== row.shared_by);
+  const changed = row && (!shareSame(copy, row.content) || d.name !== row.name || d.by !== row.shared_by);
   const line = (yes, name, sub) => `<div class="plan-ex"><span class="gym-tick" data-on="${yes}" aria-hidden="true"></span><span class="plan-ex__text"><b>${name}</b><small>${sub}</small></span></div>`;
   const read = () => { d.name = planVal("sh-name"); d.by = planVal("sh-by"); };
   const hasKg = planWHas(plan) && plan.weights.some(w => w.start) || planState.sessions.some(s => s.plan_id === plan.id && (s.workout?.sets || []).some(x => Number(x.weight)));
   planDraw(`
     ${planHead("Share your plan", "Anyone with the link can look through it. If they use it they get their own copy, and yours stays as it is.")}
-    ${row ? `<section class="card plan-week">
-      <h3 class="card-title">Your link</h3>
-      <p class="plan-s-link num">${escapeHtml(planSUrl(row.id))}</p>
-      ${navigator.share ? `<button type="button" class="btn" data-send>Send link</button>` : ""}
-      <button type="button" class="btn${navigator.share ? " btn--ghost" : ""}" data-copy>Copy link</button>
-      <p class="insight-note" role="status" data-note>${note}</p>
-      </section>` : ""}
+    ${row ? shareLinkCardHtml(row, note) : ""}
     ${planField("sh-name", "Plan name", `<input type="text" id="sh-name" maxlength="60" autocomplete="off" value="${escapeHtml(d.name)}">`)}
     ${planField("sh-by", "Shared by", `<input type="text" id="sh-by" maxlength="40" autocomplete="off" value="${escapeHtml(d.by)}">`)}
     ${hasKg ? `<button type="button" class="plan-switch" role="switch" id="sh-kg" aria-checked="${d.kg}"><span><b>Include my weights</b><small>${d.kg ? "They're shown as a starting point" : "Off, so they only see how fast it builds up"}</small></span><span class="toggle" aria-hidden="true" aria-checked="${d.kg}"></span></button>` : ""}
@@ -399,23 +267,14 @@ function planSShareDraw(plan, back, row, d = null, note = "") {
     ${row ? `<button type="button" class="btn btn--ghost" data-save>Update what they see</button><button type="button" class="team-link plan-delete" data-stop>Stop sharing</button>` : ""}`, { back });
   window.scrollTo(0, y);
   planOn("#sh-kg", () => { read(); d.kg = !d.kg; planSShareDraw(plan, back, row, d, note); });
-  const say = (text) => { form.querySelector("[data-note]").textContent = text; };
-  planOn("[data-copy]", async () => {
-    try { await navigator.clipboard.writeText(planSUrl(row.id)); say("Copied, ready to paste."); }
-    catch (_) { say("Couldn't copy from here. Press and hold the link to copy it."); }
-  });
-  planOn("[data-send]", async () => {
-    try { await navigator.share({ title: row.name, text: `${row.name}: a training plan on The Clubhouse`, url: planSUrl(row.id) }); }
-    catch (e) { if (e?.name !== "AbortError") say("Couldn't share from here. Copy the link instead."); }
-  });
+  if (row) shareWireLinkCard(row);
   planSaves("[data-save]", async () => {
     read();
     if (!validateFields([{ id: "sh-name", rule: { required: true, label: "Name" } }, { id: "sh-by", rule: { required: true, label: "A name" } }])) return;
-    const values = { name: d.name, shared_by: d.by, plan: planSCopy(plan, { weights: d.kg }) }, table = supabaseClient.from("shared_plans");
-    const { data, error } = await (row ? table.update(values).eq("id", row.id) : table.insert({ ...values, user_id: planState.userId, plan_id: plan.id })).select().single();
+    const { data, error } = await shareSave(row, { kind: "plan", sourceId: plan.id, userId: planState.userId, name: d.name, by: d.by, content: planSCopy(plan, { weights: d.kg }) });
     if (error) { planFailed("share the plan", error); return; }
     planSShareDraw(plan, back, data, d, row ? "Updated. The link is the same." : "Your link is ready.");
     window.scrollTo(0, 0);
   });
-  planSaves("[data-stop]", async () => { if (await planSStop(row.id)) back(); });
+  planSaves("[data-stop]", async () => { if (await shareStop(row.id)) back(); });
 }

@@ -687,6 +687,11 @@ function renderProfileScreen() {
       </div>
     </div>
     ${appMode !== "team" ? `<div id="garmin-slot" class="card-slot">${garminCardHtml()}</div>` : ""}
+    <div class="card" id="profile-share-card">
+      <p class="label">Shared with you</p>
+      <p class="tiny" style="font:var(--t-body);color:var(--muted);margin:4px 0 0;">Got a link to a training plan? Copy it, then open it here.</p>
+      ${sharePasteButtonHtml()}
+    </div>
     ${installCardHtml()}
     ${appMode !== "team" ? peopleSummaryCardHtml() : ""}
   `;
@@ -1295,6 +1300,7 @@ async function runInstallPrompt() {
 // One listener for all the install buttons, wherever they're drawn.
 document.addEventListener("click", async (event) => {
   if (event.target.closest("[data-install-now]")) { await runInstallPrompt(); return; }
+  if (event.target.closest("#profile-share-card [data-share-paste]")) { sharePasteScreen(); return; }
   if (event.target.closest("[data-install-dismiss]")) { dismissInstallTip(); return; }
   if (event.target.closest("[data-install-show]")) {
     if (await runInstallPrompt()) return;
@@ -1781,7 +1787,7 @@ form.addEventListener("submit", async function (event) {
 // `teamId`: a team just joined during first-run setup, opened instead of
 // the usual start place.
 async function showApp({ teamId = null } = {}) {
-  const wasSharing = planSShowing(); // starting again puts away whatever is open
+  const wasSharing = shareShowing(); // starting again puts away whatever is open
   document.getElementById("auth-screen").style.display = "none";
   document.getElementById("onboarding-screen").style.display = "none";
   document.querySelector(".app").style.display = "block";
@@ -1790,12 +1796,12 @@ async function showApp({ teamId = null } = {}) {
   await loadFollows();
   // Otherwise opens on the place chosen under Me → "Open the app on".
   await navStart(teamId ? { mode: "teams", teamId, tab: "overview" } : null);
-  planSArrive(wasSharing).catch(err => console.error("Opening a shared plan threw:", err));
+  shareArrive(wasSharing).catch(err => console.error("Opening a shared link threw:", err));
   garminLoadLink(); // in the background: only the card on Me needs it
 }
 
 async function handleSignedIn(userId) {
-  planSHide();
+  shareHide();
   userProfile = await loadProfile(userId);
   if (userProfile?.app_mode) {
     try { localStorage.setItem(APP_MODE_KEY, userProfile.app_mode); } catch (_) { /* fine */ }
@@ -1819,7 +1825,7 @@ async function init() {
   const { data: { session } } = await supabaseClient.auth.getSession();
   if (session) {
     await handleSignedIn(session.user.id);
-  } else if (!(await planSSignedOut())) {
+  } else if (!(await shareSignedOut())) {
     showAuthScreen();
   }
 }

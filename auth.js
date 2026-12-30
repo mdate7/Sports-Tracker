@@ -222,7 +222,7 @@ document.getElementById("auth-verify-btn").addEventListener("click", async () =>
 });
 
 function showAuthScreen() {
-  planSHide();
+  shareHide();
   document.getElementById("auth-screen").style.display = "flex";
   document.getElementById("onboarding-screen").style.display = "none";
   document.getElementById("onboard-team-screen").style.display = "none";
