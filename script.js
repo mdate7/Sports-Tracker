@@ -687,6 +687,7 @@ function renderProfileScreen() {
       </div>
     </div>
     ${appMode !== "team" ? `<div id="garmin-slot" class="card-slot">${garminCardHtml()}</div>` : ""}
+    ${sharePInboxHtml()}
     <div class="card" id="profile-share-card">
       <p class="label">Shared with you</p>
       <p class="tiny" style="font:var(--t-body);color:var(--muted);margin:4px 0 0;">Got a link to a training plan? Copy it, then open it here.</p>
@@ -1378,7 +1379,7 @@ function renderViewInner() {
     viewTitle.textContent = "Your feed";
     renderList(matches.filter(m => m.sport === currentView));
   }
-  matchList.insertAdjacentHTML("afterbegin", installTipHtml());
+  matchList.insertAdjacentHTML("afterbegin", sharePInboxHtml() + installTipHtml());
   planEnsure(); // ticks off planned sessions, and says so on their cards
 }
 
@@ -1797,6 +1798,7 @@ async function showApp({ teamId = null } = {}) {
   // Otherwise opens on the place chosen under Me → "Open the app on".
   await navStart(teamId ? { mode: "teams", teamId, tab: "overview" } : null);
   shareArrive(wasSharing).catch(err => console.error("Opening a shared link threw:", err));
+  sharePStart(); // in the background: its cards appear once loaded
   garminLoadLink(); // in the background: only the card on Me needs it
 }
 

@@ -194,7 +194,7 @@ function planSUseScreen() {
       ...p.weights.map((w, i) => ({ id: `su-kg-${i}`, rule: { min: 0, max: 1000, label: "Weight" } }))])) return;
     if (!goal && event && d.date < todayISODate()) { const el = document.getElementById("su-date"); showFieldError(el, "Pick a date that hasn't been yet."); el.focus(); return; }
     if (!(await planSUse(p, d, goal, division))) return;
-    shareOpened = null;
+    shareUsed();
     if (getAppMode() === "team") await setAppMode("both");
     if (currentMode !== "goals") { closeEntryScreen(); setMode("goals"); } else planClose();
   });
@@ -233,6 +233,7 @@ async function planSShareScreen(plan, back) {
   planDraw(`${planHead("Share your plan")}<p class="empty-state">Loading…</p>`, { back });
   const waiting = form.firstElementChild;
   const { data, error } = await shareLoad("plan", plan.id);
+  const sent = error ? null : (await Promise.all([sharePSent(data), ensurePeople([...followingIds])]))[0];
   if (!waiting.isConnected) return; // left while it was loading
   if (error) {
     console.error("Failed to load sharing:", error);
@@ -240,10 +241,11 @@ async function planSShareScreen(plan, back) {
     planOn("[data-retry]", () => planSShareScreen(plan, back));
     return;
   }
-  planSShareDraw(plan, back, data);
+  planSShareDraw(plan, back, data, sent);
 }
 
-function planSShareDraw(plan, back, row, d = null, note = "") {
+// sent: who it's already gone to.
+function planSShareDraw(plan, back, row, sent, d = null, note = "") {
   d = d || { name: row?.name || plan.name, by: row?.shared_by || String(userProfile?.display_name || "").slice(0, 40), kg: row ? (row.content.weights || []).some(w => w.start) || (row.content.workouts || []).some(w => w.sets.some(x => x.weight)) : false };
   const copy = planSCopy(plan, { weights: d.kg }), y = window.scrollY;
   const changed = row && (!shareSame(copy, row.content) || d.name !== row.name || d.by !== row.shared_by);
@@ -251,11 +253,12 @@ function planSShareDraw(plan, back, row, d = null, note = "") {
   const read = () => { d.name = planVal("sh-name"); d.by = planVal("sh-by"); };
   const hasKg = planWHas(plan) && plan.weights.some(w => w.start) || planState.sessions.some(s => s.plan_id === plan.id && (s.workout?.sets || []).some(x => Number(x.weight)));
   planDraw(`
-    ${planHead("Share your plan", "Anyone with the link can look through it. If they use it they get their own copy, and yours stays as it is.")}
+    ${planHead("Share your plan", "Send it to someone, or make a link anyone can open. They get their own copy, and yours stays as it is.")}
     ${row ? shareLinkCardHtml(row, note) : ""}
     ${planField("sh-name", "Plan name", `<input type="text" id="sh-name" maxlength="60" autocomplete="off" value="${escapeHtml(d.name)}">`)}
     ${planField("sh-by", "Shared by", `<input type="text" id="sh-by" maxlength="40" autocomplete="off" value="${escapeHtml(d.by)}">`)}
     ${hasKg ? `<button type="button" class="plan-switch" role="switch" id="sh-kg" aria-checked="${d.kg}"><span><b>Include my weights</b><small>${d.kg ? "They're shown as a starting point" : "Off, so they only see how fast it builds up"}</small></span><span class="toggle" aria-hidden="true" aria-checked="${d.kg}"></span></button>` : ""}
+    ${sharePSendHtml(sent)}
     <section class="card"><h3 class="card-title">What they see</h3>
       ${line(true, "Every week and session", "Including what you've written about each one")}
       ${copy.weights.length ? line(true, "How the weights build up", "They choose their own starting weights") : ""}
@@ -263,18 +266,29 @@ function planSShareDraw(plan, back, row, d = null, note = "") {
       ${line(false, "Not your results", "What you've done, missed or scored, and your dates and target, stay private")}
     </section>
     ${row ? "" : `<button type="button" class="btn" data-save>Create link</button>`}
-    ${row && changed ? `<p class="gym-sub">You've changed something since you shared it. The link shows the old version until you update it.</p>` : ""}
+    ${row && changed ? `<p class="gym-sub">You've changed something since you shared it. People see the old version until you update it.</p>` : ""}
     ${row ? `<button type="button" class="btn btn--ghost" data-save>Update what they see</button><button type="button" class="team-link plan-delete" data-stop>Stop sharing</button>` : ""}`, { back });
   window.scrollTo(0, y);
-  planOn("#sh-kg", () => { read(); d.kg = !d.kg; planSShareDraw(plan, back, row, d, note); });
+  planOn("#sh-kg", () => { read(); d.kg = !d.kg; planSShareDraw(plan, back, row, sent, d, note); });
   if (row) shareWireLinkCard(row);
-  planSaves("[data-save]", async () => {
+  const save = async () => {
     read();
-    if (!validateFields([{ id: "sh-name", rule: { required: true, label: "Name" } }, { id: "sh-by", rule: { required: true, label: "A name" } }])) return;
+    if (!validateFields([{ id: "sh-name", rule: { required: true, label: "Name" } }, { id: "sh-by", rule: { required: true, label: "A name" } }])) return null;
     const { data, error } = await shareSave(row, { kind: "plan", sourceId: plan.id, userId: planState.userId, name: d.name, by: d.by, content: planSCopy(plan, { weights: d.kg }) });
-    if (error) { planFailed("share the plan", error); return; }
-    planSShareDraw(plan, back, data, d, row ? "Updated. The link is the same." : "Your link is ready.");
+    if (error) { planFailed("share the plan", error); return null; }
+    return data;
+  };
+  planSaves("[data-save]", async () => {
+    const data = await save();
+    if (!data) return;
+    planSShareDraw(plan, back, data, sent, d, row ? "Updated. The link is the same." : "Your link is ready.");
     window.scrollTo(0, 0);
+  });
+  // Kept in `row`, so if sending fails the next try doesn't make another.
+  sharePWireSend(async () => (row = row || await save()), (saved, id) => {
+    read();
+    planSShareDraw(plan, back, saved, new Set([...sent, id]), d, note);
+    form.querySelector("[data-sent-note]").textContent = `Sent to ${personName(id)}.`;
   });
   planSaves("[data-stop]", async () => { if (await shareStop(row.id)) back(); });
 }
