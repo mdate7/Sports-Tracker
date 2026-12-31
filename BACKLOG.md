@@ -98,6 +98,7 @@ Mockups: https://claude.ai/artifact/JCiZxHK3se2eL2xtWBCTQS. First use is a mixed
 - [x] Setting and changing the start date (`plan-start.js`, *DB step: one new function*): any week when making a plan, and later from Whole plan. The event stays put, so weeks come off or go on the front.
 - [ ] Pause a plan (for a holiday or an injury). For now, skip the sessions at the end of the week.
 - [x] What an event involves (`plan-event.js`, *DB step: one new column*): a Hyrox's stations, weights and estimated times by division, with your own times over the top; for a run, the pace a target takes and what your recent runs suggest. *Pro doubles and relay aren't in it yet.*
+- [x] Where each Hyrox time puts you (`plan-event.js`): top 1%, 10%, 25%, average or slower for every station, running and moving between, and one tap to set a station to one of them. *No DB step. Below average is an estimate, as the source only publishes the faster half.*
 - [x] Sharing a plan (`plan-share.js`, *DB step: one new table and a function*): a link anyone can look through, signing up to use it. They get their own copy, fitted to their date and starting weights; results are never shared.
 
 ## Profile
