@@ -23,6 +23,17 @@ const PLAN_E_DIVISIONS = {
   "men-pro": { name: "Men's Pro singles", kg: PLAN_E_HEAVY, times: [258, 232, 344, 263, 275, 131, 302, 412], run: 2190, rox: 375 },
   "women-pro": { name: "Women's Pro singles", kg: PLAN_E_MID, times: [294, 240, 348, 313, 307, 156, 310, 381], run: 2401, rox: 398 }
 };
+// The times that put you in the top 1%, 10% and 25%, from the same pages (read
+// on 31 Dec 2026). "run" adds up the eight runs' own figures.
+const PLAN_E_FAST = {
+  "doubles-mixed": { times: [[224, 239, 249], [87, 104, 117], [149, 184, 208], [124, 158, 182], [241, 260, 272], [77, 90, 99], [144, 183, 208], [203, 226, 245]], run: [1733, 2120, 2384], rox: [217, 296, 353] },
+  "doubles-men": { times: [[213, 226, 234], [75, 90, 99], [128, 156, 175], [114, 143, 164], [232, 248, 258], [71, 83, 90], [135, 167, 188], [204, 225, 241]], run: [1621, 1967, 2207], rox: [206, 279, 330] },
+  "doubles-women": { times: [[249, 265, 276], [76, 91, 100], [169, 201, 223], [154, 193, 220], [267, 285, 297], [81, 93, 102], [146, 178, 199], [202, 223, 240]], run: [1925, 2338, 2606], rox: [245, 328, 387] },
+  men: { times: [[237, 252, 262], [110, 138, 159], [180, 222, 253], [173, 232, 275], [250, 266, 277], [82, 99, 112], [178, 232, 269], [228, 295, 348]], run: [1603, 1939, 2169], rox: [219, 296, 356] },
+  women: { times: [[271, 289, 302], [106, 132, 151], [216, 261, 296], [217, 285, 334], [281, 300, 313], [92, 110, 122], [178, 231, 265], [229, 289, 337]], run: [1812, 2194, 2451], rox: [246, 331, 393] },
+  "men-pro": { times: [[227, 239, 247], [140, 172, 196], [198, 245, 284], [146, 184, 216], [237, 252, 262], [81, 96, 108], [167, 216, 252], [222, 284, 336]], run: [1467, 1761, 1942], rox: [198, 258, 303] },
+  "women-pro": { times: [[255, 271, 281], [143, 177, 204], [216, 257, 293], [179, 224, 260], [265, 281, 292], [94, 112, 129], [181, 226, 260], [214, 269, 312]], run: [1613, 1921, 2125], rox: [214, 278, 324] }
+};
 // kg: where its weight is in a division's list. ex: its name in the template.
 const PLAN_E_STATIONS = [
   { id: "ski", name: "SkiErg", what: "1,000 m", ex: "SkiErg" },
@@ -108,14 +119,40 @@ function planEPredict(metres) {
 }
 const planEFrom = (p) => `${planETime(p.seconds)} for ${cardioDistance("run", p.metres)}`;
 
+// --- Where a time puts you ----------------------------------------------------------------------
+
+// The site stops at the median. Slower times are estimated as the same
+// proportion slower as the fast ones are faster, which came within about 3% of
+// hyroxdatalab.com's slowest 25% on the four men's singles stations checked,
+// but is too quick beyond that (hence nothing finer than "Bottom 10%").
+function planELevels(fast, median) {
+  const slow = (t) => Math.round(median * median / t);
+  return [[1, fast[0]], [10, fast[1]], [25, fast[2]], [50, median], [75, slow(fast[2])], [90, slow(fast[1])]];
+}
+// How far down the field a time is: 25 is the top 25%, 75 the bottom 25%.
+function planERank(levels, time) {
+  if (time <= levels[0][1]) return 1;
+  const i = levels.findIndex(([, t]) => time <= t);
+  if (i < 0) return 90;
+  const [p0, t0] = levels[i - 1], [p1, t1] = levels[i];
+  return p0 + (p1 - p0) * Math.log(time / t0) / Math.log(t1 / t0);
+}
+function planERankText(rank) {
+  const near = (n) => (n < 10 ? Math.max(1, Math.round(n)) : Math.round(n / 5) * 5);
+  if (near(rank) === 50) return "Average";
+  return rank < 50 ? `Top ${near(rank)}%` : `Bottom ${near(100 - rank)}%`;
+}
+// Slower on the left, faster on the right, with a line at average.
+const planEScale = (rank) => `<span class="plan-e__scale" aria-hidden="true"><i style="left:${(100 - rank).toFixed(1)}%"></i></span>`;
+
 // --- Hyrox -----------------------------------------------------------------------------------------
 
 function planEHyrox(e) {
-  const d = PLAN_E_DIVISIONS[e.division], own = e.times || {};
-  const stations = PLAN_E_STATIONS.map((s, i) => ({ ...s, typical: d.times[i], time: own[s.id] || d.times[i], mine: !!own[s.id],
+  const d = PLAN_E_DIVISIONS[e.division], fast = PLAN_E_FAST[e.division], own = e.times || {};
+  const stations = PLAN_E_STATIONS.map((s, i) => ({ ...s, typical: d.times[i], time: own[s.id] || d.times[i], mine: !!own[s.id], levels: planELevels(fast.times[i], d.times[i]),
     detail: s.kg === undefined ? s.what : `${s.what}, ${s.each ? "2 × " : ""}${planWKg(d.kg[s.kg])}` }));
   const pace = e.pace || Math.round(d.run / 8), rox = own.rox || d.rox, total = stations.reduce((sum, s) => sum + s.time, 0);
-  return { d, stations, pace, run: pace * 8, rox, station: total, finish: pace * 8 + rox + total };
+  return { d, stations, runLevels: planELevels(fast.run, d.run).map(([p, t]) => [p, t / 8]), roxLevels: planELevels(fast.rox, d.rox), pace, run: pace * 8, rox, station: total, finish: pace * 8 + rox + total };
 }
 // Race weight for one of the template's exercises, or null.
 function planERace(division, exercise) {
@@ -141,22 +178,23 @@ function planEHyroxScreen(goal, draft = null) {
         <p class="plan-e__big num">${planELong(x.finish)}</p>
         <div class="plan-e__bar" aria-hidden="true"><i style="flex:${x.run};background:var(--chart-run)"></i><i style="flex:${x.station};background:var(--chart-gym)"></i><i style="flex:${x.rox}"></i></div>
         <div class="plan-e__parts">${[["Running", x.run, "var(--chart-run)"], ["Stations", x.station, "var(--chart-gym)"], ["Moving between", x.rox, ""]].map(([n, t, c]) => `<span><b class="num">${planETime(t)}</b><small><i${c ? ` style="background:${c}"` : ""} aria-hidden="true"></i>${n}</small></span>`).join("")}</div>
-        <div class="gym-number gym-number--small"><span class="gym-number__name">Run pace<small>per km${e.pace ? "" : ", typical"}</small></span>
+        <div class="gym-number gym-number--small"><span class="gym-number__name">Run pace<small>per km · ${e.pace ? planERankText(planERank(x.runLevels, x.pace)) : "Average"}</small></span>
           <button type="button" data-pace="-5" aria-label="Faster">−</button><div class="gym-number__value"><output class="plan-weeks-out num">${planETime(x.pace)}</output></div><button type="button" data-pace="5" aria-label="Slower">+</button></div>
         ${guess ? `<p class="insight-note plan-e__note">Your ${planEFrom(guess)} suggests about ${planETime(guess.time / 8)} per km over 8 km of ordinary running. Expect the race to be slower, as you run on tired legs.${x.d.pair ? " Go by whichever of you is slower." : ""}</p>` : x.d.pair ? `<p class="insight-note plan-e__note">You run together, so go by whichever of you is slower.</p>` : ""}
       </section>
       <section class="card">
         <h3 class="card-title">The eight stations</h3>
-        <p class="insight-note">In race order. Tap one to put in your own time.</p>
-        ${x.stations.map((s, i) => `<button type="button" class="plan-ex" data-station="${s.id}"><span class="plan-e__n num" aria-hidden="true">${i + 1}</span><span class="plan-ex__text"><b>${s.name}</b><small>${s.detail}</small></span><span class="plan-ex__side"><b class="num">${planETime(s.time)}</b>${s.mine ? "<br>Yours" : ""}</span><span class="gym-chevron" aria-hidden="true">›</span></button>`).join("")}
-        <button type="button" class="plan-ex" data-station="rox"><span class="plan-e__n"></span><span class="plan-ex__text"><b>Moving between</b><small>In and out of the stations, 16 times</small></span><span class="plan-ex__side"><b class="num">${planETime(x.rox)}</b>${e.times.rox ? "<br>Yours" : ""}</span><span class="gym-chevron" aria-hidden="true">›</span></button>
+        <p class="insight-note">In race order. Tap one where you expect to be faster or slower than average.${x.d.pair ? " Times are for the two of you together." : ""}</p>
+        <p class="plan-e__key" aria-hidden="true"><span>Slower</span><span>Average</span><span>Faster</span></p>
+        ${x.stations.map((s, i) => `<button type="button" class="plan-ex" data-station="${s.id}"><span class="plan-e__n num" aria-hidden="true">${i + 1}</span><span class="plan-ex__text"><b>${s.name}</b><small>${s.detail}</small>${planEScale(planERank(s.levels, s.time))}</span><span class="plan-ex__side"><b class="num">${planETime(s.time)}</b><br>${planERankText(planERank(s.levels, s.time))}</span><span class="gym-chevron" aria-hidden="true">›</span></button>`).join("")}
+        <button type="button" class="plan-ex" data-station="rox"><span class="plan-e__n"></span><span class="plan-ex__text"><b>Moving between</b><small>In and out of the stations, 16 times</small>${planEScale(planERank(x.roxLevels, x.rox))}</span><span class="plan-ex__side"><b class="num">${planETime(x.rox)}</b><br>${planERankText(planERank(x.roxLevels, x.rox))}</span><span class="gym-chevron" aria-hidden="true">›</span></button>
       </section>
       ${off.length ? `<section class="card plan-week"><h3 class="card-title">Your plan's weights</h3>
         <p class="insight-note">They build up to race weight for a different division. For yours: ${off.map(w => `${escapeHtml(w.name.toLowerCase())} ${planWKg(planERace(e.division, w.name).target)}`).join(", ")}.</p>
         <button type="button" class="btn btn--ghost" data-weights>${changed ? "Save and change them" : "Change them"}</button></section>` : ""}
       ${changed ? `<button type="button" class="btn" data-save>Save</button>` : ""}
       ${goal.target === planELong(x.finish) ? `<p class="gym-sub">This is your target.</p>` : `<button type="button" class="btn btn--ghost" data-target>${changed ? "Save and make" : "Make"} ${planELong(x.finish)} my target</button>`}
-      <p class="gym-sub">Typical times are the middle result in ${x.d.name.replace(/^[MW]/, v => v.toLowerCase())}, from athlete.tools (Hyrox season 8). Weights are for 2026/27.</p>`}`);
+      <p class="gym-sub">Average is the middle result in ${x.d.name.replace(/^[MW]/, v => v.toLowerCase())}, from athlete.tools (Hyrox season 8). It doesn't publish the slower half, so anything below average is our estimate. Weights are for 2026/27.</p>`}`);
   window.scrollTo(0, y);
   document.getElementById("pe-division").addEventListener("change", (ev) => again({ ...e, division: ev.target.value || null }));
   planOn("[data-pace]", (b) => { again({ ...e, pace: Math.min(900, Math.max(150, x.pace + Number(b.dataset.pace))) }); form.querySelector(`[data-pace="${b.dataset.pace}"]`).focus({ preventScroll: true }); });
@@ -177,20 +215,25 @@ function planEHyroxScreen(goal, draft = null) {
 }
 
 function planEStationScreen(e, id, back) {
-  const x = planEHyrox(e), s = x.stations.find(v => v.id === id) || { name: "Moving between", detail: "The time from finishing a run to starting a station, and back out again.", typical: x.d.rox, time: x.rox, mine: !!e.times.rox };
+  const x = planEHyrox(e), s = x.stations.find(v => v.id === id) || { name: "Moving between", detail: "The time from finishing a run to starting a station, and back out again.", typical: x.d.rox, time: x.rox, mine: !!e.times.rox, levels: x.roxLevels };
   // A timed 1,000 m on the SkiErg or rower is the station itself.
   const did = s.ex && s.what === "1,000 m" ? matches.filter(m => m.sport === "gym").flatMap(m => planWOf(m.sets, s.ex).filter(v => v.measure === "time" && Number(v.distance) === 1 && v.duration && planWCount(v) === 1).map(v => ({ date: m.date, time: Number(v.duration) }))).sort((a, b) => a.time - b.time)[0] : null;
+  const rank = (time) => `${planETime(time)} is ${planERankText(planERank(s.levels, time)).replace(/^./, c => c.toLowerCase())} in ${x.d.name.replace(/^[MW]/, c => c.toLowerCase())}.`;
+  const typed = () => Number(planVal("pe-min")) * 60 + Number(planVal("pe-sec"));
   const set = (time) => { const times = { ...e.times }; if (time && time !== s.typical) times[id] = time; else delete times[id]; back({ ...e, times }); };
   planDraw(`
     ${planHead(s.name, s.detail)}
-    <p class="gym-sub">Typical in this division: ${planETime(s.typical)}.${did ? ` Your best logged is ${planETime(did.time)}, ${planWhen(did.date)}${x.d.pair ? ", on your own" : ""}.` : ""}</p>
+    ${did ? `<p class="gym-sub">Your best logged is ${planETime(did.time)}, ${planWhen(did.date)}${x.d.pair ? ", on your own" : ""}.</p>` : ""}
+    <div class="plan-e__levels" role="group" aria-label="How you expect to do">${s.levels.filter(([p]) => p < 90).map(([p, t]) => `<button type="button" class="plan-choice" data-level="${t}" aria-pressed="${t === s.time}"><b>${planERankText(p)}</b><span class="num">${p > 50 ? "about " : ""}${planETime(t)}</span></button>`).join("")}</div>
+    <p class="label">Or put in your own time</p>
     <div class="gym-when">${planField("pe-min", "Minutes", `<input type="number" inputmode="numeric" id="pe-min" value="${Math.floor(s.time / 60)}">`)}${planField("pe-sec", "Seconds", `<input type="number" inputmode="numeric" id="pe-sec" value="${s.time % 60}">`)}</div>
-    <button type="button" class="btn" data-done>Done</button>
-    ${s.mine ? `<button type="button" class="btn btn--ghost" data-typical>Use the typical time</button>` : ""}`, { sport: "gym", back: () => back(e) });
-  planOn("[data-typical]", () => set(null));
+    <p class="gym-sub" id="pe-rank" aria-live="polite">${rank(s.time)}</p>
+    <button type="button" class="btn" data-done>Done</button>`, { sport: "gym", back: () => back(e) });
+  planOn("[data-level]", (b) => set(Number(b.dataset.level)));
+  ["pe-min", "pe-sec"].forEach(id => document.getElementById(id).addEventListener("input", () => { document.getElementById("pe-rank").textContent = typed() > 0 ? rank(typed()) : ""; }));
   planOn("[data-done]", () => {
     if (!validateFields([{ id: "pe-min", rule: { int: true, min: 0, max: 60, label: "Minutes" } }, { id: "pe-sec", rule: { int: true, min: 0, max: 59, label: "Seconds" } }])) return;
-    const time = Number(planVal("pe-min")) * 60 + Number(planVal("pe-sec"));
+    const time = typed();
     if (!time) { const el = document.getElementById("pe-min"); showFieldError(el, "Add a time."); el.focus(); return; }
     set(time);
   });

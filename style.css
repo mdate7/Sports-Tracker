@@ -2000,6 +2000,18 @@ button.plan-ex { cursor: pointer; }
 .plan-e .gym-number { border-top: 1px solid var(--line); }
 .plan-e__note { padding-bottom: var(--s-2); }
 .plan-e__n { flex: none; width: 1.25rem; font: var(--t-value); color: var(--muted); }
+.plan-e__key { display: flex; justify-content: space-between; margin: var(--s-2) 0; padding: 0 calc(5.25rem + var(--s-3) * 2 + .5rem) 0 calc(1.25rem + var(--s-3)); font: var(--t-body); color: var(--muted); }
+[data-size="clear"] .plan-e__key { padding-right: calc(6.75rem + var(--s-3) * 2 + .5rem); }
+[data-size="clear"] .plan-e__key span:nth-child(2) { display: none; }
+.plan-e__scale { position: relative; height: 4px; margin: 8px 6px 4px; border-radius: 2px; background: color-mix(in oklab, var(--text) 16%, transparent); }
+.plan-e__scale::before { content: ""; position: absolute; left: 50%; top: -4px; width: 2px; height: 12px; margin-left: -1px; background: var(--muted); }
+/* One width for the times, so every scale lines up. */
+.plan-ex:has(.plan-e__scale) .plan-ex__side { width: 5.25rem; }
+[data-size="clear"] .plan-ex:has(.plan-e__scale) .plan-ex__side { width: 6.75rem; }
+.plan-e__scale i { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--chart-gym); transform: translate(-50%, -50%); }
+.plan-e__levels { display: flex; flex-direction: column; gap: var(--s-2); }
+.plan-e__levels .plan-choice { flex-direction: row; justify-content: space-between; align-items: center; }
+.plan-e__levels .plan-choice .num { font: var(--t-value); color: var(--text); }
 .plan-e__time { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
 #pe-out { display: flex; flex-direction: column; gap: var(--s-3); }
 #pe-out .card, #pe-out .gym-sub { margin: 0; }
