@@ -40,9 +40,12 @@ function goalTellMentions(text, names) {
   // Surnames that are also words ("Long", "Cross") need their capital letter,
   // and not just from starting a sentence ("Long throw from…").
   const raw = String(text || "");
+  // Winning a free kick or penalty isn't a touch in the move.
+  const wonIt = (before, after) => /\b(won|earned|drawn) by $|\bfouls? on $|\bfouled $/.test(before.slice(-20))
+    || /^ (is |was |gets |got |being )?(fouled|brought down|hacked|tripped|taken out|upended)\b|^ (wins?|won|earn(s|ed)?) (a|the|us a) (free|pen|spot)/.test(after);
   names.forEach(({ way, id }) => look(new RegExp(`(?<![a-z'-])${goalTellEsc(way)}(?![a-z-])`, "g"), (m) =>
-    raw.length === t.length && (raw[m.index] === raw[m.index].toLowerCase() || /(^|[.!?]\s*)$/.test(raw.slice(0, m.index))) && /^(long|cross|head|post|low|ball|goal|field|banks?|wing|young|little|white|brown|green|best|hand|legg?|foot|park|hill|wood|ford|shaw|may|will|mark|rob|drew|chip|pass|corner|keeper|short|high|power|swift|sharp|strong|wild|rich|frank|grant|dean|glen|cliff|miles|bill|jack|nick|pat|sonny|lane|rush|hunt|chase)$/.test(way)
-      ? null : { who: id, team: "us" }));
+    raw.length === t.length && (raw[m.index] === raw[m.index].toLowerCase() || (/^(long|cross|head|post|low|ball|goal|corner|high|short|pass|chip|best)$/.test(way) && /(^|[.!?]\s*)$/.test(raw.slice(0, m.index)))) && /^(long|cross|head|post|low|ball|goal|field|banks?|wing|young|little|white|brown|green|best|hand|foot|park|hill|wood|ford|shaw|may|will|mark|rob|drew|chip|pass|corner|keeper|short|high|power|swift|sharp|strong|wild|rich|frank|grant|dean|glen|cliff|miles|bill|jack|nick|pat|sonny|lane|rush|hunt|chase)$/.test(way)
+      ? null : wonIt(t.slice(0, m.index), t.slice(m.index + m[0].length)) ? null : { who: id, team: "us" }));
   // Past, under or round someone isn't a touch by them.
   const beaten = (before) => /\b(under(neath)?|past|over|beyond|round|around|beat(s|en|ing)?|chip(s|ped)?|lob(s|bed)?|dink(s|ed)?( it over)?|nutmeg(s|ged)?|round(s|ed|ing)|send(s|ing)?|sent|leav(es|ing)|left|wrong[- ]foot(s|ed)?|through|between|on|ahead of|in front of) (the |their |a |an |his |one |two |three |four |five |\d )?([a-z]+ ){0,2}$/.test(before.slice(-45));
   const idle = (after) => /^('s (legs|near post)|s? (the wrong way|no chance|stranded|rooted|helpless|flat[- ]footed|off his line|for dead|trailing))/.test(after);
@@ -65,8 +68,8 @@ function goalTellMentions(text, names) {
 // How the ball leaves someone, from the words between them and the next.
 function goalTellLeg(words, from, to) {
   const has = (re) => re.test(words);
-  if (to === "_gk" || (to || "").startsWith("_them")) { if (from === "us" && !has(/^('s)? corner\b|\bcross|spray|pass(es|ed)? it|gives?|gave|finds?/)) return "shot"; }
-  if (has(/free[ -]?kick/)) return "cross";
+  if (to === "_gk" || (to || "").startsWith("_them")) { if (from === "us" && !has(/^('s)? corner\b|free[ -]?kick|\bcross|spray|pass(es|ed)? it|gives?|gave|finds?/)) return "shot"; }
+  if (has(/free[ -]?kick/)) return "freekick";
   if (has(/\bcorner\b/) && !has(/(into|in|inside) the ((top|bottom|far|near|left|right|low|high)[- ]?(hand )?)*corner|(top|bottom|far|near) (left |right )?corner/)) return "corner";
   if (has(/\bcross|whip(s|ped)\b|swings? (it |one )?in|delivery|delivers|beckham/)) return "cross";
   if (has(/cut[ -]?back|cuts? it back|pull(s|ed)? (it )?back/)) return "cutback";
@@ -96,12 +99,27 @@ function goalTell(text, players, goal = {}) {
   const label = (id) => byId.get(id)?.label || byId.get(id)?.name || "";
   const mentions = goalTellMentions(said, names);
   const t = goalTellPlain(said);
-  const scorerId = goal.ownGoal ? null : goal.scorer || null;
+  let scorerId = goal.ownGoal ? null : goal.scorer || null;
+  // Nobody picked as the scorer yet: "headed in by A", "A scores", "A header from…".
+  if (!scorerId && !goal.ownGoal) {
+    scorerId = mentions.find(m => m.who && m.team === "us" && (
+      /\b(headed|nodded|volleyed|tapped|slotted|scored|finished|fired|smashed|bundled|poked|header|volley|goal|penalty|finish)\b[^,.;]*\bby $/.test(t.slice(0, m.at).split(/\b(?:after|following|from)\b/).pop())
+      || /^ (scores?|scored|header|volley|finish|tap[- ]?in)\b/.test(t.slice(m.end))))?.who || null;
+  }
 
   // One touch per person in a row; what's said about them joins up.
+  // What comes before a "by" belongs to the name after it: in "headed in by A
+  // after a free kick by B", the free kick is B's. `split` is where that starts.
+  const split = mentions.map((m, i) => {
+    const start = i ? mentions[i - 1].end : 0, gap = t.slice(start, m.at);
+    if (!m.who || !/\b(by|from)( the| their| our)? $/.test(gap)) return m.at;
+    const cut = [...gap.matchAll(/\b(after|following|thanks to|courtesy of|then|when|as|and|off|from|via)\b|[,.;:]/g)]
+      .filter(c => !/^from( the| their| our)? $/.test(gap.slice(c.index))).pop();
+    return cut ? start + cut.index : i ? m.at : 0;
+  });
   const list = [];
   mentions.forEach((m, i) => {
-    const words = t.slice(m.end, mentions[i + 1]?.at ?? t.length);
+    const words = `${split[i] < m.at ? t.slice(split[i], m.at) : ""} ${t.slice(m.end, split[i + 1] ?? t.length)}`.replace(/^\s+/, " ");
     const last = list[list.length - 1];
     if (m.who && last && last.who === m.who) { last.words += ` ${words}`; return; }
     if (m.self) {
@@ -113,7 +131,7 @@ function goalTell(text, players, goal = {}) {
     list.push({ ...m, words });
   });
   // What's said before anyone's named belongs to the first of them.
-  if (list.length) list[0].words = `${t.slice(0, mentions[0].at)} ${list[0].words}`;
+  if (list.length) list[0].words = `${t.slice(0, split[0])} ${list[0].words}`;
 
   // "Keeper saves Luff's shot" is written backwards: the shot came first.
   for (let i = 0; i + 1 < list.length; i++) {
@@ -134,8 +152,21 @@ function goalTell(text, players, goal = {}) {
   [scorerId, goal.assist].forEach(id => people.delete(id));
   // Nothing beyond the scorer, the assist and how it was hit: the ready-made
   // scenes do that better.
+  // A free kick that's headed or volleyed in was put in by someone else. One
+  // that's struck straight in keeps the ready-made scene.
+  const delivered = facts?.build === "freekick" && !goal.ownGoal
+    && (["header", "volley", "overhead", "tapin"].includes(facts.finish) || list.some(m => m.team === "us" && m.who !== scorerId && m.who !== undefined));
+  if (delivered) {
+    const taker = list.find(m => m.who && m.who !== scorerId && goalTellLeg(m.words, m.team) === "freekick")
+      || list.find(m => m.who === goal.assist);
+    if (taker) taker.leg = "freekick";
+    else if (!list.some(m => m.who && m.team === "us" && m.who !== scorerId)) list.unshift({ who: goal.assist && byId.has(goal.assist) ? goal.assist : "_taker", team: "us", words: "", leg: "freekick" });
+    if (list[0] !== taker && taker) list.unshift(list.splice(list.indexOf(taker), 1)[0]);
+    list.forEach(m => { if (m.who === scorerId) delete m.leg; });
+  }
+
   const touchesRead = list.filter(m => m.who).length;
-  if (!busy && people.size === 0 && (facts ? touchesRead < 3 : touchesRead < 2)) return facts ? { facts } : null;
+  if (!delivered && !busy && people.size === 0 && (facts ? touchesRead < 3 : touchesRead < 2)) return facts ? { facts } : null;
 
   // The scorer has the last touch, whatever order it was written in
   // ("Smith heads in Jones's corner").
@@ -169,6 +200,7 @@ function goalTell(text, players, goal = {}) {
 // each way of moving the ball has a usual place to end up.
 function goalTellPlace(list, whole, label, tidy, said) {
   const side = whole?.side || 1;
+  const byTheBox = /side of the (box|area)|edge of the (box|area)/.test(goalTellPlain(said));
   const finalAt = list.reduce((n, m, i) => (m.who ? i : n), 0);
   const end = goalAnimRead(tidy(list.slice(finalAt).map(m => m.words).join(" ") || "")) || {};
   const finish = end.finish || (finalAt === 0 || !end.words ? whole?.finish : null);
@@ -221,9 +253,10 @@ function goalTellPlace(list, whole, label, tidy, said) {
     else if (isFinal) {
       const y = dist || (finish === "tapin" ? 4 : finish === "header" || boxed ? 5.5 : 11);
       const wing = aimWord === "far" ? -3.4 : aimWord === "near" ? 3.4 : null;
-      at = [boxed && wing !== null && (finish === "header" || close) ? wing * side : boxed ? 0.3 * side : (came === "square" || came === "cutback" ? -1 : 3) * side, y];
+      at = [boxed && wing !== null && (["header", "volley", "tapin"].includes(finish) || close) ? wing * side : boxed ? 0.3 * side : (came === "square" || came === "cutback" ? -1 : 3) * side, y];
       if (touches.length === 0) at = [3 * side, y];
     } else if (m.leg === "corner") at = [34 * side, 0.3];
+    else if (m.leg === "freekick") at = byTheBox ? [19 * side, 17.5] : [20 * side, 24];
     else if (m.leg === "cross") at = [25 * side, 13];
     else if (m.leg === "cutback") at = [14 * side, 4];
     else if (m.leg === "square") at = [12 * side, 7.5];
@@ -243,7 +276,7 @@ function goalTellPlace(list, whole, label, tidy, said) {
     // --- how it leaves
     const L = {
       corner: { arc: 6, curl: -2 * side, secs: 1.6 }, cross: { arc: /loop|float|hang/.test(m.words) ? 7.5 : 4, curl: 3 * side, secs: 1.7 },
-      cutback: { secs: 0.8 }, long: { arc: 5, secs: 1.5 }, square: { secs: 0.85 }, loose: { arc: m.team === "us" ? 1 : 2.5, secs: 1.1 },
+      freekick: { arc: 4, curl: 3 * side, secs: 1.5 }, cutback: { secs: 0.8 }, long: { arc: 5, secs: 1.5 }, square: { secs: 0.85 }, loose: { arc: m.team === "us" ? 1 : 2.5, secs: 1.1 },
       nod: { h: 2, arc: 1, how: "header", secs: 0.8 }, short: { h: came === "cross" ? 1 : 0, arc: 0.5, secs: 0.8 }, through: { secs: 1 }, pass: { secs: 0.95 }, shot: { secs: 0.5 }
     }[m.leg] || {};
     if (isFinal) Object.assign(L, { h: m.self ? 0.4 : finish === "header" ? 1.7 : finish === "volley" ? 0.9 : finish === "overhead" ? 1.8 : 0, how: finish === "header" ? "header" : finish === "overhead" ? "overhead" : "kick", arc: finish === "chip" ? 3.5 : m.self ? 1.5 : 0.2, curl: finish === "curl" ? 2 * side : 0, secs: m.self ? 0.8 : Math.max(0.45, at[1] / 20) });
@@ -254,7 +287,13 @@ function goalTellPlace(list, whole, label, tidy, said) {
     if (last && Math.hypot(last.at[0] - at[0], last.at[1] - at[1]) < 1) at = [at[0] + 2.5 * side, at[1] + 1.5];
     const near = boxed || came === "shot" || m.leg === "shot";
     put(m, at, { ...L, zoom: isFinal ? (at[1] > 14 ? 0.5 : at[1] > 8 ? 1 : 1.3) : came === "shot" || m.leg === "shot" ? 1.2 : near ? 0.6 : 0 });
-    if (["cross", "corner", "cutback"].includes(m.leg)) boxed = Math.max(boxed, 1);
+    if (m.leg === "freekick") {
+      // A run-up, and a wall between the ball and the goal.
+      touches[touches.length - 1].from = [at[0] + 2 * side, at[1] + 5];
+      const k = 1 - 9.15 / Math.hypot(at[0], at[1]);
+      [-0.5, 0.5].forEach(n => others.push({ team: "them", at: [at[0] * k + n, at[1] * k + n * side] }));
+    }
+    if (["cross", "corner", "cutback", "freekick"].includes(m.leg)) boxed = Math.max(boxed, 1);
     if (m.leg === "shot") boxed = Math.max(boxed, 2);
   });
 

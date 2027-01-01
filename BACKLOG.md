@@ -17,6 +17,7 @@ The running to-do list for The Clubhouse. Tick items off (or delete them) in the
 
 ## Football
 
+- [x] Goal replays read "headed in by A after a free kick by B" the right way round, and know a headed or volleyed free kick was put in by someone else.
 - [x] Goal replays (`goal-anim.js`, `goal-read.js`, *DB step: one new column*): an optional "How was it scored?" under each goal, and a short animation of it on the match report. Read by rules, with no AI.
 - [x] Cards on result entry tucked away: only cards given are listed, with "+ Add a yellow or red card" under the goals instead of a row per player.
 - [x] Opponent suggestions: teams played before as tap-to-fill chips on New fixture and Edit result (most played first, narrowed as you type; fills last time's competition).

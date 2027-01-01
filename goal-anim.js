@@ -52,7 +52,8 @@ function goalAnimRead(text) {
     const metres = Number(dist[1]) * (/^m/.test(dist[2]) ? 1 : GOAL_ANIM_YARD);
     f.distance = Math.min(60, Math.max(2, metres));
     say(`${dist[1]} ${/^m/.test(dist[2]) ? "metres" : "yards"}`);
-  } else if (has(/half ?way|own half/)) { f.distance = 52; say("Halfway line"); }
+  } else if (has(/close to (the )?goal|close[ -]range|from close|point[ -]blank|on the line/)) { f.distance = 2.9; say("Close range"); }
+  else if (has(/half ?way|own half/)) { f.distance = 52; say("Halfway line"); }
   else if (has(/long[ -]range|outside (of )?the (box|area)|from distance|way out|from range/)) { f.distance = 24; say("Outside the box"); }
   else if (has(/edge of the (box|area|d)\b/)) { f.distance = 17.5; say("Edge of the box"); }
 
@@ -448,6 +449,8 @@ function goalAnimMove(move) {
     if (c.say != null) beats.push({ t: i === 0 ? 0 : t0 - 0.15, say: c.say });
     const z = c.zoom || 0;
     cam.push([i === 0 ? 0 : t0, z, c.at[0] * 0.5 * Math.min(1, z * 1.5)]);
+    // Stay wide while a high ball sets off, so you see who played it.
+    if ((c.arc || 0) > 3) cam.push([t0 + (t1 - t0) * 0.45, z, c.at[0] * 0.5 * Math.min(1, z * 1.5)]);
   });
 
   const net = [move.goal[0] * 1.02, -1.7, Math.min(move.goal[1], 1.7)], netAt = inAt + 0.14;
