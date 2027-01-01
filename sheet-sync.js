@@ -195,7 +195,7 @@ async function ssBuildPlan(team) {
   const ids = [...matchedIds];
   const [appsRes, goalsRes, votesRes] = await Promise.all([
     selectWhereIn("fixture_appearances", "*", "fixture_id", ids),
-    selectWhereIn("fixture_goals", "fixture_id, position, scorer_player_id, assist_player_id, own_goal", "fixture_id", ids),
+    selectWhereIn("fixture_goals", "*", "fixture_id", ids),
     supabaseClient.from("player_season_votes").select("*").eq("team_id", team.id).eq("season_start", sheet.seasonStart)
   ]);
   if (appsRes.error || goalsRes.error) throw new Error("Couldn't load the app's games to compare.");
@@ -370,12 +370,21 @@ async function ssApply(team) {
     const t = ssTarget(pair.g);
     const goals = t.goals.map(x => ({ scorer: real(x.scorer), assist: real(x.assist), og: x.og }));
     const motm = t.motm && t.motm.map(real), dotd = t.dotd && t.dotd.map(real);
+    // Jack's sheet doesn't say how goals were scored, so what's been written
+    // here moves to the same person's next goal in the new list.
+    const described = (plan.goalsByFixture.get(f.id) || []).filter(g => g.description).sort((a, b) => a.position - b.position);
+    const hasDescriptions = (plan.goalsByFixture.get(f.id) || []).some(g => "description" in g);
+    const how = goals.map(x => {
+      const i = described.findIndex(g => (x.og ? g.own_goal : !g.own_goal && g.scorer_player_id === x.scorer));
+      return i < 0 ? null : described.splice(i, 1)[0].description;
+    });
     try {
       const { error: clearError } = await supabaseClient.from("fixture_goals").delete().eq("fixture_id", f.id);
       if (clearError) throw clearError;
       if (goals.length) {
         const { error } = await supabaseClient.from("fixture_goals").insert(goals.map((x, i) => ({
-          fixture_id: f.id, position: i + 1, scorer_player_id: x.scorer, assist_player_id: x.assist, own_goal: x.og
+          fixture_id: f.id, position: i + 1, scorer_player_id: x.scorer, assist_player_id: x.assist, own_goal: x.og,
+          ...(hasDescriptions ? { description: how[i] } : {})
         })));
         if (error) throw error;
       }

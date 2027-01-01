@@ -1263,6 +1263,12 @@ function makeShortNamer(allNames) {
   };
 }
 
+// The squad as goal-read.js wants it: with the short name to show on the pitch.
+function goalReplayPlayers(players) {
+  const short = makeShortNamer(players.map(p => p.name));
+  return players.map(p => ({ ...p, label: short(p.name) }));
+}
+
 // A read-only pitch for the match report: no chips, no picking.
 // `slots` is 11 player names (or null), in the formation's order; `subs` is
 // [{ name, role }] for the bench. `shortName` turns a full name into what
@@ -1392,7 +1398,7 @@ function wireFormation(el, lineup, squad) {
 async function ensurePlayersForTeam(teamId, members) {
   const { data: existing, error: existingError } = await supabaseClient
     .from("players")
-    .select("id, user_id, display_name")
+    .select("id, user_id, display_name, aliases")
     .eq("team_id", teamId);
   if (existingError) { console.error("Failed to load players:", existingError); return []; }
 
@@ -1423,12 +1429,15 @@ let resultDraft = null;
 // MOTM can be shared (a joint award), so it's a list; DOTD stays one person.
 
 async function renderAddResultScreen(fixture, team) {
-  const [sheet, players, { data: existingAppearances, error: appearancesError }, usage, { data: savedGoals, error: goalsError }] = await Promise.all([
+  const [sheet, players, { data: existingAppearances, error: appearancesError }, usage, { data: savedGoals, error: goalsError }, { error: noDescriptions }] = await Promise.all([
     loadOrCreateTeamSheet(fixture.id),
     ensurePlayersForTeam(team.id, team.members),
     supabaseClient.from("fixture_appearances").select("*").eq("fixture_id", fixture.id),
     loadSquadUsage(team.id),
-    supabaseClient.from("fixture_goals").select("*").eq("fixture_id", fixture.id)
+    supabaseClient.from("fixture_goals").select("*").eq("fixture_id", fixture.id),
+    // Is the description column there yet? Until its SQL is run the box stays
+    // hidden, and it's never sent, so results still save.
+    supabaseClient.from("fixture_goals").select("description").eq("fixture_id", fixture.id).limit(1)
   ]);
   if (appearancesError) console.error("Failed to load existing appearances:", appearancesError);
   if (goalsError) console.error("Failed to load saved goals:", goalsError);
@@ -1459,6 +1468,7 @@ async function renderAddResultScreen(fixture, team) {
       playerId: p.id,
       userId: p.user_id,
       name: p.display_name,
+      aliases: p.aliases || [],
       // A saved row with played === false is only DOTD votes from outside the squad.
       inSquad: existing ? existing.played !== false : !!selectionMap[p.id],
       goals: existing?.goals ?? 0,
@@ -1475,6 +1485,7 @@ async function renderAddResultScreen(fixture, team) {
 
   resultDraft = {
     fixture, team, squad, usage,
+    canDescribe: !noDescriptions,
     goalsFor: fixture.goals_for ?? 0,
     goalsAgainst: fixture.goals_against ?? 0,
     resultTag: fixture.result_tag || null,
@@ -1498,7 +1509,8 @@ async function renderAddResultScreen(fixture, team) {
     goalList: (savedGoals || []).length
       ? [...savedGoals].sort((x, y) => x.position - y.position).map(g => ({
           scorerId: g.own_goal ? "og" : (g.scorer_player_id || ""),
-          assistId: g.assist_player_id || ""
+          assistId: g.assist_player_id || "",
+          how: g.description || ""
         }))
       : undefined,
     goalsEdited: false
@@ -1729,10 +1741,11 @@ function renderResultEventsStep() {
   const list = resultDraft.goalList
     .map(g => ({
       scorerId: g.scorerId === "og" || squadIds.has(g.scorerId) ? g.scorerId : "",
-      assistId: squadIds.has(g.assistId) ? g.assistId : ""
+      assistId: squadIds.has(g.assistId) ? g.assistId : "",
+      how: g.how || ""
     }))
     .slice(0, resultDraft.goalsFor);
-  while (list.length < resultDraft.goalsFor) list.push({ scorerId: "", assistId: "" });
+  while (list.length < resultDraft.goalsFor) list.push({ scorerId: "", assistId: "", how: "" });
   resultDraft.goalList = list;
 
   const playerOptions = (selectedId, excludeId) => squadIn
@@ -1758,6 +1771,19 @@ function renderResultEventsStep() {
           ${playerOptions(g.assistId, g.scorerId)}
         </select>
       </div>
+      ${resultDraft.canDescribe ? `
+      <div class="goal-how">
+        <button type="button" class="team-link team-link--small" data-goal-describe="${i}" ${g.how ? "hidden" : ""}>+ How was it scored?</button>
+        <div class="goal-how__open" ${g.how ? "" : "hidden"}>
+          <div class="field">
+            <label class="label" for="goal-how-${i}">How was it scored? (optional)</label>
+            <textarea id="goal-how-${i}" data-goal-how="${i}" rows="3" maxlength="${GOAL_TELL_MAX}" placeholder="Header from a corner, far post">${escapeHtml(g.how)}</textarea>
+          </div>
+          <button type="button" class="team-link team-link--small" data-goal-preview="${i}">▶︎ Preview the replay</button>
+          <div class="goal-replay" data-goal-stage="${i}"></div>
+          <p class="tiny goal-how__note" role="status"></p>
+        </div>
+      </div>` : ""}
     </div>
   `;
 
@@ -1827,6 +1853,24 @@ function renderResultEventsStep() {
       applyGoalListToSquad();
     });
   });
+
+  // Describing a goal is optional and folded away; the preview shows what
+  // the match report will play.
+  const replayPlayers = () => goalReplayPlayers(squadIn.map(p => ({ id: p.playerId, name: p.name, aliases: p.aliases })));
+  matchList.querySelectorAll("[data-goal-describe]").forEach(btn => btn.addEventListener("click", () => {
+    btn.hidden = true;
+    btn.nextElementSibling.hidden = false;
+    btn.nextElementSibling.querySelector("textarea").focus();
+  }));
+  matchList.querySelectorAll("[data-goal-how]").forEach(box => box.addEventListener("input", () => {
+    list[Number(box.dataset.goalHow)].how = box.value;
+  }));
+  matchList.querySelectorAll("[data-goal-preview]").forEach(btn => btn.addEventListener("click", () => {
+    const g = list[Number(btn.dataset.goalPreview)], own = g.scorerId === "og";
+    const wrap = btn.closest(".goal-how");
+    const shown = goalTellShow(wrap.querySelector(".goal-replay"), g.how, replayPlayers(), { scorer: own ? null : g.scorerId, assist: own ? null : g.assistId, ownGoal: own });
+    wrap.querySelector(".goal-how__note").textContent = shown ? "" : !g.how.trim() ? "Write a few words first." : "No replay for this one, but the words will still show. Names and words like cross, header or corner help.";
+  }));
 
   // Most games have no cards, so only the ones given are listed; adding one
   // is folded away. Tapping a card takes it off.
@@ -2090,7 +2134,8 @@ async function publishResult() {
       position: i + 1,
       scorer_player_id: g.scorerId && g.scorerId !== "og" ? g.scorerId : null,
       assist_player_id: g.scorerId !== "og" && g.assistId ? g.assistId : null,
-      own_goal: g.scorerId === "og"
+      own_goal: g.scorerId === "og",
+      ...(resultDraft.canDescribe ? { description: (g.how || "").trim() || null } : {})
     }));
     // Replace rather than diff: it's a handful of rows.
     const { error: clearError } = await supabaseClient.from("fixture_goals").delete().eq("fixture_id", fixture.id);
