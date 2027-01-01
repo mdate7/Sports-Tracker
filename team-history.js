@@ -84,7 +84,8 @@ function thRowKey(r) {
 }
 
 const thSame = (a, b) => {
-  const strip = ({ id, ...rest }) => JSON.stringify(Object.entries(rest).sort((p, q) => p[0].localeCompare(q[0])));
+  // An empty column is the same as one that wasn't there yet.
+  const strip = ({ id, ...rest }) => JSON.stringify(Object.entries(rest).filter(([, v]) => v !== null).sort((p, q) => p[0].localeCompare(q[0])));
   return !!a && !!b && strip(a) === strip(b);
 };
 
@@ -166,8 +167,13 @@ function thLines(team, changes) {
   });
 
   const goal = (x) => x.own_goal ? "own goal" : `${x.scorer_player_id ? player(x.scorer_player_id) : "scorer not recorded"}${x.assist_player_id ? ` (assist ${player(x.assist_player_id)})` : ""}`;
-  of("fixture_goals").sort((a, b) => row(a).position - row(b).position).forEach(c =>
-    add(`Goal ${row(c).position}: ${!c.before ? goal(c.after) : !c.after ? `${goal(c.before)} removed` : `${goal(c.before)} → ${goal(c.after)}`}`));
+  of("fixture_goals").sort((a, b) => row(a).position - row(b).position).forEach(c => {
+    const was = c.before && goal(c.before), now = c.after && goal(c.after);
+    if (was !== now) add(`Goal ${row(c).position}: ${!was ? now : !now ? `${was} removed` : `${was} → ${now}`}`);
+    // Saving a result rewrites every goal, so rows from before descriptions
+    // existed have none at all: that's not a change.
+    if (c.after && (c.before?.description || null) !== (c.after.description || null)) add(`Goal ${row(c).position}: ${c.after.description ? (c.before?.description ? "reworded how it was scored" : "described how it was scored") : "description removed"}`);
+  });
 
   addRemove(of("fixture_social_players"), c => player(row(c).player_id), "Off the pitch, added", "Off the pitch, removed");
   of("fixture_media").forEach(c => add(c.after ? `Added a ${c.after.kind}` : `Removed a ${c.before.kind}`));

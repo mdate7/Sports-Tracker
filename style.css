@@ -242,6 +242,25 @@
   margin: 0 0 4px;
 }
 
+/* How a goal was scored, and its replay (goal-read.js, goal-anim.js) */
+.goal-how { grid-column: 2 / -1; min-width: 0; }
+.goal-how > .team-link, .goal-how__open > .team-link { min-height: var(--tap-min); }
+.goal-how textarea { display: block; resize: vertical; font-weight: 400; line-height: 1.45; }
+.goal-how__note { color: var(--muted); margin: 0; }
+.goal-how__note:empty, .goal-replay:empty { display: none; }
+.goal-replay { min-width: 0; }
+.goal-replay__stage { border: 1px solid var(--line-strong); border-radius: var(--r-field); overflow: hidden; }
+.goal-replay__stage canvas { display: block; }
+.goal-replay__words { margin: var(--s-3) 0; color: var(--muted); font: var(--t-body); overflow-wrap: anywhere; }
+.goal-replay__words [data-now] { color: var(--text); }
+.report-goal { flex-wrap: wrap; }
+.report-goal__main { flex: 1; }
+.report-goal__play { flex: none; min-width: var(--tap-min); min-height: var(--tap-min); padding: 0; color: var(--sport); }
+.report-goal__how { flex-basis: 100%; margin: 0; color: var(--muted); font: var(--t-body); overflow-wrap: anywhere; }
+.report-goal .goal-replay { flex: 0 0 100%; }
+[data-size="clear"] .goal-how textarea { font: 400 1.125rem/1.45 var(--font-ui); }
+[data-size="clear"] .goal-how { grid-column: 1 / -1; }
+
 /* Cards: only the ones given show, with adding one folded away */
 .result-cards { margin-top: var(--s-3); }
 .result-cards .chips:empty { display: none; }

@@ -54,11 +54,11 @@ async function selectWhereIn(table, columns, key, ids) {
 async function loadTeamEvents(team) {
   const ids = team.fixtures.filter(fixtureIsPlayed).map(f => f.id);
   const [playersRes, appsRes, goalsRes, sheetsRes, recordsRes, totalsRes, votesRes] = await Promise.all([
-    supabaseClient.from("players").select("id, display_name, user_id").eq("team_id", team.id),
+    supabaseClient.from("players").select("id, display_name, user_id, aliases").eq("team_id", team.id),
     // "*" rather than a column list, so a column added by a migration that
     // hasn't been run yet can't stop the whole team view loading.
     selectWhereIn("fixture_appearances", "*", "fixture_id", ids),
-    selectWhereIn("fixture_goals", "fixture_id, position, scorer_player_id, assist_player_id, own_goal", "fixture_id", ids),
+    selectWhereIn("fixture_goals", "*", "fixture_id", ids),
     selectWhereIn("team_sheets", "id, fixture_id, formation", "fixture_id", ids),
     supabaseClient.from("team_season_records").select("*").eq("team_id", team.id),
     supabaseClient.from("player_season_totals").select("*").eq("team_id", team.id),
@@ -126,6 +126,7 @@ async function loadTeamEvents(team) {
   return {
     lineups,
     names,
+    aliases: new Map((playersRes.data || []).map(p => [p.id, p.aliases || []])),
     // Team-wide, so a player gets the same short name on every screen.
     shortName: makeShortNamer([...names.values()]),
     apps,
@@ -850,6 +851,18 @@ function tvResultsHtml(team, fixtures) {
 
 // --- Match report ----------------------------------------------------------------------
 
+// Who a goal's description could be about: the game's squad, plus whoever's
+// credited with the goal.
+function tvGoalPlayers(fixtureId, g) {
+  const ids = new Set([...(teamEvents.appsByFixture.get(fixtureId) || []).map(a => a.player_id), g.scorer_player_id, g.assist_player_id].filter(Boolean));
+  return goalReplayPlayers([...ids].map(id => ({ id, name: tvPlayerName(id), aliases: teamEvents.aliases?.get(id) })));
+}
+const tvGoalCredit = (g) => ({ scorer: g.scorer_player_id, assist: g.assist_player_id, ownGoal: g.own_goal });
+// Only offer a replay when the words can be pictured.
+function tvGoalTold(fixtureId, g) {
+  try { return !!goalTell(g.description, tvGoalPlayers(fixtureId, g), tvGoalCredit(g)); } catch (err) { console.error("Couldn't picture the goal:", err); return false; }
+}
+
 function tvMatchReportHtml(team, fixtureId) {
   const f = team.fixtures.find(x => x.id === fixtureId);
   if (!f) return `<button type="button" class="team-link" data-team-nav="back">← Back</button><p class="empty-state">That game couldn't be found.</p>`;
@@ -867,6 +880,10 @@ function tvMatchReportHtml(team, fixtureId) {
                 <span class="team-muted">${g.assist_player_id ? `Assist ${escapeHtml(tvPlayerName(g.assist_player_id))}` : "No assist"}</span>`
               : `<span class="report-goal__who">Scorer not recorded</span>`}
           </span>
+          ${g.description ? `
+            ${tvGoalTold(f.id, g) ? `<button type="button" class="chip report-goal__play" data-goal-replay="${i}" aria-expanded="false" aria-label="Play goal ${i + 1}">▶︎</button>` : ""}
+            <p class="report-goal__how">${escapeHtml(g.description)}</p>
+            <div class="goal-replay" hidden></div>` : ""}
         </li>`).join("")
     : tvScorerLine(f.id)
       ? `<li class="report-goal"><span class="report-goal__main"><span class="report-goal__who">${escapeHtml(tvScorerLine(f.id))}</span><span class="team-muted">Entered as totals, so the order and assists aren't linked.</span></span></li>`
@@ -1698,6 +1715,21 @@ function wireTeamViewEvents() {
     if (sortBtn) {
       teamSquadSort = sortBtn.dataset.squadSort;
       paintTeamView();
+      return;
+    }
+    const replay = event.target.closest("[data-goal-replay]");
+    if (replay) {
+      // The replay carries the words itself, so they swap places.
+      const row = replay.closest(".report-goal"), stage = row.querySelector(".goal-replay"), words = row.querySelector(".report-goal__how");
+      const g = (teamEvents.goalsByFixture.get(teamPage.id) || [])[Number(replay.dataset.goalReplay)];
+      const open = stage.hidden && !!g;
+      stage.hidden = !open;
+      words.hidden = open;
+      replay.setAttribute("aria-expanded", String(open));
+      replay.textContent = open ? "×" : "▶︎";
+      replay.setAttribute("aria-label", `${open ? "Close" : "Play"} goal ${Number(replay.dataset.goalReplay) + 1}`);
+      if (open) goalTellShow(stage, g.description, tvGoalPlayers(teamPage.id, g), tvGoalCredit(g));
+      else stage.replaceChildren();
       return;
     }
     const report = event.target.closest("[data-match-report]");
