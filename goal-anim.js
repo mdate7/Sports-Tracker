@@ -449,8 +449,8 @@ function goalAnimMove(move) {
     if (c.say != null) beats.push({ t: i === 0 ? 0 : t0 - 0.15, say: c.say });
     const z = c.zoom || 0;
     cam.push([i === 0 ? 0 : t0, z, c.at[0] * 0.5 * Math.min(1, z * 1.5)]);
-    // Stay wide while a high ball sets off, so you see who played it.
-    if ((c.arc || 0) > 3) cam.push([t0 + (t1 - t0) * 0.45, z, c.at[0] * 0.5 * Math.min(1, z * 1.5)]);
+    // Stay wide while the first pass or a high ball sets off, so you see who played it.
+    if (i === 0 || (c.arc || 0) > 3) cam.push([t0 + (t1 - t0) * 0.45, z, c.at[0] * 0.5 * Math.min(1, z * 1.5)]);
   });
 
   const net = [move.goal[0] * 1.02, -1.7, Math.min(move.goal[1], 1.7)], netAt = inAt + 0.14;
