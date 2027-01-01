@@ -242,19 +242,16 @@
   margin: 0 0 4px;
 }
 
-/* one compact line per player for cards */
-.card-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-  padding: var(--s-2) 0;
-  border-top: 1px solid var(--line);
-  font: var(--t-value);
-}
-.card-row:first-child { border-top: 0; padding-top: 0; }
-.card-row:last-child { padding-bottom: 0; }
-.card-row .chips { flex-wrap: nowrap; }
+/* Cards: only the ones given show, with adding one folded away */
+.result-cards { margin-top: var(--s-3); }
+.result-cards .chips:empty { display: none; }
+.result-cards__add summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; min-height: var(--tap-min); }
+.result-cards__add summary::-webkit-details-marker { display: none; }
+.result-cards__row { display: flex; align-items: center; gap: var(--s-2); }
+.result-cards__row .field { flex: 1; min-width: 0; margin: 0; }
+.result-cards__row .chip { flex: none; min-width: var(--tap-min); min-height: var(--tap-min); }
+.result-cards__note { color: var(--negative); margin: var(--s-2) 0 0; }
+.result-cards__note:empty { display: none; }
 
 /* --- Team view --- */
 

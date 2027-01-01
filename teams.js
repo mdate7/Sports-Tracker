@@ -1610,7 +1610,7 @@ function renderResultScoreStep() {
     <p class="label" style="margin-top:16px;">Who played?</p>
     <div class="card squad-picker" id="result-squad-picker"></div>
 
-    <button type="button" id="result-next-btn" class="btn" style="margin-top:20px;">Next — goals & cards</button>
+    <button type="button" id="result-next-btn" class="btn" style="margin-top:20px;">Next — goals</button>
     <button type="button" id="result-save-score-btn" class="btn btn--ghost" style="margin-top:10px;">Save just the score</button>
   `;
 
@@ -1761,18 +1761,8 @@ function renderResultEventsStep() {
     </div>
   `;
 
-  const cardRows = squadIn.map(p => `
-    <div class="card-row">
-      <span>${escapeHtml(p.name)}</span>
-      <div class="chips">
-        <button type="button" class="chip" data-yellow-toggle="${p.playerId}" aria-pressed="${p.yellowCards > 0}">${p.yellowCards > 0 ? `🟨 ×${p.yellowCards}` : "🟨"}</button>
-        <button type="button" class="chip" data-red-toggle="${p.playerId}" aria-pressed="${p.redCard}">🟥</button>
-      </div>
-    </div>
-  `).join("");
-
   const goalsHtml = resultDraft.goalsFor === 0
-    ? `<p class="empty-state" style="padding:16px 8px;">No goals for us. Straight on to cards.</p>`
+    ? `<p class="empty-state" style="padding:16px 8px;">No goals for us.</p>`
     : list.map(goalRow).join("");
 
   matchList.innerHTML = `
@@ -1784,8 +1774,22 @@ function renderResultEventsStep() {
       </div>
       ${squadIn.length ? goalsHtml : `<p class="empty-state">No one's marked as playing yet. Go back and pick the squad.</p>`}
     </div>
-    <p class="label" style="margin-top:16px;">Cards</p>
-    <div class="card">${cardRows || `<p class="empty-state">No squad picked.</p>`}</div>
+    ${squadIn.length ? `
+    <div class="result-cards">
+      <div class="chips" id="result-card-chips"></div>
+      <details class="result-cards__add" id="result-card-add">
+        <summary class="team-link team-link--small">+ Add a yellow or red card</summary>
+        <div class="result-cards__row">
+          <div class="field">
+            <label class="label" for="result-card-player">Player</label>
+            <select id="result-card-player"><option value="">Choose</option>${playerOptions("")}</select>
+          </div>
+          <button type="button" class="chip" data-give-card="yellow" aria-label="Yellow card">🟨</button>
+          <button type="button" class="chip" data-give-card="red" aria-label="Red card">🟥</button>
+        </div>
+        <p class="tiny result-cards__note" id="result-card-note" role="status"></p>
+      </details>
+    </div>` : ""}
     <button type="button" id="events-next-btn" class="btn" style="margin-top:16px;">Next — MOTM & DOTD</button>
   `;
 
@@ -1824,21 +1828,44 @@ function renderResultEventsStep() {
     });
   });
 
-  matchList.querySelectorAll("[data-yellow-toggle]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const player = resultDraft.squad.find(p => p.playerId === btn.dataset.yellowToggle);
-      player.yellowCards = player.yellowCards > 0 ? 0 : 1;
-      btn.setAttribute("aria-pressed", player.yellowCards > 0 ? "true" : "false");
-      btn.textContent = player.yellowCards > 0 ? `🟨 ×${player.yellowCards}` : "🟨";
-    });
+  // Most games have no cards, so only the ones given are listed; adding one
+  // is folded away. Tapping a card takes it off.
+  const cardChips = document.getElementById("result-card-chips");
+  const paintCards = () => {
+    if (!cardChips) return;
+    const chip = (p, kind, icon, count) => `
+      <button type="button" class="chip" data-drop-card="${kind}" data-card-player="${p.playerId}" aria-label="Remove ${kind} card for ${escapeHtml(p.name)}">${icon}${count > 1 ? ` ×${count}` : ""} ${escapeHtml(p.name)} <span aria-hidden="true">×</span></button>`;
+    cardChips.innerHTML = squadIn.map(p =>
+      (p.yellowCards > 0 ? chip(p, "yellow", "🟨", p.yellowCards) : "") + (p.redCard ? chip(p, "red", "🟥", 1) : "")
+    ).join("");
+  };
+  paintCards();
+
+  cardChips?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-drop-card]");
+    if (!btn) return;
+    const player = squadIn.find(p => p.playerId === btn.dataset.cardPlayer);
+    if (btn.dataset.dropCard === "red") player.redCard = false;
+    else player.yellowCards = 0;
+    paintCards();
   });
 
-  matchList.querySelectorAll("[data-red-toggle]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const player = resultDraft.squad.find(p => p.playerId === btn.dataset.redToggle);
-      player.redCard = !player.redCard;
-      btn.setAttribute("aria-pressed", player.redCard ? "true" : "false");
-    });
+  document.getElementById("result-card-add")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-give-card]");
+    if (!btn) return;
+    const select = document.getElementById("result-card-player");
+    const note = document.getElementById("result-card-note");
+    const player = squadIn.find(p => p.playerId === select.value);
+    if (!player) {
+      note.textContent = "Choose a player first.";
+      select.focus();
+      return;
+    }
+    if (btn.dataset.giveCard === "red") player.redCard = true;
+    else player.yellowCards = Math.max(1, player.yellowCards);
+    note.textContent = "";
+    select.value = "";
+    paintCards();
   });
 
   document.getElementById("events-next-btn").addEventListener("click", () => {
