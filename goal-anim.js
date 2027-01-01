@@ -255,14 +255,21 @@ function goalAnimDraw(ctx, W, H, scene, t, col, still = false) {
   // The camera sits behind the attack and closes in on the goal as the shot
   // goes in. Lines are perspective-projected, so nearer things are bigger.
   const camY = scene.reach + 30;
-  const zoom = still ? 0 : goalAnimEase((t - scene.shot + 0.35) / (scene.inAt - scene.shot + 0.5));
+  let zoom, pan = null;
+  if (scene.cam) {
+    const i = Math.max(1, scene.cam.findIndex(k => k[0] > t)), past = t >= scene.cam[scene.cam.length - 1][0];
+    const a = scene.cam[i - 1], b = scene.cam[i], k = past ? 1 : goalAnimEase((t - a[0]) / (b[0] - a[0]));
+    const from = past ? scene.cam[scene.cam.length - 1] : a, to = past ? from : b;
+    zoom = still ? 0 : goalAnimMix(from[1], to[1], k);
+    pan = still ? 0 : goalAnimMix(from[2], to[2], k);
+  } else zoom = still ? 0 : goalAnimEase((t - scene.shot + 0.35) / (scene.inAt - scene.shot + 0.5));
   const f = goalAnimMix(camY * W / 74, camY * W / 24, zoom);
   const goalY = goalAnimMix(H * 0.25, H * 0.56, zoom);
   // High enough that the move fills the picture: steeper for a corner, where
   // everything happens near the goal line, flatter for one from halfway.
   const rise = (H * 0.58 * camY * (camY - scene.reach)) / ((camY * W / 74) * scene.reach);
   const camH = goalAnimMix(Math.min(50, Math.max(14, rise)), 25, zoom);
-  const panX = scene.net[0] * 0.35 * zoom;
+  const panX = pan ?? scene.net[0] * 0.35 * zoom;
   const P = (x, y, h = 0) => {
     const d = Math.max(4, camY - y);
     return [W / 2 + f * (x - panX) / d, goalY + f * (camH - h) / d - f * camH / camY, f / d];
@@ -318,10 +325,12 @@ function goalAnimDraw(ctx, W, H, scene, t, col, still = false) {
     const fill = a.kind === "us" ? col.us : a.kind === "keeper" ? col.keeper : col.them;
     let lean = 0, lift = 0;
     if (a.dive && a.dive.flat) { const k = goalAnimEase((t - a.dive.t0) / (a.dive.t1 - a.dive.t0)); lean = a.dive.dir * k * 1.25; lift = Math.sin(Math.min(1, k) * Math.PI) * s * 0.6; }
-    if (a.strike) {
-      const k = Math.max(0, 1 - Math.abs(t - a.strike.t) / 0.38);
-      if (a.strike.how === "header") lift = k * s * 0.9;
-      else if (a.strike.how === "overhead") { lift = k * s * 1.2; lean = k * 2.3; }
+    const strike = a.strikes ? a.strikes.find(x => Math.abs(t - x.t) < 0.38) : a.strike;
+    if (strike) {
+      const k = Math.max(0, 1 - Math.abs(t - strike.t) / 0.38);
+      if (strike.how === "header") lift = k * s * 0.9;
+      else if (strike.how === "save") lean = k * -1.1;
+      else if (strike.how === "overhead") { lift = k * s * 1.2; lean = k * 2.3; }
       else lean = k * 0.22;
     }
     alpha(0.28, () => { ctx.beginPath(); ctx.ellipse(base[0], base[1], w * 1.1, w * 0.42, 0, 0, 7); ctx.fillStyle = "#000"; ctx.fill(); });
@@ -362,11 +371,11 @@ function goalAnimDraw(ctx, W, H, scene, t, col, still = false) {
 // Puts a replay in `el`. Returns { play, stop }. Someone who has asked their
 // phone for less motion gets the finished picture, with the ball's path.
 function goalAnimMount(el, facts, opts = {}) {
-  const scene = goalAnimScene(facts, opts);
+  const scene = opts.move ? goalAnimMove(opts.move) : goalAnimScene(facts, opts);
   const canvas = document.createElement("canvas");
   canvas.className = "goal-anim";
   canvas.setAttribute("role", "img");
-  canvas.setAttribute("aria-label", `Replay of the goal: ${facts.words.join(", ")}`);
+  canvas.setAttribute("aria-label", `Replay of the goal: ${opts.move ? opts.move.touches.map(c => c.say).filter(Boolean).join(" ") : facts.words.join(", ")}`);
   el.replaceChildren(canvas);
   const css = getComputedStyle(el), v = (n) => css.getPropertyValue(n).trim();
   const col = { bg: v("--bg"), surface: v("--surface"), text: v("--text"), us: v("--football"), grass: v("--football"), them: v("--muted"), keeper: v("--cricket"), ball: "#fff", outline: "#0A0C0E", font: v("--font-ui") || "sans-serif" };
@@ -379,7 +388,7 @@ function goalAnimMount(el, facts, opts = {}) {
     canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
-  const draw = (t) => { now = t; goalAnimDraw(ctx, W, H, scene, t, col, calm); };
+  const draw = (t) => { now = t; goalAnimDraw(ctx, W, H, scene, t, col, calm); opts.onFrame?.(t, scene); };
   const stop = () => { cancelAnimationFrame(raf); raf = 0; };
   const tick = (ms) => {
     if (!canvas.isConnected) return stop();
@@ -388,9 +397,76 @@ function goalAnimMount(el, facts, opts = {}) {
     draw(Math.min(t, scene.end));
     if (t < scene.end) raf = requestAnimationFrame(tick); else { raf = 0; opts.onEnd?.(); }
   };
-  const play = () => { stop(); began = 0; if (calm) { draw(scene.end); opts.onEnd?.(); } else raf = requestAnimationFrame(tick); };
+  const play = (at = 0) => { stop(); began = at ? performance.now() - at * 1000 : 0; if (calm) { draw(scene.end); opts.onEnd?.(); } else raf = requestAnimationFrame(tick); };
   size(); draw(0);
   const ro = new ResizeObserver(() => { if (!canvas.isConnected) return ro.disconnect(); if (el.clientWidth !== W) { size(); draw(now); } });
   ro.observe(el);
-  return { play, stop, draw, scene };
+  return { play, stop, draw, scene, get playing() { return !!raf; }, get now() { return now; } };
+}
+
+// --- Whole moves ------------------------------------------------------------
+// A longer description is a list of touches, in order. Each one is where the
+// ball is played from and by whom; the ball then travels to the next:
+//   { by, team, at: [x, y], h, arc, curl, secs, from, how, say, zoom }
+// by: a name, or a made-up id starting with "_" for someone unnamed.
+// h: height of the touch; arc: how high the ball goes on its way to the next;
+// secs: how long that takes; from: where the player was at the start;
+// no `by` is a bounce. The last touch goes to `goal` [x, h].
+// `others` stand around: { team, at, to }.
+function goalAnimMove(move) {
+  const ball = [], people = new Map(), beats = [], cam = [];
+  const person = (id, team) => {
+    if (!people.has(id)) people.set(id, { kind: team || "us", keys: [], name: id.startsWith("_") ? "" : id, strikes: [] });
+    return people.get(id);
+  };
+  let t = 0.7;
+  const times = move.touches.map((c, i) => {
+    const at = t, next = move.touches[i + 1];
+    const to = next ? next.at : [move.goal[0], 0];
+    const dist = Math.hypot(to[0] - c.at[0], to[1] - c.at[1]);
+    t += c.secs || Math.max(0.4, dist / (c.arc > 3 ? 17 : 20));
+    return at;
+  });
+  const inAt = t, shot = times[times.length - 1];
+
+  move.touches.forEach((c, i) => {
+    const t0 = times[i], t1 = times[i + 1] ?? inAt, next = move.touches[i + 1];
+    const a = [...c.at, c.h || 0], b = next ? [...next.at, next.h || 0] : [move.goal[0], 0, move.goal[1]];
+    if (i === 0) ball.push({ t0: 0, t1: t0, a, b: a, apex: 0 });
+    ball.push({ t0, t1, a, b, apex: c.arc || 0, curl: c.curl || 0 });
+    if (c.by) {
+      const p = person(c.by, c.team);
+      if (!p.keys.length) p.keys.push([0, ...(c.from || [c.at[0], c.at[1] + 2])]);
+      // Set off in time to get there, rather than drifting over from the last touch.
+      const last = p.keys[p.keys.length - 1];
+      const run = Math.hypot(c.at[0] - last[1], c.at[1] - last[2]) / 8;
+      if (t0 - run > last[0] + 0.05) p.keys.push([t0 - run, last[1], last[2]]);
+      p.keys.push([Math.max(t0, last[0] + 0.01), c.at[0], c.at[1] + (p.kind === "us" ? 0.5 : -0.4)]);
+      p.strikes.push({ t: t0, how: c.how || "kick" });
+    }
+    if (c.say) beats.push({ t: i === 0 ? 0 : t0 - 0.15, say: c.say });
+    const z = c.zoom || 0;
+    cam.push([i === 0 ? 0 : t0, z, c.at[0] * 0.5 * Math.min(1, z * 1.5)]);
+  });
+
+  const net = [move.goal[0] * 1.02, -1.7, Math.min(move.goal[1], 1.7)], netAt = inAt + 0.14;
+  ball.push({ t0: inAt, t1: netAt, a: [move.goal[0], 0, move.goal[1]], b: net, apex: 0 });
+  ball.push({ t0: netAt, t1: netAt + 0.5, a: net, b: [net[0], -1.3, 0], apex: 0, drop: true });
+  const actors = [...people.values()];
+  (move.others || []).forEach(o => actors.push({ kind: o.team, name: "", keys: o.to ? [[0, ...o.at], [shot, ...o.to]] : [[0, ...o.at]] }));
+
+  // `keeper`: where theirs has got back to for the finish, and the dive.
+  const gk = move.keeper && actors.find(p => p.kind === "keeper");
+  if (gk) {
+    const { at, dive } = move.keeper, last = gk.keys[gk.keys.length - 1][0];
+    gk.keys = gk.keys.filter(k => k[0] < shot);
+    gk.keys.push([Math.max(shot, last > shot ? shot : last + 0.01), ...at], [inAt, at[0] + dive * 1.2, at[1]]);
+    gk.dive = { t0: shot + 0.05, t1: inAt + 0.1, dir: Math.sign(dive), flat: true };
+  }
+
+  // Close on the finish, hold, then pull back to show the whole move.
+  const tail = cam[cam.length - 1];
+  cam.push([netAt + 1.1, tail[1], move.goal[0] * 0.4], [netAt + 2.2, 0, 0]);
+  const reach = Math.max(...ball.flatMap(b => [b.a[1], b.b[1]]), ...actors.flatMap(a => a.keys.map(k => k[2])));
+  return { ball, actors, beats, cam, shot, inAt, netAt, net, reach, end: netAt + 2.7 };
 }
